@@ -100,6 +100,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         <Select label="Operation" value={settings.decimal.direction} options={directions} onChange={(direction) => update('decimal', { direction })} />
         <p className="option-note">UTF-8 bytes as decimal integers 0-255; output uses spaces. Decode requires ASCII space, tab, LF, VT, FF, or CR between tokens. Leading zeros stay decimal. No signs, fractions, or prefixes. Preserves a BOM; empty text is valid.</p>
       </>
+    case 'octal':
+      return <>
+        <Select label="Operation" value={settings.octal.direction} options={directions} onChange={(direction) => update('octal', { direction })} />
+        <p className="option-note">Three octal digits per UTF-8 byte (000-377); output uses spaces. Decode requires ASCII space, tab, LF, VT, FF, or CR between tokens. No adjacent tokens or prefixes. Preserves a BOM; empty text is valid.</p>
+      </>
     case 'url':
       return <>
         <Select label="Operation" value={settings.url.direction} options={directions} onChange={(direction) => update('url', { direction })} />

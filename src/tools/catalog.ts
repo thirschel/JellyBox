@@ -39,6 +39,7 @@ export const TEXT_TOOLS = [
   { id: 'hex', name: 'UTF-8 hex', glyph: '16', category: 'Data', description: 'Encode Unicode text as hexadecimal UTF-8 bytes, or decode hex back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Encode: up to 1,000,000 UTF-8 bytes. Decode: up to 2,000,000 code units, including separators.' },
   { id: 'binary', name: 'UTF-8 binary', glyph: '02', category: 'Data', description: 'Encode Unicode text as eight-bit UTF-8 bytes, or decode binary bytes back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Inclusive limits: 100,000 text UTF-16 code units / UTF-8 bytes; 1,000,000 binary input code units; 899,999 output digits and spaces. No truncation.' },
   { id: 'decimal', name: 'UTF-8 decimal', glyph: '10', category: 'Data', description: 'Encode Unicode text as decimal UTF-8 byte values, or decode decimal bytes back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Inclusive limits: 100,000 text UTF-16 code units / UTF-8 bytes; 1,000,000 decimal input code units; 399,999 output digits and spaces. No truncation.' },
+  { id: 'octal', name: 'UTF-8 octal', glyph: '08', category: 'Data', description: 'Encode Unicode text as three-digit octal UTF-8 bytes, or decode octal bytes back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Inclusive limits: 100,000 text UTF-16 code units / UTF-8 bytes; 1,000,000 octal input code units; 399,999 output digits and spaces. No truncation.' },
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
   { id: 'url-parser', name: 'URL parser', glyph: '://', category: 'Data', description: 'Inspect an absolute HTTP(S) URL as JSON without opening or fetching it.', action: 'Parse URL', hasInput: true, inputHint: 'Up to 65,536 code units; complete JSON output up to 500,000 code units.' },
   { id: 'url-tracking', name: 'URL tracking cleaner', glyph: '?-', category: 'Data', description: 'Remove known tracking parameters from an HTTP(S) URL and export the cleaned URL with a removal report.', action: 'Clean URL', hasInput: true, inputHint: 'Up to 65,536 input code units, 1,000 nonempty query entries, and 100,000 JSON output code units. No truncation.' },
@@ -91,6 +92,7 @@ export interface ToolSettings {
   hex: { direction: Direction }
   binary: { direction: Direction }
   decimal: { direction: Direction }
+  octal: { direction: Direction }
   url: { direction: Direction }
   'url-parser': Record<string, never>
   'url-tracking': Record<string, never>
@@ -124,6 +126,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   hex: { direction: 'encode' },
   binary: { direction: 'encode' },
   decimal: { direction: 'encode' },
+  octal: { direction: 'encode' },
   url: { direction: 'encode' },
   'url-parser': {},
   'url-tracking': {},
@@ -210,6 +213,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       return {
         text: encode ? encodeDecimal(input) : decodeDecimal(input),
         message: encode ? 'Encoded UTF-8 bytes as decimal integers separated by spaces.' : 'Decoded decimal bytes as strict UTF-8 text, preserving a leading BOM.',
+      }
+    }
+    case 'octal': {
+      const { encodeOctal, decodeOctal } = await import('./octal')
+      const encode = settings.octal.direction === 'encode'
+      return {
+        text: encode ? encodeOctal(input) : decodeOctal(input),
+        message: encode ? 'Encoded UTF-8 bytes as three octal digits per byte, separated by spaces.' : 'Decoded octal bytes as strict UTF-8 text, preserving a leading BOM.',
       }
     }
     case 'url':
@@ -363,6 +374,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'hex': return settings.hex.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '636166c3a920f09f8d8a'
     case 'binary': return settings.binary.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '01100011 01100001 01100110 11000011 10101001 00100000 11110000 10011111 10001101 10001010'
     case 'decimal': return settings.decimal.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '99 97 102 195 169 32 240 159 141 138'
+    case 'octal': return settings.octal.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '143 141 146 303 251 040 360 237 215 212'
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
     case 'url-parser': return 'https://example.com:443/a/../tools?tag=data&tag=url&query=tea+time#details'
     case 'url-tracking': return 'https://example.com/tools?tag=tea+time&utm_source=newsletter&tag=local%20tools&fbclid=example#details'

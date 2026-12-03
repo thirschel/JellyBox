@@ -52,6 +52,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | UTF-8 hex | Encode Unicode text as lowercase hexadecimal UTF-8 bytes without separators; decode either hex case as strict UTF-8. Preserves a leading BOM and accepts empty text. |
 | UTF-8 binary | Encode Unicode text as eight binary digits per UTF-8 byte, separated by ASCII spaces; decode adjacent or ASCII-whitespace-separated complete bytes as strict UTF-8. Preserves a leading BOM and accepts empty text. |
 | UTF-8 decimal | Encode Unicode text as individual decimal UTF-8 byte values separated by ASCII spaces; decode ASCII-whitespace-separated decimal integers from 0 to 255 as strict UTF-8. Preserves a leading BOM and accepts empty text. |
+| UTF-8 octal | Encode Unicode text as three octal digits per UTF-8 byte separated by ASCII spaces; decode ASCII-whitespace-separated three-digit tokens from `000` to `377` as strict UTF-8. Preserves a leading BOM and accepts empty text. |
 | URL components | `encodeURIComponent` / `decodeURIComponent` semantics. Encodes one component, not a whole URL. Does not interpret `+` as a space. |
 | URL parser | Inspect an absolute HTTP(S) URL as JSON: normalized URL, protocol, origin, credentials, host/hostname, port, path, query, and fragment. Includes the original raw query and ordered decoded query entries with duplicate keys. Does not open or fetch URLs. |
 | URL tracking cleaner | Remove documented tracking parameters from absolute HTTP(S) URLs and export JSON containing the cleaned URL and ordered removed entries. Preserves unrelated raw URL spelling; does not open or fetch URLs. |
@@ -128,6 +129,12 @@ The inclusive limits are **100,000 raw/decoded text UTF-16 code units**, **100,0
 Encode writes each UTF-8 byte as an unpadded decimal integer, with one ASCII space (`U+0020`) between bytes. For example, `A` becomes `65` and `e` plus a combining acute accent becomes `101 204 129`. Decode requires decimal digit tokens separated by at least one ASCII space, tab, LF, VT, FF, or CR (`U+0020` and `U+0009`-`U+000D`); these characters can also surround the input. Leading zeros remain decimal (`065` means 65). The decoder does not split adjacent digits into separate bytes. Signs, fractions, exponent notation, prefixes, other separators, and values above 255 fail.
 
 The inclusive limits are **100,000 raw/decoded text UTF-16 code units**, **100,000 UTF-8 bytes**, and **1,000,000 decimal input code units including whitespace and leading zeros**. Complete encoded output fits **399,999 digits and spaces**; oversized runs fail without truncation. Encoding rejects unpaired surrogates, and decoding requires valid UTF-8 even when individual byte values fit 0-255. Both directions preserve a leading BOM. Empty or whitespace-only decimal decodes to empty text with the shared disabled exports; nonempty results use plain-text copy/download.
+
+### UTF-8 octal bytes
+
+Encode writes **exactly three octal digits per UTF-8 byte**, separated by one ASCII space (`U+0020`). For example, `A` becomes `101`, a space becomes `040`, and NUL becomes `000`. Decode requires three octal digits per token, values **`000`-`377` inclusive**, and at least one ASCII space, tab, LF, VT, FF, or CR between tokens (`U+0020` and `U+0009`-`U+000D`). Leading/trailing ASCII whitespace is allowed. Adjacent tokens such as `101102`, shorter or longer tokens, `0o` prefixes, signs, digits 8/9, and other separators fail.
+
+The inclusive limits are **100,000 raw/decoded text UTF-16 code units**, **100,000 UTF-8 bytes**, and **1,000,000 octal input code units including whitespace**. Complete encoded output fits **399,999 digits and spaces**; oversized runs fail without truncation. Encoding rejects unpaired surrogates, and decoding rejects malformed UTF-8. Both directions preserve a leading BOM. Empty or whitespace-only octal decodes to empty text with the shared disabled exports; nonempty results use plain-text copy/download.
 
 ### URL parser
 
