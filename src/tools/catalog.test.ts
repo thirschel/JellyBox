@@ -23,6 +23,13 @@ describe('browser tool result contracts', () => {
     expect((await runTool('unicode-normalization', result.text, DEFAULT_SETTINGS)).message).toContain('Unchanged by NFC')
   })
 
+  it('runs the literal JSON sorter example with lossless JSON exports and duplicate-key errors', async () => {
+    const result = await runTool('json-sort', toolExample('json-sort', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(result.text).toBe('{\n  "a": [\n    3,\n    2,\n    1\n  ],\n  "nested": {\n    "a": "\\u0061",\n    "b": 9007199254740993\n  },\n  "z": 1e400\n}')
+    expect(result.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    await expect(runTool('json-sort', '{"a":1,"\\u0061":2}', DEFAULT_SETTINGS)).rejects.toThrow('duplicate decoded')
+  })
+
   it('runs the literal ROT13 example through its lazy, self-inverse operation', async () => {
     const example = toolExample('rot13', DEFAULT_SETTINGS)
     const result = await runTool('rot13', example, DEFAULT_SETTINGS)

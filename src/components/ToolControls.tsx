@@ -63,6 +63,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         ]} onChange={(indent) => update('json', { ...settings.json, indent })} />
         <p className="option-note">Validates JSON syntax. Keeps large numbers and duplicate keys intact.</p>
       </>
+    case 'json-sort':
+      return <p className="option-note stand-alone">Sorts decoded object keys at every depth by UTF-16 code-unit order, not locale or numeric order. Keeps array order and original number/string tokens. Rejects duplicate decoded keys. Output uses two-space indentation.</p>
     case 'json-string':
       return <>
         <Select label="Operation" value={settings['json-string'].direction} options={directions} onChange={(direction) => update('json-string', { direction })} />

@@ -45,6 +45,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Workspace | Supported behavior |
 | --- | --- |
 | JSON | Format with 2 spaces, 4 spaces, or tabs; minify; validate syntax. Preserves number spelling, string escapes, and duplicate keys instead of parsing and reserializing values. |
+| JSON key sorter | Sort decoded object keys recursively by UTF-16 code-unit order. Preserves original number/string tokens and array order; rejects duplicate decoded keys. |
 | JSON string escapes | Encode text as a complete quoted JSON string literal, or decode a string root to text. Preserves Unicode, BOM inside the string, and line breaks; rejects non-string roots, malformed JSON, and unpaired surrogates. |
 | Base64 | Choose standard padded Base64 (`+` / `/`) or unpadded RFC4648 Base64URL (`-` / `_`) for UTF-8 text. Decode the chosen alphabet with canonical padding bits; preserve a leading Unicode BOM. |
 | Base32 | RFC4648 `A-Z2-7` for UTF-8 text, with uppercase padded output. Decode either case with correct `=` padding and zero trailing bits; preserve a leading BOM. |
@@ -118,6 +119,14 @@ YAML/JSON conversion preserves data rather than source formatting, comments, esc
 Choose **NFC** (canonical composition), **NFD** (canonical decomposition), **NFKC** (compatibility composition), or **NFKD** (compatibility decomposition). Jellybox uses the browser's native `String.normalize` Unicode tables. Compatibility normalization removes distinctions such as ligatures and fullwidth forms and can change meaning; the controls and result disclose that risk. Counts distinguish Unicode code points from UTF-16 code units, not visual graphemes.
 
 The inclusive limits are **100,000 input UTF-16 code units** and **400,000 normalized output code units**. Normalization can expand text; exceeding either limit fails without a partial result. Empty input is valid; unpaired surrogates fail. No case folding or additional whitespace cleanup occurs. Copy and UTF-8 `.txt` download contain only normalized text; the shared empty-result state disables exports. The core loads on run; content stays in tab memory, outside storage, routes, logs, and network requests.
+
+### JSON key sorter
+
+Sorts keys in each object, including objects inside arrays, by decoded UTF-16 code units rather than locale or numeric ordering (`"10"` precedes `"2"`). Array elements retain their order. Output uses two-space indentation and retains each original key/string escape and number token, including `9007199254740993`, `1e400`, and `-0`. Scalar roots and empty containers are valid; empty input is not.
+
+The inclusive limits are **100,000 input UTF-16 code units**, including whitespace, **500,000 complete output code units**, **40 nested containers** (the root container is level 1), and **10,000 value nodes**, including the root; object keys do not count as separate nodes. Oversized runs fail without partial output. Duplicate decoded keys such as `"a"` and `"\u0061"` fail at any depth. Prototype-like names remain inert data. Literal unpaired surrogates fail; escaped spellings such as `"\ud800"` remain lossless JSON tokens.
+
+The bounded token-preserving parser and sorter load when you run this tool. Input/results stay in tab memory, outside network requests, storage, routes, and logs. Copy and `.json` download include the complete sorted document. The existing JSON formatter/validator keeps its separate duplicate-preserving behavior.
 
 ### JSON string escapes
 
