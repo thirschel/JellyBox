@@ -47,6 +47,17 @@ describe('browser tool result contracts', () => {
     expect((await runTool('unicode-normalization', result.text, DEFAULT_SETTINGS)).message).toContain('Unchanged by NFC')
   })
 
+  it('returns typed tree data alongside the untouched original JSON for complete copy/download', async () => {
+    const input = ' \r\n{"b":1e400,"a":"\\u0061"}\t '
+    const result = await runTool('json-tree', input, DEFAULT_SETTINGS)
+    expect(result.text).toBe(input)
+    expect(result.jsonTree).toMatchObject({ kind: 'object', entries: [{ key: 'b', value: { raw: '1e400' } }, { key: 'a', value: { raw: '"\\u0061"' } }] })
+    expect(result.metrics).toEqual([{ label: 'Value nodes', value: 3 }, { label: 'Container levels', value: 1 }])
+    expect(result.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    const example = await runTool('json-tree', toolExample('json-tree', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(example.metrics).toEqual([{ label: 'Value nodes', value: 8 }, { label: 'Container levels', value: 3 }])
+  })
+
   it('exports a complete semantic diff with exact numeric snapshots and a runnable envelope example', async () => {
     const result = await runTool('json-diff', toolExample('json-diff', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
     expect(JSON.parse(result.text)).toEqual({

@@ -74,6 +74,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'json-diff':
       return <p className="option-note stand-alone">Enter exactly {"{"}"left": JSON, "right": JSON{"}"}. Ignores object-key order and compares numbers as exact mathematical decimals (-0 equals 0). Arrays compare by index; no move inference. Duplicate decoded keys fail. Reports added, removed, and changed values at JSON Pointer paths; "" is the root.</p>
+    case 'json-tree':
+      return <p className="option-note stand-alone">The root starts expanded; nested containers start collapsed. Use each disclosure with a pointer, Enter, or Space. Preserves source key/array order and original primitive tokens. Rejects duplicate decoded keys and oversized trees instead of hiding nodes. Copy/download retain the full original JSON.</p>
     case 'json-string':
       return <>
         <Select label="Operation" value={settings['json-string'].direction} options={directions} onChange={(direction) => update('json-string', { direction })} />

@@ -48,6 +48,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | JSON key sorter | Sort decoded object keys recursively by UTF-16 code-unit order. Preserves original number/string tokens and array order; rejects duplicate decoded keys. |
 | JSON flatten / unflatten | Convert JSON to typed RFC 6901 node records and rebuild it. Includes root/empty containers, source object order, and raw primitive tokens; rejects ambiguous or colliding paths. |
 | JSON semantic diff | Compare one `{"left":...,"right":...}` envelope. Ignores object-key order, compares exact decimal values and ordered array indices, and exports a complete JSON Pointer change report with lossless JSON snapshots. |
+| JSON tree viewer | Explore a bounded JSON value through native expandable/collapsible objects and arrays. Shows inert raw primitive tokens in source order; copies/downloads the full original JSON. |
 | JSON string escapes | Encode text as a complete quoted JSON string literal, or decode a string root to text. Preserves Unicode, BOM inside the string, and line breaks; rejects non-string roots, malformed JSON, and unpaired surrogates. |
 | JSON to CSV | Convert a pasted JSON array of flat objects to a complete quoted CSV in first-seen key order. Explicit formula-prefixing option starts on. Missing, null, and empty strings all become empty CSV cells. |
 | Base64 | Choose standard padded Base64 (`+` / `/`) or unpadded RFC4648 Base64URL (`-` / `_`) for UTF-8 text. Decode the chosen alphabet with canonical padding bits; preserve a leading Unicode BOM. |
@@ -202,6 +203,14 @@ For `{"left":1e400,"right":2e400}`, the result is:
 ```
 
 Inclusive limits: **100,000 input UTF-16 code units** for the complete envelope, **40 container levels including the envelope** (at most 39 inside either side), **10,000 total value nodes including envelope and both sides**, **1,000 changes**, and **500,000 complete report code units**. Exceeding any bound produces an error without a partial/truncated report. The shared parser applies the key sorter's duplicate-key and surrogate rules. The lazy core runs in this tab; copy and `.json` download contain the complete report. Inputs and snapshots stay outside network requests, storage, routes, and logs.
+
+### JSON tree viewer
+
+The tree uses native `details` / `summary` disclosures and nested lists, with keyboard Enter/Space support. The root container starts expanded and nested containers start collapsed; scalar roots and empty containers also work. Each summary identifies an object/array and its property/item count. Keys and primitive values display as inert text with their original JSON spelling, including number tokens such as `9007199254740993`, `1e400`, and `-0`. Object keys retain source order rather than JavaScript's integer-key enumeration order.
+
+Inclusive limits: **100,000 input/output UTF-16 code units**, including original whitespace, **20 container levels** (root container = 1), and **2,000 rendered value nodes including the root**, with keys excluded from that count. Larger/deeper trees fail before rendering rather than hiding or truncating nodes. The shared parser rejects duplicate decoded keys and literal unpaired surrogates while retaining escaped surrogate tokens.
+
+The parser core and preview component load on demand. Copy and `.json` download retain the complete original input, not a reconstruction or visible-only subset. Expand **Original JSON** for a read-only source view and manual copying if clipboard access fails. If the preview module cannot load, a focused error and original-source view remain available. Inputs/results stay in this tab, outside network requests, storage, routes, and logs; navigating away clears the tree and source.
 
 ### JSON string escapes
 

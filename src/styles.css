@@ -163,6 +163,16 @@
   .result-placeholder p { max-width: 31ch; font-size: 12px; margin-top: 8px; line-height: 1.75; }
   .result-message { color: var(--muted); border-top: 1px solid var(--border); padding: 14px 17px; font-size: 11px; line-height: 1.8; }
   .empty-result { padding: 24px 17px; min-height: 343px; color: var(--muted); }
+  .json-tree-preview { min-height: 343px; max-height: 540px; overflow: auto; padding: 16px 17px; font: 13px/1.85 var(--mono); overflow-wrap: anywhere; }
+  .json-tree-preview:focus-visible { outline-offset: -3px; }
+  .json-tree, .json-tree ul { list-style: none; margin: 0; padding: 0; }
+  .json-tree ul { padding-inline-start: 8px; border-inline-start: 1px solid var(--border); }
+  .json-tree li { min-width: 0; padding: 2px 0; }
+  .json-tree summary { cursor: pointer; min-height: 32px; padding: 4px 0; }
+  .json-tree code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .json-tree-kind, .json-tree-empty { color: var(--muted); font-size: 12px; }
+  .json-tree-source { border-top: 1px solid var(--border); }
+  .json-tree-source > summary { cursor: pointer; color: var(--accent); font-size: 12px; font-weight: 600; padding: 12px 17px; }
   .file-dropzone { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; margin: 17px; padding: 24px 20px; min-height: 300px; border: 1px dashed var(--muted); border-radius: 6px; background: var(--subtle); }
   .file-dropzone > strong { font-size: 15px; font-weight: 600; }
   .file-dropzone > p { color: var(--muted); font-size: 12px; }

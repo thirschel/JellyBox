@@ -33,6 +33,7 @@ import type { JsonFlattenMode } from './json-flatten'
 import type { HmacOptions } from './hmac'
 import type { RandomStringPreset } from './random-string'
 import type { SqlInsertSettings } from './sql-insert'
+import type { JsonNode } from './json-ast'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -42,6 +43,7 @@ export const TEXT_TOOLS = [
   { id: 'json-sort', name: 'JSON key sorter', glyph: 'a:z', category: 'Data', description: 'Sort object keys recursively without changing number spelling, string escapes, or array order.', action: 'Sort JSON keys', hasInput: true, inputHint: 'Up to 100,000 input / 500,000 output UTF-16 code units, 40 container levels, and 10,000 value nodes. No truncation.' },
   { id: 'json-flatten', name: 'JSON flatten / unflatten', glyph: '/0', category: 'Data', description: 'Convert JSON to reversible typed JSON Pointer node records, or rebuild JSON from those records.', action: 'Convert JSON records', hasInput: true, inputHint: 'Flatten: 100,000 input code units. Unflatten: 500,000 record-input units. Both: 500,000 output units, 40 data container levels, 10,000 nodes.' },
   { id: 'json-diff', name: 'JSON semantic diff', glyph: '!=', category: 'Data', description: 'Compare two JSON values by meaning, ignoring object order and preserving exact decimal numbers in a complete change report.', action: 'Compare JSON', hasInput: true, inputHint: 'One {"left":...,"right":...} envelope: 100,000 input units, 40 container levels including envelope, 10,000 total value nodes. Report: 1,000 changes / 500,000 units.' },
+  { id: 'json-tree', name: 'JSON tree viewer', glyph: '{+}', category: 'Data', description: 'Explore JSON with expandable objects and arrays, raw primitive values, and complete original-JSON exports.', action: 'View JSON tree', hasInput: true, inputHint: 'Up to 100,000 original input/output UTF-16 code units, 20 container levels, and 2,000 rendered value nodes including root. No truncation.' },
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
   { id: 'json-csv', name: 'JSON to CSV', glyph: ',,', category: 'Data', description: 'Convert pasted flat JSON objects to a complete CSV with columns in first-seen key order.', action: 'Convert to CSV', hasInput: true, inputHint: 'Up to 100,000 input/output UTF-16 code units; 1,000 rows, 100 columns, 20,000 aligned cells/nodes, and two JSON container levels. Names: 256; text cells: 16,384 code units.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64 or Base64URL, or decode either explicit alphabet back to UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Up to 2,000,000 input code units; encoded output up to 8,000,000 code units. UTF-8 text only.' },
@@ -109,6 +111,7 @@ export interface ToolSettings {
   'json-sort': Record<string, never>
   'json-flatten': { mode: JsonFlattenMode }
   'json-diff': Record<string, never>
+  'json-tree': Record<string, never>
   'json-string': { direction: Direction }
   'json-csv': { escapeFormulas: boolean }
   base64: { direction: Direction; variant: Base64Variant }
@@ -157,6 +160,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'json-sort': {},
   'json-flatten': { mode: 'flatten' },
   'json-diff': {},
+  'json-tree': {},
   'json-string': { direction: 'encode' },
   'json-csv': { escapeFormulas: true },
   base64: { direction: 'encode', variant: 'standard' },
@@ -205,6 +209,7 @@ export interface ToolResult {
   message: string
   metrics?: { label: string; value: number }[]
   qr?: QrCode
+  jsonTree?: JsonNode
   download?: { extension: 'json' | 'yaml'; mimeType: 'application/json' | 'application/yaml' }
     | { extension: 'csv'; mimeType: 'text/csv' }
     | { extension: 'sql'; mimeType: 'application/sql' }
@@ -240,6 +245,17 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       return {
         text: diffJson(input),
         message: 'Compared exact decimal values, decoded strings, and ordered array indices; ignored object-key order. JSON Pointer changes include lossless beforeJson/afterJson strings. Complete report only, with no move inference.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
+    case 'json-tree': {
+      const { inspectJsonTree } = await import('./json-tree')
+      const tree = inspectJsonTree(input)
+      return {
+        text: input,
+        jsonTree: tree.root,
+        metrics: [{ label: 'Value nodes', value: tree.nodes }, { label: 'Container levels', value: tree.containerDepth }],
+        message: 'Expand or collapse objects and arrays with the native disclosure controls. Values are inert text. Copy/download keep the complete original JSON; expand Original JSON for manual selection.',
         download: { extension: 'json', mimeType: 'application/json' },
       }
     }
@@ -549,6 +565,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       ? '{"a/b":[9007199254740993,{}],"empty":{}}'
       : '[{"path":"","kind":"object"},{"path":"/a~1b","kind":"array"},{"path":"/a~1b/0","kind":"primitive","json":"9007199254740993"},{"path":"/a~1b/1","kind":"object"},{"path":"/empty","kind":"object"}]'
     case 'json-diff': return '{"left":{"id":9007199254740993,"items":[1,2],"old":true},"right":{"items":[1.0,3],"id":9007199254740994,"new":null}}'
+    case 'json-tree': return '{"project":"Jellybox","nested":{"items":[9007199254740993,1e400,-0],"empty":{}}}'
     case 'json-string': {
       const text = 'Hello, "Jellybox"!\nC:\\tools\\example'
       return settings['json-string'].direction === 'encode' ? text : JSON.stringify(text)
