@@ -22,6 +22,7 @@ interface Job {
   reserved: number
   removed: boolean
   nativeUnreaped: boolean
+  terminal?: { state: NativeJobState; code: NativeErrorCode }
   timer: NodeJS.Timeout
   retention?: NodeJS.Timeout
   work?: Promise<void>
@@ -42,6 +43,7 @@ export class NativeJobs {
   private reserved = 0
   private slots = 0
   private unhealthy = false
+  private fatalCleanupFailure = false
   private closing = false
   private readonly retry: NodeJS.Timeout
 
@@ -80,6 +82,7 @@ export class NativeJobs {
         this.slots -= 1
         this.reserved -= reserved
       } catch {
+        this.fatalCleanupFailure = true
         this.unhealthy = true
         this.log('native_cleanup_failed')
         throw new NativePdfError('cleanup_failed')
@@ -108,9 +111,13 @@ export class NativeJobs {
   private snapshot(job: Job): NativeJobStatus {
     return structuredClone(job.status)
   }
-  private async authorize(id: string, token: string): Promise<Job> {
+  private owner(id: string, token: string): Job {
     const job = this.jobs.get(id)
     if (!timingSafeEqual(job?.owner ?? DUMMY_OWNER, digest(token)) || !job) throw new NativePdfError('job_unavailable')
+    return job
+  }
+  private async refresh(job: Job): Promise<Job> {
+    if (job.cleanup) await job.cleanup
     if (!job.removed && job.status.state === 'complete' && Date.now() >= (job.status.expiresAt ?? 0)) {
       await this.terminate(job, 'expired', 'expired')
     } else if (!job.removed && ['staging', 'queued', 'running'].includes(job.status.state) && performance.now() >= job.deadline) {
@@ -118,14 +125,25 @@ export class NativeJobs {
     }
     return job
   }
+  private authorize(id: string, token: string): Promise<Job> {
+    return this.refresh(this.owner(id, token))
+  }
   async status(id: string, token: string) {
-    return this.snapshot(await this.authorize(id, token))
+    const job = this.owner(id, token)
+    try { await this.refresh(job) }
+    catch (error) {
+      if (!(error instanceof NativePdfError) || error.code !== 'cleanup_failed') throw error
+    }
+    return this.snapshot(job)
   }
 
   async upload(id: string, token: string, slotId: string, source: Readable, length: number) {
     const job = await this.authorize(id, token)
     const slot = job.slots.find((input) => input.id === slotId)
-    if (!slot) throw new NativePdfError('job_unavailable')
+    if (!slot) {
+      if (!job.removed && job.status.state === 'staging') await this.terminate(job, 'upload_failed', 'failed')
+      throw new NativePdfError('job_unavailable')
+    }
     if (job.status.state !== 'staging' || slot.state !== 'empty' || job.uploads.size) {
       if (!job.removed && job.status.state === 'staging') await this.terminate(job, 'conflict', 'failed')
       throw new NativePdfError('conflict')
@@ -141,8 +159,8 @@ export class NativeJobs {
       await writing
       return this.snapshot(job)
     } catch (error) {
-      const failure = asFailure(error)
-      await this.terminate(job, job.controller.signal.aborted ? asFailure(job.controller.signal.reason).code : failure.code, 'failed')
+      const failure = asFailure(job.controller.signal.aborted ? job.controller.signal.reason : error)
+      await this.terminate(job, failure.code, 'failed')
       throw failure
     } finally { job.uploads.delete(writing) }
   }
@@ -207,7 +225,7 @@ export class NativeJobs {
     const work = this.perform(job)
     job.work = work
     void work.catch(async (error: unknown) => {
-      if (!job.controller.signal.aborted) await this.terminate(job, asFailure(error).code, 'failed')
+      await this.terminate(job, asFailure(error).code, 'failed')
     }).catch(() => this.log('native_cleanup_failed')).finally(() => {
       this.active = null
       job.work = undefined
@@ -300,9 +318,12 @@ export class NativeJobs {
   private async terminate(job: Job, code: NativeErrorCode, state: NativeJobState) {
     if (job.removed) return
     if (!job.controller.signal.aborted) {
+      job.terminal = { state, code }
       job.status.state = state
       delete job.status.result
       job.status.error = problem(code)
+      job.status.cleanupConfirmed = false
+      if (code === 'cleanup_failed' && !job.nativeUnreaped) this.fatalCleanupFailure = true
       job.controller.abort(new NativePdfError(code))
     }
     clearTimeout(job.timer)
@@ -337,11 +358,20 @@ export class NativeJobs {
       this.slots -= 1
       job.reserved = 0
       job.removed = true
+      if (job.terminal) {
+        job.status.state = job.terminal.state
+        job.status.error = problem(job.terminal.code)
+      }
       job.status.cleanupConfirmed = true
       job.status.expiresAt = Date.now() + NATIVE_LIMITS.expiryMs
       job.retention = setTimeout(() => this.jobs.delete(job.status.id), NATIVE_LIMITS.expiryMs)
       job.retention.unref()
       this.trimMetadata()
+      if (this.unhealthy) {
+        this.unhealthy = this.fatalCleanupFailure || [...this.jobs.values()].some((item) =>
+          !item.removed && (item.nativeUnreaped || item.status.cleanupConfirmed === false))
+      }
+      this.pump()
     })()
     job.cleanup = cleaning
     try { await cleaning } finally { job.cleanup = undefined }
@@ -362,6 +392,6 @@ export class NativeJobs {
       if (!job.removed) await this.terminate(job, 'cancelled', 'cancelled')
       if (job.retention) clearTimeout(job.retention)
     }))
-    if (results.some((result) => result.status === 'rejected')) throw new NativePdfError('cleanup_failed')
+    if (this.fatalCleanupFailure || results.some((result) => result.status === 'rejected')) throw new NativePdfError('cleanup_failed')
   }
 }

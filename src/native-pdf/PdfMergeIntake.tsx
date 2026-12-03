@@ -39,7 +39,7 @@ export function PdfMergeIntake({ files, invalid, select, reject, move, remove }:
     }}>
     <strong>{files.length ? 'Merge in this order' : 'Open or drop 2-8 PDFs'}</strong>
     {files.length ? <>
-      <p>{files.length} {files.length === 1 ? 'PDF' : 'PDFs'} · {files.reduce((sum, file) => sum + file.size, 0).toLocaleString()} source bytes · not uploaded</p>
+      <p>{files.length} {files.length === 1 ? 'PDF' : 'PDFs'} · {files.reduce((sum, file) => sum + file.size, 0).toLocaleString()} source bytes</p>
       <ol className="native-source-list" aria-label="PDF merge order">{files.map((file, index) => <li key={index}>
         <div className="native-source-name"><bdi>{file.name || '(unnamed file)'}</bdi><span>{file.size.toLocaleString()} bytes</span></div>
         <div className="native-order-actions">
