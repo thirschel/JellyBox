@@ -85,6 +85,15 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'url-parser':
       return <p className="option-note stand-alone">Absolute http:// or https:// URLs only. Shows normalized components, the original raw query, and decoded query entries in order, including duplicates. Credentials appear in the result. Jellybox does not open or fetch the URL.</p>
+    case 'query-string':
+      return <>
+        <Select label="Operation" value={settings['query-string'].mode} options={[
+          { value: 'parse', label: 'Parse query to JSON' }, { value: 'build', label: 'Build query from JSON' },
+        ]} onChange={(mode) => update('query-string', { mode })} />
+        <p className="option-note">{settings['query-string'].mode === 'parse'
+          ? 'Query text only, not a full URL. Removes one leading "?"; skips empty "&" segments. Key-only parameters have empty values. "+" means space; "#" is literal. Invalid percent escapes or UTF-8 fail.'
+          : 'Enter a JSON array of [key, value] string pairs. Keeps order and duplicates. Spaces become "+"; literal "+" becomes "%2B". Output has no leading "?"; [] builds an empty query.'}</p>
+      </>
     case 'counts':
       return <p className="option-note stand-alone">A character is one Unicode code point, not a visual grapheme. Words split on whitespace. A final line break adds an empty line.</p>
     case 'case':

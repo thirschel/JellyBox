@@ -15,6 +15,16 @@ describe('browser tool result contracts', () => {
     expect(decoded.download).toBeUndefined()
   })
 
+  it('parses query pairs as downloadable JSON and builds query text from the builder example', async () => {
+    const parsed = await runTool('query-string', toolExample('query-string', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(JSON.parse(parsed.text)).toEqual([['tag', 'tea & coffee'], ['tag', 'Jellybox'], ['empty', '']])
+    expect(parsed.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    const settings = { ...DEFAULT_SETTINGS, 'query-string': { mode: 'build' as const } }
+    const built = await runTool('query-string', toolExample('query-string', settings), settings)
+    expect(built.text).toBe('tag=tea+%26+coffee&tag=Jellybox&empty=')
+    expect(built.download).toBeUndefined()
+  })
+
   it('returns QR geometry instead of a pretend text result', async () => {
     const result = await runTool('qr', 'Hello', DEFAULT_SETTINGS)
     expect(result.qr?.path).toMatch(/^M\d/)
