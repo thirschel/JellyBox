@@ -20,6 +20,9 @@ Copyright (c) 2015 Matthew Holt
 image-size:
 Copyright (c) 2013-Present Aditya Yadav, http://netroy.in
 
+fflate 0.8.3:
+Copyright (c) 2026 Arjun Barrett
+
 dijkstrajs:
 Dijkstra path-finding functions. Adapted from the Dijkstar Python project.
 Copyright (C) 2008 Wyatt Baldwin <self@wyattbaldwin.com>

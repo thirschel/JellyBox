@@ -1,6 +1,6 @@
 # Jellybox
 
-Twenty browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
+Browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
 
 ## Run locally
 
@@ -64,6 +64,8 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Image resize | Static PNG, JPEG, or WebP fitted inside explicit maximum width and height, preserving aspect ratio with integer pixel rounding. No enlargement by default; optional enlargement still obeys output limits. Re-encodes to the source format unless another format is explicitly chosen. |
 | Image convert | Explicit PNG, JPEG, or WebP output, preserving oriented dimensions. JPEG flattens transparency onto a labelled white background. PNG / WebP preserve alpha as supported by the browser. |
 | Image compress | Re-encodes at the original oriented dimensions. Quality 1-100 applies to JPEG / WebP only. PNG is a re-encode with no guaranteed saving; converting PNG to JPEG / WebP requires an explicit format choice. Reports actual original and output byte sizes, including larger-output and no-reduction outcomes. Never substitutes the original file as a pretend compression result. |
+| ZIP creator | Creates a flat ZIP from selected/dropped local files, preserving exact names and bytes, including empty files. Caps aggregate input and complete output at 16 MiB each. |
+| ZIP extractor | Inspects bounded directory/container metadata, then extracts/downloads one selected regular entry after exact size and CRC-32 checks. Lists safe nested paths; downloads only a validated leaf name as application/octet-stream, with no preview. |
 
 The password symbol group is `!@#$%^&*()-_=+[]{};:,.?/`. Jellybox includes only the groups you select; generated passwords have no external strength rating.
 
@@ -73,9 +75,27 @@ Unit conversion uses JavaScript binary64 arithmetic and rounds display to 12 sig
 
 YAML/JSON conversion preserves data rather than source formatting, comments, escapes, or number spelling. It requires JSON-style decimal numbers, integer-valued numbers within +/-9,007,199,254,740,991, and decimals whose mathematical decimal value survives JavaScript number serialization. It rejects negative zero, nonfinite values, and precision loss in either direction; quote high-precision identifiers as strings. Empty JSON input is invalid. The separate JSON formatter still preserves large-number spelling, duplicate keys, and negative zero.
 
+### ZIP workspaces v1
+
+The **ZIP creator** accepts 1-50 selected/dropped individual files with flat names, including Unicode and empty files. Aggregate input and complete ZIP output each have a **16 MiB** cap. The creator preserves exact names and file bytes; duplicate/unsafe names and output-budget failures fail the whole run without renaming, dropping, or truncating inputs. Download requires a separate explicit action.
+
+Creation uses pinned **fflate 0.8.3 (MIT)** streaming DEFLATE inside a same-origin module worker. The worker reads input slices and checks cumulative compressed bytes including all headers against the output cap. Output uses flagged UTF-8 filenames, fixed DOS timestamps of **1980-01-01 00:00**, and Unix regular-file **0644** permissions. It omits original timestamps, permissions, comments, and extra metadata. ZIP headers can make the output larger than the inputs.
+
+The **ZIP extractor** preflights bounded directory and local-header metadata without inflating contents. It accepts one ZIP up to **16 MiB**, at most **200 entries including directories**, and **64 MiB aggregate declared uncompressed bytes**. It lists at most **100 entries per page**, with exact counts; page navigation re-inspects the archive so all admitted entries remain selectable. A larger declared individual entry may be listed, but only one explicitly selected regular file of at most **16 MiB declared and actual bytes** can be extracted/downloaded.
+
+Paths must fit **1,024 UTF-8 bytes**, **255 bytes per component**, **16 components**, and **64 KiB combined names**. Total header/comment/extra metadata is bounded to **256 KiB**; each extra field area to **4,096 bytes** and 64 fields; entry/archive comments to **1,024 / 4,096 bytes**. Names must use strict flagged UTF-8 or unflagged ASCII. Jellybox rejects invalid encoding, legacy non-ASCII names, Unicode-name override fields, traversal, absolute/drive/backslash/control paths, Windows-reserved components/characters, trailing dots/spaces, duplicate or NFC/lowercase-colliding paths, and file/folder prefix collisions. It does not claim to sanitize or rename names.
+
+Only standard single-disk stored and DEFLATE entries are supported. Encrypted, split/multidisk, ZIP64, unsupported flags/compression, symlink/special-file, self-extracting/prepended/trailing-data containers, conflicting local/directory metadata, overlapping ranges, and invalid descriptors fail explicitly. Metadata inspection checks structure and declared budgets, **not content integrity**. Extraction requires exact actual size and CRC-32 for the selected entry; other entry contents remain unchecked. CRC-32 detects corruption, not authenticity.
+
+For DEFLATE, the worker requires native **`DecompressionStream('deflate-raw')`**. It supplies **1,024-byte compressed pulls through stream backpressure**, bounds retained output and chunk count, and cancels/discards partial output on budget failure. The native decoder rejects malformed/truncated streams, invalid stored-block complements, and trailing compressed junk. Unsupported browsers receive an actionable per-entry error; stored entries remain usable without this capability. No unbounded whole-archive unzip, codec Blob-worker helpers, main-thread processing, upload fallback, COOP/COEP, or CSP changes are required.
+
+Each explicit action reparses the source in a fresh worker with the shared absolute **30-second deadline**. File/entry/page changes and navigation invalidate jobs, queued result effects, pending downloads, and owned object URLs. Selected files, names, entries, and results stay in tab memory, outside storage, URLs, network requests, and logs. A selected entry downloads as **`application/octet-stream`** under its validated leaf name; nested paths do not create folders. Jellybox never renders extracted HTML/SVG/scripts. Open downloaded files only if you trust them.
+
+There is no extract-all, server filesystem write, archive editing, password recovery, or other archive-format support. These are admission/output bounds, not a low-peak-memory guarantee: native decoder buffers, compressed/output bytes, Blob construction, and browser copies can coexist.
+
 ### Local files and browser support
 
-Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. File inspector and File checksum accept any file type; declared MIME and the filename extension do not prove the contents. Jellybox rejects folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid for inspection and checksums; CSV requires a header, and image processing requires a supported nonempty image. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
+Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. The separate ZIP creator intake is the only multi-file exception: explicit selection/drop of up to 50 individual files and 16 MiB in total, without folders or paste. File inspector and File checksum accept any file type; declared MIME and the filename extension do not prove the contents. Single-file workspaces reject folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid for inspection and checksums; CSV requires a header, and image processing requires a supported nonempty image. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
 
 The conservative byte cap applies to these file workspaces. Web Crypto needs a whole-file buffer and can allocate additional internal copies, so even these bounded files use more memory than their byte size. The inspector reads only a 256-byte slice. CSV keeps bounded source text and parsed rows inside its worker. Jellybox does not promise streaming or large-file processing.
 
