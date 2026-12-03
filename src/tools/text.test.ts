@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cleanupText, convertCase, countText, decodeBase64, encodeBase64, transformJson, transformUrl,
+  cleanupText, convertCase, countText, decodeBase64, decodeBase64Url, encodeBase64, encodeBase64Url, transformJson, transformUrl,
 } from './text'
 import type { CleanupOptions } from './text'
 
@@ -54,6 +54,41 @@ describe('UTF-8 Base64 workspace', () => {
     for (const input of ['/w==', 'wK8=', '7aCA']) expect(() => decodeBase64(input)).toThrow('UTF-8')
     expect(() => encodeBase64('\ud800')).toThrow('surrogate')
     expect(() => encodeBase64('\udc00')).toThrow('surrogate')
+  })
+})
+
+describe('UTF-8 Base64URL variant', () => {
+  it.each([
+    ['', ''],
+    ['f', 'Zg'],
+    ['fo', 'Zm8'],
+    ['foo', 'Zm9v'],
+    ['caf\u00e9 \u{1f34a}', 'Y2Fmw6kg8J-Nig'],
+    ['\u083f', '4KC_'],
+    ['\uFEFFkeep this BOM', '77u_a2VlcCB0aGlzIEJPTQ'],
+  ])('emits canonical unpadded text and decodes either correct padding form for %j', (text, encoded) => {
+    expect(encodeBase64Url(text)).toBe(encoded)
+    expect(decodeBase64Url(encoded)).toBe(text)
+    expect(decodeBase64Url(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '='))).toBe(text)
+  })
+
+  it('ignores only ASCII space, tab, CR, and LF without changing decoded Unicode spelling', () => {
+    expect(decodeBase64Url(' \tY2Fm\rw6kg8J-Nig==\n')).toBe('caf\u00e9 \u{1f34a}')
+    expect(decodeBase64Url(' \t\r\n')).toBe('')
+    const text = '\uFEFF\uFEFFe\u0301\0\r\n\u{10ffff}'
+    expect(decodeBase64Url(encodeBase64Url(text))).toBe(text)
+  })
+
+  it.each([
+    'A', 'AAAAA', 'Zg=', 'Zm8==', 'Zg===', '====', 'Z=g=', 'AA==AA', 'Zh', 'Zh==', 'Zm9', 'Zm9=',
+    'Y2Fmw6kg8J+Nig==', '4KC/', '-_+/', 'Zg\u00a0', 'Zg\v', 'Zg\f', 'Zg\u2028', '\uFEFFZg', '\ud800',
+  ])('rejects invalid lengths, padding bits, alphabets, or whitespace in %j', (input) => {
+    expect(() => decodeBase64Url(input)).toThrow()
+  })
+
+  it('rejects malformed UTF-8 and unpaired input surrogates instead of replacing them', () => {
+    for (const input of ['_w', 'wK8', '7aCA', '9JCAgA']) expect(() => decodeBase64Url(input)).toThrow('UTF-8')
+    for (const input of ['\ud800', '\udc00', 'ok\ud800tail']) expect(() => encodeBase64Url(input)).toThrow('surrogate')
   })
 })
 

@@ -1,8 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, runTool, toolExample } from './catalog'
+import { DEFAULT_SETTINGS, INPUT_LIMIT, runTool, toolExample } from './catalog'
 import type { ToolSettings } from './catalog'
 
 describe('browser tool result contracts', () => {
+  it('keeps standard Base64 padded by default and provides runnable examples for each explicit alphabet', async () => {
+    expect((await runTool('base64', 'f', DEFAULT_SETTINGS)).text).toBe('Zg==')
+    for (const variant of ['standard', 'url'] as const) {
+      const settings = { ...DEFAULT_SETTINGS, base64: { direction: 'encode' as const, variant } }
+      const example = toolExample('base64', settings)
+      const encoded = await runTool('base64', example, settings)
+      const decode: ToolSettings = { ...settings, base64: { direction: 'decode', variant } }
+      expect(toolExample('base64', decode)).toBe(encoded.text)
+      expect((await runTool('base64', encoded.text, decode)).text).toBe(example)
+    }
+    const url: ToolSettings = { ...DEFAULT_SETTINGS, base64: { direction: 'decode', variant: 'url' } }
+    expect((await runTool('base64', 'Zg==', url)).text).toBe('f')
+    await expect(runTool('base64', '4KC/', url)).rejects.toThrow('Base64URL')
+    await expect(runTool('base64', '4KC_', { ...url, base64: { direction: 'decode', variant: 'standard' } })).rejects.toThrow('standard Base64')
+  })
+
+  it.each(['standard', 'url'] as const)('bounds complete %s Base64 expansion and counts decoding whitespace in the input budget', async (variant) => {
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, base64: { direction: 'encode', variant } }
+    const encoded = await runTool('base64', '\u0800'.repeat(INPUT_LIMIT), settings)
+    expect(encoded.text).toBe('4KCA'.repeat(INPUT_LIMIT))
+    await expect(runTool('base64', 'a'.repeat(INPUT_LIMIT + 1), settings)).rejects.toThrow('2,000,000 UTF-16 code units')
+    settings.base64.direction = 'decode'
+    expect((await runTool('base64', 'A'.repeat(INPUT_LIMIT), settings)).text).toBe('\0'.repeat(1_500_000))
+    expect((await runTool('base64', ' '.repeat(INPUT_LIMIT), settings)).text).toBe('')
+    await expect(runTool('base64', ' '.repeat(INPUT_LIMIT) + ' ', settings)).rejects.toThrow('2,000,000 UTF-16 code units')
+  })
+
   it('exports complete JSON string literals as JSON and decoded text as plain text', async () => {
     const example = toolExample('json-string', DEFAULT_SETTINGS)
     const encoded = await runTool('json-string', example, DEFAULT_SETTINGS)

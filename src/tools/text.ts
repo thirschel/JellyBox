@@ -1,6 +1,7 @@
 export type JsonMode = 'format' | 'minify' | 'validate'
 export type JsonIndent = '2' | '4' | 'tab'
 export type Direction = 'encode' | 'decode'
+export type Base64Variant = 'standard' | 'url'
 export type CaseMode = 'lower' | 'upper' | 'title' | 'camel' | 'snake' | 'kebab'
 export type LineSort = 'none' | 'ascending' | 'descending'
 
@@ -107,6 +108,21 @@ export function decodeBase64(text: string): string {
   } catch {
     throw new Error('The decoded bytes are not valid UTF-8 text. This tool cannot decode binary files.')
   }
+}
+
+export function encodeBase64Url(text: string): string {
+  return encodeBase64(text).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+}
+
+export function decodeBase64Url(text: string): string {
+  const normalized = text.replace(/[ \t\r\n]/g, '')
+  const remainder = normalized.length % 4
+  if (remainder === 1 || !/^[A-Za-z0-9_-]*={0,2}$/.test(normalized)
+    || (normalized.includes('=') && remainder !== 0)) {
+    throw new Error('Enter Base64URL using "-" and "_" with no padding or correct "=" padding. Standard "+" and "/" are not supported.')
+  }
+  const standard = normalized.replaceAll('-', '+').replaceAll('_', '/')
+  return decodeBase64(standard + '='.repeat((4 - remainder) % 4))
 }
 
 export function transformUrl(text: string, direction: Direction): string {

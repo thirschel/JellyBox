@@ -1,7 +1,7 @@
 import {
-  cleanupText, convertCase, countText, decodeBase64, encodeBase64, transformJson, transformUrl,
+  cleanupText, convertCase, countText, decodeBase64, decodeBase64Url, encodeBase64, encodeBase64Url, transformJson, transformUrl,
 } from './text'
-import type { CaseMode, CleanupOptions, Direction, JsonIndent, JsonMode } from './text'
+import type { Base64Variant, CaseMode, CleanupOptions, Direction, JsonIndent, JsonMode } from './text'
 import { boundedInteger, generatePasswords, generateUuids, hashText } from './generate'
 import type { ShaAlgorithm } from './generate'
 import { convertTimestamp } from './timestamp'
@@ -32,7 +32,7 @@ export type Category = typeof CATEGORIES[number]
 export const TEXT_TOOLS = [
   { id: 'json', name: 'JSON', glyph: '{}', category: 'Data', description: 'Format, validate, or minify JSON without changing number values or removing duplicate keys.', action: 'Run JSON', hasInput: true },
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
-  { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64, or decode Base64 back to UTF-8 text.', action: 'Convert text', hasInput: true },
+  { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64 or Base64URL, or decode either explicit alphabet back to UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Up to 2,000,000 input code units; encoded output up to 8,000,000 code units. UTF-8 text only.' },
   { id: 'hex', name: 'UTF-8 hex', glyph: '16', category: 'Data', description: 'Encode Unicode text as hexadecimal UTF-8 bytes, or decode hex back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Encode: up to 1,000,000 UTF-8 bytes. Decode: up to 2,000,000 code units, including separators.' },
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
   { id: 'url-parser', name: 'URL parser', glyph: '://', category: 'Data', description: 'Inspect an absolute HTTP(S) URL as JSON without opening or fetching it.', action: 'Parse URL', hasInput: true, inputHint: 'Up to 65,536 code units; complete JSON output up to 500,000 code units.' },
@@ -75,7 +75,7 @@ export function isToolId(value: unknown): value is ToolId {
 export interface ToolSettings {
   json: { mode: JsonMode; indent: JsonIndent }
   'json-string': { direction: Direction }
-  base64: { direction: Direction }
+  base64: { direction: Direction; variant: Base64Variant }
   hex: { direction: Direction }
   url: { direction: Direction }
   'url-parser': Record<string, never>
@@ -99,7 +99,7 @@ export interface ToolSettings {
 export const DEFAULT_SETTINGS: ToolSettings = {
   json: { mode: 'format', indent: '2' },
   'json-string': { direction: 'encode' },
-  base64: { direction: 'encode' },
+  base64: { direction: 'encode', variant: 'standard' },
   hex: { direction: 'encode' },
   url: { direction: 'encode' },
   'url-parser': {},
@@ -145,8 +145,16 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         download: encode ? { extension: 'json', mimeType: 'application/json' } : undefined,
       }
     }
-    case 'base64':
-      return { text: settings.base64.direction === 'encode' ? encodeBase64(input) : decodeBase64(input), message: settings.base64.direction === 'encode' ? 'Encoded UTF-8 text as standard Base64.' : 'Decoded standard Base64 as UTF-8 text.' }
+    case 'base64': {
+      const encode = settings.base64.direction === 'encode'
+      if (settings.base64.variant === 'url') {
+        return {
+          text: encode ? encodeBase64Url(input) : decodeBase64Url(input),
+          message: encode ? 'Encoded UTF-8 text as unpadded Base64URL.' : 'Decoded Base64URL as strict UTF-8 text, preserving a leading BOM.',
+        }
+      }
+      return { text: encode ? encodeBase64(input) : decodeBase64(input), message: encode ? 'Encoded UTF-8 text as standard Base64.' : 'Decoded standard Base64 as UTF-8 text.' }
+    }
     case 'hex':
       return { text: settings.hex.direction === 'encode' ? encodeHex(input) : decodeHex(input), message: settings.hex.direction === 'encode' ? 'Encoded UTF-8 text as lowercase hex byte pairs without separators.' : 'Decoded hex bytes as strict UTF-8 text, preserving a leading BOM.' }
     case 'url':
@@ -247,7 +255,9 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       const text = 'Hello, "Jellybox"!\nC:\\tools\\example'
       return settings['json-string'].direction === 'encode' ? text : JSON.stringify(text)
     }
-    case 'base64': return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
+    case 'base64':
+      if (settings.base64.variant === 'url') return settings.base64.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : 'Y2Fmw6kg8J-Nig'
+      return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
     case 'hex': return settings.hex.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '636166c3a920f09f8d8a'
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
     case 'url-parser': return 'https://example.com:443/a/../tools?tag=data&tag=url&query=tea+time#details'

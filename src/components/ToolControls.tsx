@@ -70,8 +70,13 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'base64':
       return <>
-        <Select label="Operation" value={settings.base64.direction} options={directions} onChange={(direction) => update('base64', { direction })} />
-        <p className="option-note">Standard Base64, with padding. Decoding ignores spaces, tabs, and line breaks. UTF-8 text only.</p>
+        <Select label="Operation" value={settings.base64.direction} options={directions} onChange={(direction) => update('base64', { ...settings.base64, direction })} />
+        <Select label="Alphabet" value={settings.base64.variant} options={[
+          { value: 'standard', label: 'Standard Base64 (+ /)' }, { value: 'url', label: 'Base64URL (- _)' },
+        ]} onChange={(variant) => update('base64', { ...settings.base64, variant })} />
+        <p className="option-note">{settings.base64.variant === 'url'
+          ? 'URL alphabet, unpadded output. Decode accepts no padding or correct "=" padding.'
+          : 'Standard alphabet with required "=" padding.'} Decode ignores only ASCII space, tab, CR, and LF. UTF-8 only; preserves a leading BOM. Empty text is valid.</p>
       </>
     case 'hex':
       return <>

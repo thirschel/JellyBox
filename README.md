@@ -46,7 +46,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | --- | --- |
 | JSON | Format with 2 spaces, 4 spaces, or tabs; minify; validate syntax. Preserves number spelling, string escapes, and duplicate keys instead of parsing and reserializing values. |
 | JSON string escapes | Encode text as a complete quoted JSON string literal, or decode a string root to text. Preserves Unicode, BOM inside the string, and line breaks; rejects non-string roots, malformed JSON, and unpaired surrogates. |
-| Base64 | Standard padded Base64 for UTF-8 text. Decoding ignores ASCII spaces, tabs, CR, and LF; rejects noncanonical padding, invalid UTF-8, and the URL-safe alphabet. Preserves a leading Unicode BOM. |
+| Base64 | Choose standard padded Base64 (`+` / `/`) or unpadded RFC4648 Base64URL (`-` / `_`) for UTF-8 text. Decode the chosen alphabet with canonical padding bits; preserve a leading Unicode BOM. |
 | UTF-8 hex | Encode Unicode text as lowercase hexadecimal UTF-8 bytes without separators; decode either hex case as strict UTF-8. Preserves a leading BOM and accepts empty text. |
 | URL components | `encodeURIComponent` / `decodeURIComponent` semantics. Encodes one component, not a whole URL. Does not interpret `+` as a space. |
 | URL parser | Inspect an absolute HTTP(S) URL as JSON: normalized URL, protocol, origin, credentials, host/hostname, port, path, query, and fragment. Includes the original raw query and ordered decoded query entries with duplicate keys. Does not open or fetch URLs. |
@@ -79,6 +79,10 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 The password symbol group is `!@#$%^&*()-_=+[]{};:,.?/`. Jellybox includes only the groups you select; generated passwords have no external strength rating.
 
 Most workspaces accept up to 2,000,000 UTF-16 code units per run. JSON formatting and HTML entity encoding also limit expanded output to 8,000,000 code units. QR uses the byte limit above; JWT accepts up to 65,536 code units and 64 container levels. YAML/JSON conversion accepts up to 100,000 code units, 40 nesting levels, 10,000 values and keys, and 500,000 output code units. Query strings accept up to 100,000 input code units, 500,000 output code units, 1,000 pairs, and two JSON container levels (outer array and pair arrays). These small text transformations run on the browser main thread; regex, line diff, and file tools use dedicated workers with their own limits.
+
+Base64 defaults to the standard alphabet with required correct `=` padding. Base64URL encoding omits padding; URL decoding accepts canonical unpadded text or the correct padded form. Both decoders ignore only ASCII space, tab, CR, and LF, and reject the other alphabet, mixed alphabets, impossible lengths (including an unpadded length with remainder 1 modulo 4), misplaced/excess padding, nonzero trailing padding bits, and invalid UTF-8. Both encoders reject unpaired Unicode surrogates. Empty text and whitespace-only encoded input decode to empty text; decoded BOMs and Unicode spelling stay intact. The separate JWT decoder retains its stricter unpadded, whitespace-free, BOM-free contract.
+
+Both Base64 variants accept up to **2,000,000 input UTF-16 code units**, including ignored decoding whitespace. Complete encoded output fits **8,000,000 code units**; decoded output fits **1,500,000 code units**. Oversized input fails without truncation. Tool content stays in tab memory until explicit copy/download, outside storage, routes, logs, and network requests.
 
 UTF-8 hex encoding accepts at most **1,000,000 UTF-8 bytes** and returns at most **2,000,000 lowercase hex digits**. Decoding accepts at most **2,000,000 UTF-16 code units including whitespace** and returns at most **1,000,000 UTF-16 code units** (at most 1,000,000 decoded bytes). These inclusive limits reject oversized runs without truncation.
 
