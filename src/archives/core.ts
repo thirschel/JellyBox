@@ -143,8 +143,13 @@ async function extractEntry(bytes: Uint8Array<ArrayBuffer>, entry: ZipEntry): Pr
       if (next.done) break
       chunks += 1
       if (chunks > 32768 || !accept(next.value)) {
-        await reader.cancel()
-        throw new Error('Inflated ZIP output exceeds its declared size, chunk budget, or the 16 MiB limit. No partial result was kept.')
+        const message = 'Inflated ZIP output exceeds its declared size, chunk budget, or the 16 MiB limit. No partial result was kept.'
+        try {
+          await reader.cancel()
+        } catch {
+          throw new Error(`${message} The decoder also failed while stopping. Choose a smaller entry or an undamaged ZIP.`)
+        }
+        throw new Error(message)
       }
     }
   }

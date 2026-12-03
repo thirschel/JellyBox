@@ -8,10 +8,16 @@ import type { ImageFormat, ImageProbe } from './probe'
 export const MAX_IMAGE_PREVIEW_BYTES = 8 * 1024 * 1024
 
 type EncodingOptions = { file: File; format: ImageFormat | 'source'; quality: number }
+export interface CropRectangle { x: number; y: number; width: number; height: number }
+export type ImageRotation = 90 | 180 | 270
 export type ImageOperation =
   | (EncodingOptions & { tool: 'image-resize'; maxWidth: number; maxHeight: number; allowEnlargement: boolean })
   | (EncodingOptions & { tool: 'image-convert'; format: ImageFormat })
   | (EncodingOptions & { tool: 'image-compress' })
+  | (EncodingOptions & { tool: 'image-crop'; rectangle: CropRectangle })
+  | (EncodingOptions & { tool: 'image-rotate'; degrees: ImageRotation })
+export type ImagePreviewOperation = { tool: 'image-preview'; file: File }
+export type ImageRequest = ImageOperation | ImagePreviewOperation
 
 export type ImageStage = 'probing' | 'decoding' | 'drawing' | 'encoding' | 'thumbnail'
 
@@ -29,15 +35,28 @@ export interface ImageResult {
   preview: { blob: Blob; width: number; height: number }
 }
 
+export interface ImageSourcePreview {
+  kind: 'source-preview'
+  source: ImageResult['source']
+  preview: ImageResult['preview']
+}
+
+export type ImageWorkerResult = ImageResult | ImageSourcePreview
+
 export function isImageFormat(value: unknown): value is ImageFormat {
   return value === 'png' || value === 'jpeg' || value === 'webp'
 }
 
-export function validateImageOperation(operation: ImageOperation): void {
-  if (!operation || !['image-resize', 'image-convert', 'image-compress'].includes(operation.tool)) {
-    throw new Error('Choose Image resize, Image convert, or Image compress.')
+export function isImageRotation(value: unknown): value is ImageRotation {
+  return value === 90 || value === 180 || value === 270
+}
+
+export function validateImageOperation(operation: ImageRequest): void {
+  if (!operation || !['image-resize', 'image-convert', 'image-compress', 'image-crop', 'image-rotate', 'image-preview'].includes(operation.tool)) {
+    throw new Error('Choose a supported image tool.')
   }
   validateFile(operation.file)
+  if (operation.tool === 'image-preview') return
   if (operation.tool === 'image-convert'
     ? !isImageFormat(operation.format)
     : operation.format !== 'source' && !isImageFormat(operation.format)) {
@@ -50,6 +69,10 @@ export function validateImageOperation(operation: ImageOperation): void {
     validateMaximum(operation.maxWidth, 'Maximum width')
     validateMaximum(operation.maxHeight, 'Maximum height')
     if (typeof operation.allowEnlargement !== 'boolean') throw new Error('Choose whether to allow image enlargement.')
+  }
+  if (operation.tool === 'image-crop') validateCropRectangle(operation.rectangle)
+  if (operation.tool === 'image-rotate' && !isImageRotation(operation.degrees)) {
+    throw new Error('Choose 90, 180, or 270 degrees clockwise.')
   }
 }
 
@@ -71,6 +94,31 @@ export function fitDimensions(width: number, height: number, maxWidth: number, m
   validateMaximum(maxHeight, 'Maximum height')
   const scale = Math.min(maxWidth / width, maxHeight / height, allowEnlargement ? Infinity : 1)
   const target = { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) }
+  assertImageDimensions(target.width, target.height, 'Output image')
+  return target
+}
+
+function validateCropRectangle(rectangle: CropRectangle): void {
+  if (!rectangle || !Number.isSafeInteger(rectangle.x) || !Number.isSafeInteger(rectangle.y)
+    || rectangle.x < 0 || rectangle.y < 0 || rectangle.x >= MAX_IMAGE_SIDE || rectangle.y >= MAX_IMAGE_SIDE) {
+    throw new Error('Crop X and Y must be whole pixels from 0 to 8191, measured from the oriented image top-left (0, 0).')
+  }
+  assertImageDimensions(rectangle.width, rectangle.height, 'Crop rectangle')
+}
+
+export function cropDimensions(width: number, height: number, rectangle: CropRectangle) {
+  assertImageDimensions(width, height, 'Oriented source image')
+  validateCropRectangle(rectangle)
+  if (rectangle.x > width - rectangle.width || rectangle.y > height - rectangle.height) {
+    throw new Error(`The crop rectangle must fit entirely inside the oriented ${width} x ${height} px image. No coordinates are clamped.`)
+  }
+  return { width: rectangle.width, height: rectangle.height }
+}
+
+export function rotationDimensions(width: number, height: number, degrees: ImageRotation) {
+  assertImageDimensions(width, height, 'Oriented source image')
+  if (!isImageRotation(degrees)) throw new Error('Choose 90, 180, or 270 degrees clockwise.')
+  const target = degrees === 180 ? { width, height } : { width: height, height: width }
   assertImageDimensions(target.width, target.height, 'Output image')
   return target
 }
@@ -122,7 +170,10 @@ async function encode(canvas: OffscreenCanvas, format: ImageFormat, quality: num
   }
 }
 
-export async function processImage(operation: ImageOperation, onStage: (stage: ImageStage) => void): Promise<ImageResult> {
+export function processImage(operation: ImageOperation, onStage: (stage: ImageStage) => void): Promise<ImageResult>
+export function processImage(operation: ImagePreviewOperation, onStage: (stage: ImageStage) => void): Promise<ImageSourcePreview>
+export function processImage(operation: ImageRequest, onStage: (stage: ImageStage) => void): Promise<ImageWorkerResult>
+export async function processImage(operation: ImageRequest, onStage: (stage: ImageStage) => void): Promise<ImageWorkerResult> {
   validateImageOperation(operation)
   onStage('probing')
   let bytes: Uint8Array<ArrayBuffer>
@@ -137,11 +188,25 @@ export async function processImage(operation: ImageOperation, onStage: (stage: I
   const probe = probeImage(bytes)
   const sourceSize = orientedDimensions(probe)
   assertImageDimensions(sourceSize.width, sourceSize.height, 'Oriented source image')
-  const target = operation.tool === 'image-resize'
-    ? fitDimensions(sourceSize.width, sourceSize.height, operation.maxWidth, operation.maxHeight, operation.allowEnlargement)
-    : sourceSize
+  let target: { width: number; height: number }
+  switch (operation.tool) {
+    case 'image-preview':
+      target = fitDimensions(sourceSize.width, sourceSize.height, IMAGE_PREVIEW_SIDE, IMAGE_PREVIEW_SIDE)
+      break
+    case 'image-resize':
+      target = fitDimensions(sourceSize.width, sourceSize.height, operation.maxWidth, operation.maxHeight, operation.allowEnlargement)
+      break
+    case 'image-crop':
+      target = cropDimensions(sourceSize.width, sourceSize.height, operation.rectangle)
+      break
+    case 'image-rotate':
+      target = rotationDimensions(sourceSize.width, sourceSize.height, operation.degrees)
+      break
+    default:
+      target = sourceSize
+  }
   assertImageDimensions(target.width, target.height, 'Output image')
-  const format = operation.format === 'source' ? probe.format : operation.format
+  const format = operation.tool === 'image-preview' ? 'png' : operation.format === 'source' ? probe.format : operation.format
   const capabilityError = imageProcessingCapabilityError()
   if (capabilityError) throw new Error(capabilityError)
 
@@ -162,18 +227,34 @@ export async function processImage(operation: ImageOperation, onStage: (stage: I
     }
     context.imageSmoothingEnabled = true
     context.imageSmoothingQuality = 'high'
-    context.drawImage(bitmap, 0, 0, target.width, target.height)
+    if (operation.tool === 'image-crop') {
+      const { x, y, width, height } = operation.rectangle
+      context.drawImage(bitmap, x, y, width, height, 0, 0, target.width, target.height)
+    } else if (operation.tool === 'image-rotate') {
+      switch (operation.degrees) {
+        case 90: context.setTransform(0, 1, -1, 0, target.width, 0); break
+        case 180: context.setTransform(-1, 0, 0, -1, target.width, target.height); break
+        case 270: context.setTransform(0, -1, 1, 0, 0, target.height); break
+      }
+      context.drawImage(bitmap, 0, 0, sourceSize.width, sourceSize.height)
+    } else {
+      context.drawImage(bitmap, 0, 0, target.width, target.height)
+    }
     bitmap.close()
     bitmap = null
 
     onStage('encoding')
-    const blob = await encode(canvas, format, operation.quality)
-    await verifyEncodedImage(blob, format, target)
+    const blob = await encode(canvas, format, operation.tool === 'image-preview' ? 100 : operation.quality)
+    await verifyEncodedImage(blob, format, target, operation.tool === 'image-preview' ? MAX_IMAGE_PREVIEW_BYTES : MAX_ENCODED_IMAGE_BYTES)
     canvas.width = 0
     canvas.height = 0
     canvas = null
 
     onStage('thumbnail')
+    const source = { format: probe.format, ...sourceSize, bytes: bytes.byteLength, orientation: probe.orientation }
+    if (operation.tool === 'image-preview') {
+      return { kind: 'source-preview', source, preview: { blob, ...target } }
+    }
     const previewSize = fitDimensions(target.width, target.height, IMAGE_PREVIEW_SIDE, IMAGE_PREVIEW_SIDE)
     let previewBlob: Blob
     if (format === 'png' && target.width === previewSize.width && target.height === previewSize.height) {
@@ -191,7 +272,7 @@ export async function processImage(operation: ImageOperation, onStage: (stage: I
     }
     await verifyEncodedImage(previewBlob, 'png', previewSize, MAX_IMAGE_PREVIEW_BYTES)
     return {
-      source: { format: probe.format, ...sourceSize, bytes: bytes.byteLength, orientation: probe.orientation },
+      source,
       output: { format, ...target, bytes: blob.size },
       blob,
       preview: { blob: previewBlob, ...previewSize },

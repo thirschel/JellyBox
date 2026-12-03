@@ -21,14 +21,27 @@ function listing(value: unknown): value is ArchiveListing {
     || !Array.isArray(value.entries) || value.entries.length !== Math.min(ZIP_PAGE_SIZE, value.totalEntries - value.page * ZIP_PAGE_SIZE)) return false
   const page = value.page
   const entries = value.entries
-  if (!entries.every((entry: unknown, index) => record(entry) && entry.index === page * ZIP_PAGE_SIZE + index
-    && typeof entry.name === 'string' && typeof entry.directory === 'boolean'
-    && count(entry.bytes, MAX_DECLARED_BYTES) && count(entry.compressedBytes, MAX_ZIP_BYTES)
-    && (entry.method === 0 || entry.method === 8)
-    && (!entry.directory || entry.bytes === 0)
-    && (entry.method !== 0 || entry.bytes === entry.compressedBytes))) return false
+  const names: { name: string; directory: boolean }[] = []
+  let files = 0
+  let directories = 0
+  let bytes = 0
+  if (!entries.every((entry: unknown, index) => {
+    if (!record(entry) || entry.index !== page * ZIP_PAGE_SIZE + index
+      || typeof entry.name !== 'string' || typeof entry.directory !== 'boolean'
+      || !count(entry.bytes, MAX_DECLARED_BYTES) || !count(entry.compressedBytes, MAX_ZIP_BYTES)
+      || (entry.method !== 0 && entry.method !== 8)
+      || (entry.directory && entry.bytes !== 0)
+      || (entry.method === 0 && entry.bytes !== entry.compressedBytes)) return false
+    files += entry.directory ? 0 : 1
+    directories += entry.directory ? 1 : 0
+    bytes += entry.bytes
+    names.push({ name: entry.name, directory: entry.directory })
+    return true
+  })) return false
+  if (files > value.files || directories > value.directories || bytes > value.declaredBytes
+    || (entries.length === value.totalEntries
+      && (files !== value.files || directories !== value.directories || bytes !== value.declaredBytes))) return false
   try {
-    const names = entries.map((entry: Record<string, unknown>) => ({ name: String(entry.name), directory: entry.directory === true }))
     validateArchiveNames(names)
   } catch {
     return false

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer'
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import { WorkspaceNavigationProvider } from '../navigation'
 import { useLocalDownload } from '../components/useLocalDownload'
 import { PREFERENCES_KEY } from '../preferences'
 import { LOCAL_TASK_TIMEOUT_MS } from '../workers/useLocalWorker'
@@ -12,7 +13,9 @@ import { DEFAULT_CSV_SETTINGS } from './model'
 import type { CsvWorkerRequest } from './protocol'
 import { useCsvWorker } from './useCsvWorker'
 
-const race = vi.hoisted(() => ({ replaceBeforeEffects: false }))
+const race = vi.hoisted(() => ({
+  replaceBeforeEffects: false, navigateBeforeEffects: false, cancelNavigation: false, replaceOnCancel: false,
+}))
 
 vi.mock('../components/FileIntake', async (importOriginal) => {
   const original = await importOriginal<typeof import('../components/FileIntake')>()
@@ -20,9 +23,27 @@ vi.mock('../components/FileIntake', async (importOriginal) => {
   return {
     FileIntake(props: Parameters<typeof original.FileIntake>[0]) {
       useLayoutEffect(() => {
-        if (!race.replaceBeforeEffects || !document.querySelector('.csv-table')) return
-        race.replaceBeforeEffects = false
-        props.select([new File(['replacement\n0009'], 'replacement.csv', { type: 'text/csv' })])
+        if (!document.querySelector('.csv-table')) return
+        if (race.replaceBeforeEffects) {
+          race.replaceBeforeEffects = false
+          props.select([new File(['replacement\n0009'], 'replacement.csv', { type: 'text/csv' })])
+        }
+        if (race.navigateBeforeEffects) {
+          race.navigateBeforeEffects = false
+          if (race.cancelNavigation) {
+            race.cancelNavigation = false
+            window.addEventListener('click', (event) => {
+              event.preventDefault()
+              if (race.replaceOnCancel) {
+                race.replaceOnCancel = false
+                props.select([new File(['replacement\n0009'], 'replacement.csv', { type: 'text/csv' })])
+              }
+            }, { once: true })
+          }
+          const link = document.querySelector('a.tool-link[href="#json"]')
+          if (!link) throw new Error('Missing JSON link')
+          fireEvent.click(link)
+        }
       })
       return <original.FileIntake {...props} />
     },
@@ -96,6 +117,9 @@ beforeEach(() => {
   })
   TestWorker.instances = []
   race.replaceBeforeEffects = false
+  race.navigateBeforeEffects = false
+  race.cancelNavigation = false
+  race.replaceOnCancel = false
   createUrl.mockClear()
   revokeUrl.mockClear()
   window.history.replaceState(null, '', '/')
@@ -288,6 +312,35 @@ describe('CSV workspace controls, downloads and privacy', () => {
     expect(screen.queryAllByRole('option', { name: '2: value' })).toHaveLength(0)
   })
 
+  it.each(['navigate', 'prevent', 'prevent-and-replace'] as const)('preserves queued-export ordering when a layout effect triggers %s', async (kind) => {
+    const user = userEvent.setup()
+    openCsv()
+    await showPreview(user)
+    await user.click(screen.getByRole('button', { name: 'Download CSV' }))
+    race.navigateBeforeEffects = true
+    race.cancelNavigation = kind !== 'navigate'
+    race.replaceOnCancel = kind === 'prevent-and-replace'
+    const blob = new Blob(['"id","value"\r\n"001","old"\r\n'], { type: 'text/csv;charset=utf-8' })
+    act(() => lastWorker().finish({ ...preview(), kind: 'export', format: 'csv', filename: 'jellybox-csv.csv', blob }))
+    expect(createUrl).not.toHaveBeenCalled()
+    if (kind === 'navigate') {
+      await screen.findByRole('heading', { name: 'JSON', level: 1 })
+      expect(createUrl).not.toHaveBeenCalled()
+    } else if (kind === 'prevent') {
+      await waitFor(() => expect(createUrl).toHaveBeenCalledExactlyOnceWith(blob))
+      expect(screen.getByText(/Download requested for all 1 output rows/)).toBeTruthy()
+      expect(screen.getByText('private-csv-4739.csv')).toBeTruthy()
+      expect(screen.getByRole('table')).toBeTruthy()
+      expect(window.location.hash).toBe('#csv')
+    } else {
+      expect(screen.getByText('replacement.csv')).toBeTruthy()
+      await act(async () => { await new Promise((resolve) => window.setTimeout(resolve, 0)) })
+      expect(createUrl).not.toHaveBeenCalled()
+      expect(screen.queryByRole('table')).toBeNull()
+      expect(window.location.hash).toBe('#csv')
+    }
+  })
+
   it('shows actionable worker errors/cancellation and supports clearing a cancelled chooser', async () => {
     const user = userEvent.setup()
     openCsv()
@@ -341,7 +394,7 @@ describe('CSV workspace controls, downloads and privacy', () => {
 describe('shared local Blob download ownership', () => {
   it('expires successful URLs and immediately releases URLs when clicking fails', () => {
     vi.useFakeTimers()
-    const { result, unmount } = renderHook(useLocalDownload)
+    const { result, unmount } = renderHook(useLocalDownload, { wrapper: WorkspaceNavigationProvider })
     act(() => result.current.requestDownload(new Blob(['local']), 'local.txt'))
     act(() => vi.advanceTimersByTime(1000))
     expect(revokeUrl).toHaveBeenCalledOnce()
@@ -355,7 +408,7 @@ describe('shared local Blob download ownership', () => {
 
   it('immediately releases its URL if the browser cannot attach the download link', () => {
     vi.useFakeTimers()
-    const { result } = renderHook(useLocalDownload)
+    const { result } = renderHook(useLocalDownload, { wrapper: WorkspaceNavigationProvider })
     vi.spyOn(document.body, 'append').mockImplementationOnce(() => { throw new Error('Cannot attach link') })
     expect(() => result.current.requestDownload(new Blob(['local']), 'local.txt')).toThrow('Cannot attach link')
     expect(revokeUrl).toHaveBeenCalledOnce()

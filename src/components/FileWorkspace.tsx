@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useWorkspaceNavigation } from '../navigation'
 import type { FileTool } from '../files/catalog'
 import { validateFileSelection } from '../files/core'
 import { fileCapabilityError, useFileWorker } from '../files/useFileWorker'
@@ -33,6 +34,7 @@ export function FileWorkspace({ tool }: { tool: FileTool }) {
   const status = stageLabel(state)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useWorkspaceNavigation(reset)
 
   function clear() {
     reset()

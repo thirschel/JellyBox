@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import { WorkspaceNavigationProvider } from '../navigation'
 import type { FileWorkerRequest } from '../files/protocol'
 import { FILE_TASK_TIMEOUT_MS, useFileWorker } from '../files/useFileWorker'
 import { PREFERENCES_KEY } from '../preferences'
@@ -338,7 +339,7 @@ describe('shared local result actions', () => {
     })
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const props = { busy: false, glyph: '#f', placeholder: 'Choose a file', downloadName: 'jellybox-file-checksum.txt' }
-    const { rerender, unmount } = render(<ResultPanel {...props} result={{ text: 'local-result', message: 'Done' }} />)
+    const { rerender, unmount } = render(<ResultPanel {...props} result={{ text: 'local-result', message: 'Done' }} />, { wrapper: WorkspaceNavigationProvider })
     await user.click(screen.getByRole('button', { name: 'Download' }))
     expect(create).toHaveBeenCalledOnce()
     expect(revoke).not.toHaveBeenCalled()
@@ -356,7 +357,7 @@ describe('shared local result actions', () => {
     let finish: (() => void) | undefined
     vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(() => new Promise((resolve) => { finish = resolve }))
     const props = { busy: false, glyph: '#f', placeholder: 'Choose a file', downloadName: 'jellybox-file-checksum.txt' }
-    const { rerender } = render(<ResultPanel {...props} result={{ text: 'old result', message: 'Done' }} />)
+    const { rerender } = render(<ResultPanel {...props} result={{ text: 'old result', message: 'Done' }} />, { wrapper: WorkspaceNavigationProvider })
     await user.click(screen.getByRole('button', { name: 'Copy' }))
     rerender(<ResultPanel {...props} result={null} />)
     await act(async () => finish?.())

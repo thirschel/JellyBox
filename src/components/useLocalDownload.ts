@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useRef } from 'react'
+import { useWorkspaceNavigation } from '../navigation'
 
 export function useLocalDownload() {
   const downloads = useRef(new Map<string, number>())
@@ -11,7 +12,7 @@ export function useLocalDownload() {
     downloads.current.clear()
   }, [])
 
-  useEffect(() => clearDownloads, [clearDownloads])
+  useWorkspaceNavigation(clearDownloads)
 
   const requestDownload = useCallback((blob: Blob, filename: string) => {
     if (typeof URL.createObjectURL !== 'function' || typeof URL.revokeObjectURL !== 'function') {

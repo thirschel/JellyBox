@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
+import { WorkspaceNavigationProvider } from '../navigation'
 import { ResultPanel } from './ResultPanel'
 
 vi.mock('./JsonTreePreview', () => { throw new Error('Simulated preview module load failure.') })
@@ -18,7 +19,7 @@ it('focuses a lazy-preview failure and retains original JSON for manual and clip
     glyph="{+}"
     placeholder="No tree"
     downloadName="jellybox-json-tree.json"
-  />)
+  />, { wrapper: WorkspaceNavigationProvider })
   const error = await screen.findByRole('alert')
   expect(error.textContent).toContain('Could not load the JSON tree preview')
   expect(document.activeElement).toBe(error)

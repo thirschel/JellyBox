@@ -1,4 +1,5 @@
 import { processImage } from './core'
+import type { ImageStage } from './core'
 import type { ImageWorkerRequest, ImageWorkerResponse } from './protocol'
 
 const worker: {
@@ -9,8 +10,12 @@ const worker: {
 worker.onmessage = async ({ data }) => {
   const { id, tool } = data
   try {
-    const result = await processImage(data, (stage) => worker.postMessage({ id, tool, kind: 'stage', stage }))
-    worker.postMessage({ id, tool, kind: 'result', result })
+    const onStage = (stage: ImageStage) => worker.postMessage({ id, tool, kind: 'stage', stage })
+    if (data.tool === 'image-preview') {
+      worker.postMessage({ id, tool: data.tool, kind: 'result', result: await processImage(data, onStage) })
+    } else {
+      worker.postMessage({ id, tool: data.tool, kind: 'result', result: await processImage(data, onStage) })
+    }
   } catch (failure) {
     worker.postMessage({
       id, tool, kind: 'error',

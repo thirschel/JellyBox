@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { WorkspaceNavigationProvider } from './navigation'
 import { ResultPanel } from './components/ResultPanel'
 import { ToolWorkspace } from './components/ToolWorkspace'
 import * as catalog from './tools/catalog'
@@ -17,6 +18,31 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('workspace interactions and privacy', () => {
+  it.each([
+    ['PDF merge', 'Merge PDFs on server'],
+    ['PDF extract', 'Extract pages on server'],
+    ['PDF reorder', 'Reorder pages on server'],
+  ])('separately labels %s as a native server workspace while keeping the incumbent browser tools', async (name, action) => {
+    const user = userEvent.setup()
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    render(<App />)
+    const links = screen.getAllByRole('link').filter((link) => link.classList.contains('tool-link'))
+    expect(links.map((link) => link.getAttribute('href')?.slice(1)).sort()).toEqual(catalog.TOOLS.map((tool) => tool.id).sort())
+    expect(screen.getByText('Local browser tool')).toBeTruthy()
+    await user.click(screen.getByRole('link', { name }))
+    await screen.findByRole('heading', { name, level: 1 })
+    expect(screen.getByRole('heading', { name: 'Native PDF (server)', level: 2 })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'PDF source files' })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: action }).disabled).toBe(true)
+    expect(screen.getByText('Processed on this server')).toBeTruthy()
+    expect(fetch).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect(screen.getByText('Local browser tool')).toBeTruthy()
+    expect(screen.queryByText('Processed on this server')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('runs a tool and clears stale output on input or option changes', async () => {
     const user = userEvent.setup()
     render(<App />)
@@ -145,13 +171,37 @@ describe('workspace interactions and privacy', () => {
     vi.spyOn(catalog, 'runTool').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
     const hashTool = catalog.TOOLS.find((tool) => tool.id === 'hash')
     if (!hashTool) throw new Error('Hash workspace is missing')
-    render(<ToolWorkspace tool={hashTool} />)
+    render(<ToolWorkspace tool={hashTool} />, { wrapper: WorkspaceNavigationProvider })
     await user.type(screen.getByRole('textbox', { name: 'Input' }), 'old input')
     await user.click(screen.getByRole('button', { name: 'Calculate hash' }))
     await user.type(screen.getByRole('textbox', { name: 'Input' }), ' changed')
     await act(async () => { finish?.({ text: 'stale hash', message: 'Old result' }) })
     expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
     expect(screen.getByText('No result yet')).toBeTruthy()
+  })
+
+  it.each([false, true])('guards a pending HMAC result completed while navigating to native PDF (prevented: %s)', async (prevented) => {
+    const user = userEvent.setup()
+    let finish: ((result: catalog.ToolResult) => void) | undefined
+    vi.spyOn(catalog, 'runTool').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    window.history.replaceState(null, '', '/#hmac')
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Use public example' }))
+    await user.click(screen.getByRole('button', { name: 'Generate HMAC' }))
+    const link = screen.getByRole('link', { name: 'PDF merge' })
+    link.addEventListener('click', () => finish?.({ text: 'guarded MAC', message: 'HMAC complete' }), { once: true })
+    if (prevented) window.addEventListener('click', (event) => event.preventDefault(), { once: true })
+    fireEvent.click(link)
+    if (prevented) {
+      expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' })).value).toBe('guarded MAC')
+      expect(window.location.hash).toBe('#hmac')
+    } else {
+      await screen.findByRole('heading', { name: 'PDF merge', level: 1 })
+      expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Merge PDFs on server' }).disabled).toBe(true)
+    }
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('shows a real QR preview, explains export failures, and clears it when the payload changes', async () => {
@@ -291,6 +341,46 @@ describe('workspace interactions and privacy', () => {
     }
   })
 
+  it.each([false, true])('guards a pending QR export completed inside a navigation click (prevented: %s)', async (prevented) => {
+    const user = userEvent.setup()
+    let finish: ((blob: Blob) => void) | undefined
+    vi.spyOn(qrTools, 'qrPngBlob').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const originalCreate = URL.createObjectURL
+    const originalRevoke = URL.revokeObjectURL
+    const createUrl = vi.fn(() => 'blob:navigation-qr')
+    URL.createObjectURL = createUrl
+    URL.revokeObjectURL = vi.fn()
+    const nativeClick = HTMLAnchorElement.prototype.click
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      if (!this.download) nativeClick.call(this)
+    })
+    try {
+      window.history.replaceState(null, '', '/#qr')
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'Use example' }))
+      await user.click(screen.getByRole('button', { name: 'Generate QR code' }))
+      await screen.findByRole('img', { name: 'Generated QR code' })
+      await user.click(screen.getByRole('button', { name: 'PNG' }))
+      const link = screen.getByRole('link', { name: 'JSON' })
+      link.addEventListener('click', () => finish?.(new Blob(['png'], { type: 'image/png' })), { once: true })
+      if (prevented) window.addEventListener('click', (event) => event.preventDefault(), { once: true })
+      fireEvent.click(link)
+      if (prevented) {
+        await waitFor(() => expect(createUrl).toHaveBeenCalledOnce())
+        expect(screen.getByRole('img', { name: 'Generated QR code' })).toBeTruthy()
+        expect(window.location.hash).toBe('#qr')
+      } else {
+        await screen.findByRole('heading', { name: 'JSON', level: 1 })
+        expect(createUrl).not.toHaveBeenCalled()
+      }
+    } finally {
+      if (originalCreate) URL.createObjectURL = originalCreate
+      else Reflect.deleteProperty(URL, 'createObjectURL')
+      if (originalRevoke) URL.revokeObjectURL = originalRevoke
+      else Reflect.deleteProperty(URL, 'revokeObjectURL')
+    }
+  })
+
   it('respects input invalidation before the shared result panel rerenders', async () => {
     const user = userEvent.setup()
     let finish: ((blob: Blob) => void) | undefined
@@ -308,7 +398,7 @@ describe('workspace interactions and privacy', () => {
         downloadName="jellybox-qr.svg"
         outputKind="qr"
         isCurrentResult={() => current}
-      />)
+      />, { wrapper: WorkspaceNavigationProvider })
       await user.click(screen.getByRole('button', { name: 'PNG' }))
       expect(finish).toBeTypeOf('function')
       current = false
@@ -338,7 +428,7 @@ describe('workspace interactions and privacy', () => {
         placeholder="Generate a QR code."
         downloadName="jellybox-qr.svg"
         outputKind="qr"
-      />)
+      />, { wrapper: WorkspaceNavigationProvider })
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'PNG' })) })
       expect(createUrl).toHaveBeenCalledOnce()
       expect(revokeUrl).not.toHaveBeenCalled()

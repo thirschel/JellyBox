@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ImageResult, ImageSummary } from '../images/core'
+import { useWorkspaceNavigation } from '../navigation'
 import { Icon } from './Icon'
 
 const FORMAT_LABELS = { png: 'PNG', jpeg: 'JPEG', webp: 'WebP' } as const
@@ -17,16 +18,23 @@ function sizeChange(result: ImageResult) {
     : `Reduced by ${Math.abs(difference).toLocaleString()} bytes (${percentage}%).`
 }
 
-export function ImageResultPanel({ result, busy, status, glyph, action, toolId }: {
+export function ImageResultPanel({ result, busy, status, glyph, action, toolId, isCurrentResult = () => true }: {
   result: ImageResult | null
   busy: boolean
   status: string
   glyph: string
   action: string
   toolId: string
+  isCurrentResult?: () => boolean
 }) {
   const [urls, setUrls] = useState<{ result: ImageResult; preview: string; download: string } | null>(null)
   const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null)
+  const releaseUrls = useRef<(() => void) | null>(null)
+  const { isCurrent, publishWhenCurrent } = useWorkspaceNavigation(() => {
+    releaseUrls.current?.()
+    setUrls(null)
+    setNotice(null)
+  })
 
   useEffect(() => {
     setNotice(null)
@@ -40,16 +48,26 @@ export function ImageResultPanel({ result, busy, status, glyph, action, toolId }
       preview = ''
       download = ''
     }
-    try {
-      preview = URL.createObjectURL(result.preview.blob)
-      download = URL.createObjectURL(result.blob)
-      setUrls({ result, preview, download })
-    } catch {
+    releaseUrls.current = release
+    const cancel = publishWhenCurrent(() => {
+      if (!isCurrentResult()) return
+      try {
+        preview = URL.createObjectURL(result.preview.blob)
+        if (!isCurrentResult() || !isCurrent()) { release(); return }
+        download = URL.createObjectURL(result.blob)
+        if (!isCurrentResult() || !isCurrent()) { release(); return }
+        setUrls({ result, preview, download })
+      } catch {
+        release()
+        if (isCurrentResult() && isCurrent()) setNotice({ message: 'This browser could not create local preview / download URLs. Try again in a current browser.', error: true })
+      }
+    })
+    return () => {
+      cancel()
       release()
-      setNotice({ message: 'This browser could not create local preview / download URLs. Try again in a current browser.', error: true })
+      if (releaseUrls.current === release) releaseUrls.current = null
     }
-    return release
-  }, [result])
+  }, [result, publishWhenCurrent])
 
   const currentUrls = urls?.result === result ? urls : null
   return <section className="editor-panel result-panel" aria-label="Image result" aria-busy={busy}>
@@ -59,7 +77,10 @@ export function ImageResultPanel({ result, busy, status, glyph, action, toolId }
         className="text-button icon-text image-download"
         href={currentUrls.download}
         download={`jellybox-${toolId}.${result.output.format === 'jpeg' ? 'jpg' : result.output.format}`}
-        onClick={() => setNotice({ message: 'Download requested. Check your browser downloads.', error: false })}
+        onClick={(event) => {
+          if (!isCurrent() || !isCurrentResult()) { event.preventDefault(); return }
+          setNotice({ message: 'Download requested. Check your browser downloads.', error: false })
+        }}
       ><Icon name="download" />Download {FORMAT_LABELS[result.output.format]}</a>
         : <button className="text-button icon-text" type="button" disabled><Icon name="download" />Download</button>}
     </div>
@@ -75,7 +96,9 @@ export function ImageResultPanel({ result, busy, status, glyph, action, toolId }
           alt={`Processed ${FORMAT_LABELS[result.output.format]} thumbnail`}
           width={result.preview.width}
           height={result.preview.height}
-          onError={() => setNotice({ message: 'The browser could not display the local thumbnail. Try a current browser; the processed download is still available.', error: true })}
+          onError={() => {
+            if (isCurrentResult() && isCurrent()) setNotice({ message: 'The browser could not display the local thumbnail. Try a current browser; the processed download is still available.', error: true })
+          }}
         /></div>
         <figcaption>{result.preview.width.toLocaleString()} x {result.preview.height.toLocaleString()} px thumbnail of the encoded output. Download uses the full output dimensions.</figcaption>
       </figure>}

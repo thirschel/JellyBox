@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CATEGORIES, TOOLS } from './tools/catalog'
 import type { ToolId } from './tools/catalog'
 import { loadPreferences, savePreferences } from './preferences'
@@ -14,6 +14,10 @@ import { TextLabWorkspace } from './text-lab/TextLabWorkspace'
 import { isTextLabTool } from './text-lab/catalog'
 import { ArchiveWorkspace } from './archives/ArchiveWorkspace'
 import { isArchiveTool } from './archives/catalog'
+import { WorkspaceNavigationProvider } from './navigation'
+import { NativePdfWorkspace } from './native-pdf/NativePdfWorkspace'
+import { isNativePdfTool } from './native-pdf/catalog'
+import type { NativeCleanupNotice } from './native-pdf/useNativePdfJob'
 
 function activeTool() {
   const id = window.location.hash.slice(1) || 'json'
@@ -28,17 +32,16 @@ export default function App() {
   const [initialPreferences] = useState(loadPreferences)
   const [preferences, setPreferences] = useState(initialPreferences.preferences)
   const [storageNotice, setStorageNotice] = useState(initialPreferences.notice)
+  const [nativeCleanup, setNativeCleanup] = useState<{ items: NativeCleanupNotice[]; olderUnconfirmed: boolean }>({ items: [], olderUnconfirmed: false })
   const searchRef = useRef<HTMLInputElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-
-  useEffect(() => {
-    function onHashChange() {
-      setTool(activeTool())
-      setNavigationOpen(false)
-      window.requestAnimationFrame(() => headingRef.current?.focus())
-    }
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+  const reportNativeCleanup = useCallback((notice: NativeCleanupNotice) => {
+    setNativeCleanup((previous) => {
+      const items = previous.items.filter((item) => item.key !== notice.key)
+      if (notice.state !== 'confirmed') items.push(notice)
+      const displaced = items.length > 8 ? items.shift() : undefined
+      return { items, olderUnconfirmed: previous.olderUnconfirmed || Boolean(displaced) }
+    })
   }, [])
 
   useEffect(() => {
@@ -77,8 +80,15 @@ export default function App() {
     (!favoritesOnly || preferences.favorites.includes(item.id))
     && `${item.name} ${item.description} ${item.category}`.toLowerCase().includes(normalizedQuery))
   const isFavorite = tool ? preferences.favorites.includes(tool.id) : false
+  const nativeTool = tool && isNativePdfTool(tool)
+  const cleanupUnconfirmed = nativeCleanup.olderUnconfirmed || nativeCleanup.items.some((item) => item.state === 'unconfirmed')
 
   return (
+    <WorkspaceNavigationProvider onNavigate={() => {
+      setTool(activeTool())
+      setNavigationOpen(false)
+      window.requestAnimationFrame(() => headingRef.current?.focus())
+    }}>
     <div className="app-shell">
       <a className="skip-link" href="#main-content" onClick={(event) => {
         event.preventDefault()
@@ -123,17 +133,27 @@ export default function App() {
               <button className="text-button" type="button" onClick={() => { setQuery(''); setFavoritesOnly(false) }}>Show all tools</button>
             </div>}
           </nav>
-          <div className="sidebar-footer"><Icon name="shield" /><p>Tools run in your browser.<br />No uploads. No saved inputs.</p></div>
+          <div className="sidebar-footer"><Icon name="shield" /><p>Browser tools stay local.<br />Native PDF uploads need consent.</p></div>
         </div>
       </aside>
 
       <main className="main-content" id="main-content" tabIndex={-1}>
         <div className="topbar">
-          <span className="local-status"><span aria-hidden="true" />Browser workbench</span>
+          <span className="local-status"><span aria-hidden="true" />{nativeTool ? 'Processed on this server' : tool ? 'Local browser tool' : 'Jellybox workbench'}</span>
           <button className="button theme-button" type="button" onClick={() => setPreferences((previous) => ({ ...previous, theme: previous.theme === 'light' ? 'dark' : 'light' }))} aria-label={`Switch to ${preferences.theme === 'light' ? 'dark' : 'light'} theme`}><Icon name={preferences.theme === 'light' ? 'moon' : 'sun'} /><span>{preferences.theme === 'light' ? 'Dark' : 'Light'}</span></button>
         </div>
 
         {storageNotice && <p className="preference-notice" role="status">{storageNotice}</p>}
+        {(nativeCleanup.items.length > 0 || nativeCleanup.olderUnconfirmed) && <section className="native-cleanup-notice" role={cleanupUnconfirmed ? 'alert' : 'status'} aria-label="Native PDF cleanup">
+          <strong>{cleanupUnconfirmed ? 'Native PDF cleanup unconfirmed' : 'Native PDF cleanup pending'}</strong>
+          <p>Cleanup is separate from stopping this tab&apos;s requests. Do not assume temporary server files were deleted until the server confirms cleanup. Expiry / server cleanup is a fallback; deletion is not secure erasure.</p>
+          <ul>{nativeCleanup.items.map((item) => <li key={item.key}>
+            <span>{item.state === 'pending' ? 'Waiting for server cleanup confirmation for a PDF action.' : 'Cleanup could not be confirmed for a PDF action.'}</span>
+            {item.state === 'unconfirmed' && item.retry && <button className="button" type="button" onClick={item.retry}>Retry cleanup</button>}
+            {item.state === 'unconfirmed' && <button className="text-button" type="button" onClick={() => setNativeCleanup((previous) => ({ ...previous, items: previous.items.filter((notice) => notice.key !== item.key) }))}>Dismiss notice</button>}
+          </li>)}</ul>
+          {nativeCleanup.olderUnconfirmed && <p>Earlier PDF cleanup also remains unconfirmed. <button className="text-button" type="button" onClick={() => setNativeCleanup((previous) => ({ ...previous, olderUnconfirmed: false }))}>Dismiss earlier notices</button></p>}
+        </section>}
 
         {tool ? <div className="workspace">
           <header className="workspace-heading">
@@ -143,7 +163,8 @@ export default function App() {
             </div>
             <button className={`button favorite-button${isFavorite ? ' is-favorite' : ''}`} type="button" aria-pressed={isFavorite} aria-label={`${isFavorite ? 'Remove' : 'Add'} ${tool.name} ${isFavorite ? 'from' : 'to'} favorites`} onClick={() => toggleFavorite(tool.id)}><Icon name="star" /><span>{isFavorite ? 'Favorited' : 'Favorite'}</span></button>
           </header>
-          {isFileTool(tool) ? <FileWorkspace tool={tool} key={tool.id} />
+          {isNativePdfTool(tool) ? <NativePdfWorkspace tool={tool} reportCleanup={reportNativeCleanup} key={tool.id} />
+            : isFileTool(tool) ? <FileWorkspace tool={tool} key={tool.id} />
             : isImageTool(tool) ? <ImageWorkspace tool={tool} key={tool.id} />
               : isCsvTool(tool) ? <CsvWorkspace tool={tool} key={tool.id} />
                 : isTextLabTool(tool) ? <TextLabWorkspace tool={tool} key={tool.id} />
@@ -151,10 +172,13 @@ export default function App() {
                     : <ToolWorkspace tool={tool} key={tool.id} />}
           <footer className="workspace-footer">
             <Icon name="shield" />
-            <p>Jellybox keeps tool content in this tab&apos;s memory. It does not send it to a server or save it. Only theme and favorites use browser storage. Switching tools clears your input and result.</p>
+            <p>{nativeTool
+              ? 'This native PDF workspace uploads only after fresh consent and its labelled server action. The action capability stays in tab memory, never in URLs or browser storage. Leaving requests server cleanup; unconfirmed cleanup stays visible above. Only theme and favorites use browser storage.'
+              : 'This browser tool keeps content in this tab’s memory. It does not upload or save it. Native PDF tools are separately labelled server-processing workspaces. Only theme and favorites use browser storage. Switching tools clears your input and result.'}</p>
           </footer>
-        </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} browser tools. Choose one from the tool list.</p><a className="button primary" href="#json">Open JSON workspace<Icon name="arrow" /></a></div>}
+        </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} tools. Browser tools stay local; separately labelled native PDF tools upload only with consent. Choose one from the tool list.</p><a className="button primary" href="#json">Open JSON workspace<Icon name="arrow" /></a></div>}
       </main>
     </div>
+    </WorkspaceNavigationProvider>
   )
 }
