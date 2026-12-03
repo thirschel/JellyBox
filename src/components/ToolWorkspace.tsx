@@ -42,6 +42,13 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
     setSettings((previous) => ({ ...previous, [id]: value }))
   }
 
+  function loadExample() {
+    changeInput(toolExample(tool.id, settings))
+    if (tool.id === 'hmac' && !settings.hmac.key) {
+      setSettings((previous) => ({ ...previous, hmac: { ...previous.hmac, key: 'Jefe', keyEncoding: 'utf8' } }))
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -85,7 +92,7 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
           <div className="editor-heading">
             <label htmlFor="tool-input">Input</label>
             <div className="compact-actions">
-              <button className="text-button" type="button" onClick={() => changeInput(toolExample(tool.id, settings))}>Use example</button>
+              <button className="text-button" type="button" onClick={loadExample}>{tool.id === 'hmac' ? 'Use public example' : 'Use example'}</button>
               <button className="text-button" type="button" onClick={() => changeInput('')} disabled={!input}>Clear</button>
             </div>
           </div>

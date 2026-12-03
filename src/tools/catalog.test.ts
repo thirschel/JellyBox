@@ -65,6 +65,17 @@ describe('browser tool result contracts', () => {
     await expect(runTool('json-sort', '{"a":1,"\\u0061":2}', DEFAULT_SETTINGS)).rejects.toThrow('duplicate decoded')
   })
 
+  it('loads HMAC on demand, keeps the default key blank, and returns a complete MAC without the key', async () => {
+    expect(DEFAULT_SETTINGS.hmac.key).toBe('')
+    await expect(runTool('hmac', '', DEFAULT_SETTINGS)).rejects.toThrow('nonempty secret key')
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, hmac: { ...DEFAULT_SETTINGS.hmac, key: 'Jefe' } }
+    const result = await runTool('hmac', toolExample('hmac', settings), settings)
+    expect(result.text).toBe('5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843')
+    expect(result.message).toContain('SHA-256')
+    expect(JSON.stringify(result)).not.toContain('Jefe')
+    expect(result.download).toBeUndefined()
+  })
+
   it('runs the literal ROT13 example through its lazy, self-inverse operation', async () => {
     const example = toolExample('rot13', DEFAULT_SETTINGS)
     const result = await runTool('rot13', example, DEFAULT_SETTINGS)

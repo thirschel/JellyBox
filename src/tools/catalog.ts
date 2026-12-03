@@ -30,6 +30,7 @@ import type { NormalizationForm } from './unicode-normalization'
 import type { ReferenceMode } from './mime-http'
 import type { SemverOperation } from './semver'
 import type { JsonFlattenMode } from './json-flatten'
+import type { HmacOptions } from './hmac'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -63,6 +64,7 @@ export const TEXT_TOOLS = [
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
   { id: 'uuid', name: 'UUID generator', glyph: 'ID', category: 'Generators', description: 'Generate version 4 UUIDs with your browser cryptographic random source.', action: 'Generate UUIDs', hasInput: false },
   { id: 'password', name: 'Password generator', glyph: '**', category: 'Generators', description: 'Generate random passwords with the length and character groups you choose.', action: 'Generate passwords', hasInput: false },
+  { id: 'hmac', name: 'HMAC generator', glyph: 'MAC', category: 'Data', description: 'Generate an HMAC-SHA-256, SHA-384, or SHA-512 message authentication code with a separate secret key.', action: 'Generate HMAC', hasInput: true, inputHint: 'Message: up to 100,000 UTF-16 code units and 100,000 UTF-8 bytes, inclusive. Empty text is valid.' },
   { id: 'hash', name: 'Text hashing', glyph: '#', category: 'Data', description: 'Calculate a SHA-256, SHA-384, or SHA-512 digest of UTF-8 text in your browser.', action: 'Calculate hash', hasInput: true },
   { id: 'timestamp', name: 'Timestamp converter', glyph: 's', category: 'Time', description: 'Convert Unix seconds, Unix milliseconds, and timezone-qualified ISO timestamps.', action: 'Convert timestamp', hasInput: true },
   { id: 'qr', name: 'QR generator', glyph: 'QR', category: 'Generators', description: 'Encode text or a URL as a QR code, then download a local PNG or SVG.', action: 'Generate QR code', hasInput: true, inputHint: 'Up to 2,000 UTF-8 bytes; no truncation.' },
@@ -124,6 +126,7 @@ export interface ToolSettings {
   cleanup: CleanupOptions
   uuid: { count: string }
   password: { length: string; count: string; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean }
+  hmac: HmacOptions
   hash: { algorithm: ShaAlgorithm }
   timestamp: { source: TimestampSource }
   qr: { dimension: QrDimension }
@@ -166,6 +169,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
   uuid: { count: '5' },
   password: { length: '20', count: '1', lowercase: true, uppercase: true, digits: true, symbols: true },
+  hmac: { algorithm: 'SHA-256', key: '', keyEncoding: 'utf8' },
   hash: { algorithm: 'SHA-256' },
   timestamp: { source: 'seconds' },
   qr: { dimension: 512 },
@@ -395,6 +399,13 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         }).join('\n'),
         message: 'Each password includes every selected group. Jellybox does not save generated passwords.',
       }
+    case 'hmac': {
+      const { generateHmac } = await import('./hmac')
+      return {
+        text: await generateHmac(input, settings.hmac),
+        message: `${settings.hmac.algorithm} HMAC of UTF-8 text, including spaces and line endings. Complete lowercase hex; generation only, no verification.`,
+      }
+    }
     case 'hash':
       return { text: await hashText(input, settings.hash.algorithm), message: `${settings.hash.algorithm} digest of UTF-8 text, including any spaces or line endings.` }
     case 'timestamp': {
@@ -499,6 +510,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
     case 'case': return 'make UsefulThings'
     case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '
+    case 'hmac': return 'what do ya want for nothing?'
     case 'hash': return 'Hello, Jellybox!'
     case 'timestamp': return settings.timestamp.source === 'iso' ? '2026-01-01T00:00:00Z' : settings.timestamp.source === 'seconds' ? '1767225600' : '1767225600000'
     case 'qr': return 'https://example.com/'

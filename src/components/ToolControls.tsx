@@ -216,6 +216,18 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         </fieldset>
         <p className="option-note full-width">Includes at least one character from each selected group. Uses browser cryptography. Use HTTPS when accessing Jellybox over your LAN.</p>
       </>
+    case 'hmac':
+      return <>
+        <Select label="Algorithm" value={settings.hmac.algorithm} options={SHA_ALGORITHMS.map((algorithm) => ({ value: algorithm, label: algorithm }))} onChange={(algorithm) => update('hmac', { ...settings.hmac, algorithm })} />
+        <Select label="Key encoding" value={settings.hmac.keyEncoding} options={[
+          { value: 'utf8', label: 'UTF-8 text' }, { value: 'hex', label: 'Hex bytes' }, { value: 'base64', label: 'Standard Base64 bytes' },
+        ]} onChange={(keyEncoding) => update('hmac', { ...settings.hmac, keyEncoding })} />
+        <label className="field">
+          <span>Secret key</span>
+          <input type="password" value={settings.hmac.key} autoComplete="off" autoCapitalize="off" spellCheck={false} aria-describedby="hmac-key-hint" onChange={(event) => update('hmac', { ...settings.hmac, key: event.target.value })} />
+        </label>
+        <p className="option-note full-width" id="hmac-key-hint">Requires HTTPS or localhost and Web Crypto. Nonempty key: at most 8,192 raw code units / 4,096 decoded bytes, inclusive. Hex needs complete pairs without separators; standard Base64 needs canonical "=" padding and no whitespace. The key stays in tab memory and clears when you switch tools. Use public example fills a blank key with the public UTF-8 key "Jefe"; it keeps entered keys. Do not use the sample key for secrets.</p>
+      </>
     case 'hash':
       return <>
         <Select label="Algorithm" value={settings.hash.algorithm} options={SHA_ALGORITHMS.map((algorithm) => ({ value: algorithm, label: algorithm }))} onChange={(algorithm) => update('hash', { algorithm })} />
