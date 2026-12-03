@@ -90,6 +90,19 @@ describe('browser tool result contracts', () => {
     expect(result.download).toBeUndefined()
   })
 
+  it('exports the pasted JSON example as complete CSV with formula prefixing on by default', async () => {
+    const input = toolExample('json-csv', DEFAULT_SETTINGS)
+    const result = await runTool('json-csv', input, DEFAULT_SETTINGS)
+    expect(result.text).toBe('"name","local","count","note","extra"\r\n"Jellybox","true","41","",""\r\n"Tea, ""quoted""","","42","","\'=1+1"\r\n')
+    expect(result.download).toEqual({ extension: 'csv', mimeType: 'text/csv' })
+    expect(result.metrics).toEqual([{ label: 'Rows', value: 2 }, { label: 'Columns', value: 5 }])
+    expect(result.message).toContain('Missing, null, and empty-string')
+    const raw = await runTool('json-csv', input, { ...DEFAULT_SETTINGS, 'json-csv': { escapeFormulas: false } })
+    expect(raw.text).toContain('"=1+1"')
+    expect(raw.message).toContain('prefixing is off')
+    await expect(runTool('json-csv', '[{"x":1e0}]', DEFAULT_SETTINGS)).rejects.toThrow('safe integer literals')
+  })
+
   it('runs the literal ROT13 example through its lazy, self-inverse operation', async () => {
     const example = toolExample('rot13', DEFAULT_SETTINGS)
     const result = await runTool('rot13', example, DEFAULT_SETTINGS)

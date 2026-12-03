@@ -41,6 +41,7 @@ export const TEXT_TOOLS = [
   { id: 'json-sort', name: 'JSON key sorter', glyph: 'a:z', category: 'Data', description: 'Sort object keys recursively without changing number spelling, string escapes, or array order.', action: 'Sort JSON keys', hasInput: true, inputHint: 'Up to 100,000 input / 500,000 output UTF-16 code units, 40 container levels, and 10,000 value nodes. No truncation.' },
   { id: 'json-flatten', name: 'JSON flatten / unflatten', glyph: '/0', category: 'Data', description: 'Convert JSON to reversible typed JSON Pointer node records, or rebuild JSON from those records.', action: 'Convert JSON records', hasInput: true, inputHint: 'Flatten: 100,000 input code units. Unflatten: 500,000 record-input units. Both: 500,000 output units, 40 data container levels, 10,000 nodes.' },
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
+  { id: 'json-csv', name: 'JSON to CSV', glyph: ',,', category: 'Data', description: 'Convert pasted flat JSON objects to a complete CSV with columns in first-seen key order.', action: 'Convert to CSV', hasInput: true, inputHint: 'Up to 100,000 input/output UTF-16 code units; 1,000 rows, 100 columns, 20,000 aligned cells/nodes, and two JSON container levels. Names: 256; text cells: 16,384 code units.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64 or Base64URL, or decode either explicit alphabet back to UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Up to 2,000,000 input code units; encoded output up to 8,000,000 code units. UTF-8 text only.' },
   { id: 'base32', name: 'Base32', glyph: '32', category: 'Data', description: 'Encode UTF-8 text as RFC 4648 Base32, or decode padded Base32 back to text.', action: 'Convert text', hasInput: true, inputHint: 'Encode: up to 1,000,000 UTF-8 bytes. Decode: up to 1,600,000 code units, including whitespace.' },
   { id: 'rot13', name: 'ROT13', glyph: '13', category: 'Data', description: 'Obfuscate ASCII letters with ROT13. Apply the same operation to restore text. This is not encryption.', action: 'Apply ROT13', hasInput: true, inputHint: 'Up to 2,000,000 input and output UTF-16 code units; no expansion or truncation.' },
@@ -105,6 +106,7 @@ export interface ToolSettings {
   'json-sort': Record<string, never>
   'json-flatten': { mode: JsonFlattenMode }
   'json-string': { direction: Direction }
+  'json-csv': { escapeFormulas: boolean }
   base64: { direction: Direction; variant: Base64Variant }
   base32: { direction: Direction }
   rot13: Record<string, never>
@@ -150,6 +152,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'json-sort': {},
   'json-flatten': { mode: 'flatten' },
   'json-string': { direction: 'encode' },
+  'json-csv': { escapeFormulas: true },
   base64: { direction: 'encode', variant: 'standard' },
   base32: { direction: 'encode' },
   rot13: {},
@@ -196,6 +199,7 @@ export interface ToolResult {
   metrics?: { label: string; value: number }[]
   qr?: QrCode
   download?: { extension: 'json' | 'yaml'; mimeType: 'application/json' | 'application/yaml' }
+    | { extension: 'csv'; mimeType: 'text/csv' }
 }
 
 export const INPUT_LIMIT = 2_000_000
@@ -229,6 +233,16 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         text: transformJsonString(input, settings['json-string'].direction),
         message: encode ? 'Encoded the complete text as a JSON string literal, including quotes.' : 'Decoded a JSON string literal without changing its text.',
         download: encode ? { extension: 'json', mimeType: 'application/json' } : undefined,
+      }
+    }
+    case 'json-csv': {
+      const { convertJsonToCsv } = await import('./json-csv')
+      const result = await convertJsonToCsv(input, settings['json-csv'].escapeFormulas)
+      return {
+        text: result.text,
+        message: `Complete CSV with CRLF record endings. Missing, null, and empty-string cells all become empty CSV fields; scalar types are not retained. ${settings['json-csv'].escapeFormulas ? 'Formula prefixing is on: an apostrophe changes headers and cells beginning with =, +, -, @, tab, or CR. This is not complete spreadsheet protection.' : 'Formula prefixing is off: raw values may execute as spreadsheet formulas. Open only data you trust.'}`,
+        metrics: [{ label: 'Rows', value: result.rowCount }, { label: 'Columns', value: result.columnCount }],
+        download: { extension: 'csv', mimeType: 'text/csv' },
       }
     }
     case 'base64': {
@@ -512,6 +526,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       const text = 'Hello, "Jellybox"!\nC:\\tools\\example'
       return settings['json-string'].direction === 'encode' ? text : JSON.stringify(text)
     }
+    case 'json-csv': return '[{"name":"Jellybox","local":true,"count":41,"note":null},{"name":"Tea, \\"quoted\\"","count":42,"extra":"=1+1"}]'
     case 'base64':
       if (settings.base64.variant === 'url') return settings.base64.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : 'Y2Fmw6kg8J-Nig'
       return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='

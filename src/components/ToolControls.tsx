@@ -77,6 +77,12 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         <Select label="Operation" value={settings['json-string'].direction} options={directions} onChange={(direction) => update('json-string', { direction })} />
         <p className="option-note">Encode includes the double quotes. Decode requires one JSON string literal; use "" for empty text. Unpaired Unicode surrogates are rejected.</p>
       </>
+    case 'json-csv':
+      return <>
+        <Checkbox label="Prefix formula-like fields with an apostrophe" checked={settings['json-csv'].escapeFormulas} onChange={(escapeFormulas) => update('json-csv', { escapeFormulas })} />
+        <p className="option-note full-width">Enter an array of flat objects. Columns follow first-seen key order; missing, null, and empty strings become empty fields. Text, booleans, and safe integer literals only; quote decimals and large IDs. No nested cells or duplicate decoded keys. [] and arrays without keys fail.</p>
+        <p className="option-note full-width">Formula prefixing starts on and changes headers and cells beginning with =, +, -, @, tab, or CR, including negative numbers. Turn it off to keep raw values. This is not complete spreadsheet protection; leading whitespace can still be risky. Full CSV download, with quoted fields and CRLF record endings.</p>
+      </>
     case 'base64':
       return <>
         <Select label="Operation" value={settings.base64.direction} options={directions} onChange={(direction) => update('base64', { ...settings.base64, direction })} />

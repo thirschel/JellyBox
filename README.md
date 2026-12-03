@@ -48,6 +48,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | JSON key sorter | Sort decoded object keys recursively by UTF-16 code-unit order. Preserves original number/string tokens and array order; rejects duplicate decoded keys. |
 | JSON flatten / unflatten | Convert JSON to typed RFC 6901 node records and rebuild it. Includes root/empty containers, source object order, and raw primitive tokens; rejects ambiguous or colliding paths. |
 | JSON string escapes | Encode text as a complete quoted JSON string literal, or decode a string root to text. Preserves Unicode, BOM inside the string, and line breaks; rejects non-string roots, malformed JSON, and unpaired surrogates. |
+| JSON to CSV | Convert a pasted JSON array of flat objects to a complete quoted CSV in first-seen key order. Explicit formula-prefixing option starts on. Missing, null, and empty strings all become empty CSV cells. |
 | Base64 | Choose standard padded Base64 (`+` / `/`) or unpadded RFC4648 Base64URL (`-` / `_`) for UTF-8 text. Decode the chosen alphabet with canonical padding bits; preserve a leading Unicode BOM. |
 | Base32 | RFC4648 `A-Z2-7` for UTF-8 text, with uppercase padded output. Decode either case with correct `=` padding and zero trailing bits; preserve a leading BOM. |
 | ROT13 | Obfuscation, not encryption. One self-inverse operation rotates only ASCII `A-Z` / `a-z` by 13 places; preserves other well-formed Unicode, whitespace, and BOMs. |
@@ -189,6 +190,16 @@ Inclusive limits: flatten accepts **100,000 source UTF-16 code units**; unflatte
 **Encode** uses `JSON.stringify` to produce one complete, double-quoted JSON string literal. **Decode** uses `JSON.parse` and requires a string root; objects, arrays, numbers, booleans, null, empty JSON, and malformed escapes fail. Empty text encodes to `""`, and `""` decodes to empty text. JSON whitespace around the literal is allowed; a BOM belongs inside the string. This tool does not format arbitrary JSON documents.
 
 The inclusive limits are **100,000 UTF-16 code units for raw/decoded text** and **500,000 for quoted JSON input/output**, including quotes, escapes, and surrounding JSON whitespace on decode. Exceeding either limit fails without truncation. Both directions reject unpaired Unicode surrogates, including escaped surrogates after decoding, so UTF-8 copy/download cannot silently replace them. Encoding downloads a `.json` string literal; decoding downloads nonempty text as `.txt`. Empty decoded text uses the shared empty-result state with Copy/Download disabled.
+
+### JSON to CSV
+
+Paste a JSON **array of flat objects** into this Data tool; the existing file-based CSV workspace stays separate. Columns follow the first occurrence of each decoded key, including integer-like and prototype-looking keys. Rows keep their order and duplicates. Text and booleans become CSV text; safe integer number literals keep their spelling, including `-0` before optional formula prefixing. Missing properties, JSON `null`, and empty strings all produce empty CSV cells, so CSV loses that distinction and the original scalar types. Empty key names remain empty header fields. Empty objects contribute rows when another object defines columns; `[]` and arrays with no keys fail because no columns exist.
+
+The converter rejects nested cells, duplicate decoded keys (including escaped equivalents), malformed JSON, and unpaired Unicode surrogates in keys or values. Numbers must use integer lexemes within **+/-9,007,199,254,740,991**. Fraction and exponent forms fail before numeric conversion, even `1.0` and `1e0`; quote decimals, high-precision values, and large IDs as strings.
+
+The converter reuses the CSV workspace's quoting and formula policy: double quotes around every field, doubled embedded double quotes, and CRLF record endings. **Formula prefixing starts on for this tool.** It adds an apostrophe to headers and cells beginning with `=`, `+`, `-`, `@`, tab, or CR, including negative numbers. Turn it off to preserve raw values. Prefixing that would create duplicate headers fails instead of renaming them. This is not complete spreadsheet protection, including for leading whitespace; open only data you trust. The file-based workspace keeps its existing default.
+
+Inclusive limits: **100,000 UTF-16 code units each for input and complete output**, **1,000 rows**, **100 union columns**, **20,000 aligned data cells including missing cells**, and **20,000 JSON nodes counting the outer array, row objects, keys, and scalar values**. Only two container levels are admitted. Decoded column names may contain **256 code units** and text cells **16,384 code units**. Any excess fails without partial output. Copy and UTF-8 `.csv` download contain the complete result, not a preview. Processing loads on demand and keeps content in tab memory, outside routes, requests, storage, and logs.
 
 ### UTF-8 binary bytes
 
