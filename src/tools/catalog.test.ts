@@ -51,6 +51,14 @@ describe('browser tool result contracts', () => {
     await expect(runTool('base64', ' '.repeat(INPUT_LIMIT) + ' ', settings)).rejects.toThrow('2,000,000 UTF-16 code units')
   })
 
+  it('escapes the regex example as plain pattern text without delimiters, flags, or evaluation', async () => {
+    const result = await runTool('regex-escape', toolExample('regex-escape', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(result.text).toBe('\\x31\\x20\\+\\x20\\(caf\u00e9\\)\\x20\\/\\x20\\[a\\x2dz\\]\\n\u{1f34a}')
+    expect(result.download).toBeUndefined()
+    expect(result.message).toContain('no regex was compiled or executed')
+    expect((await runTool('regex-escape', '', DEFAULT_SETTINGS)).text).toBe('')
+  })
+
   it('exports complete code-point JSON with counts that distinguish code points and UTF-16 units', async () => {
     const result = await runTool('code-points', toolExample('code-points', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
     expect(JSON.parse(result.text)).toHaveLength(6)

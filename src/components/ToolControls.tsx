@@ -143,6 +143,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
           ? 'Preserves spaces and empty rows; doubles single quotes. Rejects NUL. Empty input fails; one line break represents an empty string.'
           : 'Signed decimals only, up to 100 digits. No spaces, blank rows, exponents, or hex. SQLite may use REAL and lose precision for large numbers; use text for IDs.'} One value per LF/CRLF/CR line; ignores one terminal line break. Not parameterized SQL; not safe for column or table identifiers. No SQL execution.</p>
       </>
+    case 'regex-escape':
+      return <p className="option-note stand-alone">ECMAScript literal pattern fragment, with RegExp.escape semantics. No / delimiters, flags, or match execution. Choose flags in the consuming code; this does not escape JavaScript strings or replacement text. Lone surrogates become \uXXXX for lossless UTF-8 export. Empty input is valid.</p>
     case 'counts':
       return <p className="option-note stand-alone">A character is one Unicode code point, not a visual grapheme. Words split on whitespace. A final line break adds an empty line.</p>
     case 'case':

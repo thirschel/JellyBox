@@ -60,6 +60,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Unicode escape converter | Encode each UTF-16 code unit as a lowercase `\uXXXX` escape without quotes; decode consecutive escape sequences with valid surrogate pairs. Strict escape-sequence input only, separate from the JSON string literal tool. |
 | Unicode code-point inspector | Inspect each Unicode code point as a readable JSON entry with its character, `U+` notation, UTF-8 decimal bytes/hex, and UTF-16 unit hex. Shows code-point counts and indices separately from UTF-16 code units. |
 | SQL IN-clause generator | Build a SQLite string-literal or numeric `IN (...)` fragment from one value per line. Preserves order, duplicates, and numeric spelling; text mode preserves spaces and empty rows. No SQL execution or database connection. |
+| Regex literal escape | Escape text as an ECMAScript literal pattern fragment using local `RegExp.escape` semantics, including leading ASCII alphanumerics, punctuation, delimiters, controls, and Unicode whitespace. No regex compilation or execution. |
 | Text counts | Whitespace-separated words, Unicode code points, UTF-8 bytes, and CR/LF/CRLF-delimited lines. Empty text has zero lines; a final line break adds an empty line. Code points are not visual graphemes. |
 | Case conversion | Lowercase, uppercase, title case, camelCase, snake_case, and kebab-case. Identifier modes split punctuation, acronym boundaries, and camel-case boundaries. Case conversion uses JavaScript's locale-independent Unicode rules. |
 | Text cleanup | Explicit trim, space/tab collapse, blank-line removal, case-sensitive deduplication, and sorting options. Applies that order; normalizes line endings to LF. Sorts by Unicode UTF-16 code-unit order, not locale collation. |
@@ -181,6 +182,14 @@ Empty input produces an error. Jellybox ignores **one terminal line break** as a
 Numeric mode accepts exactly `[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)`: an optional sign followed by digits with an optional fractional part, or a dot followed by digits. It requires digits after a dot. Exponents, hex, separators, nonfinite names, whitespace, and SQL syntax are unsupported. Each value may contain up to **100 decimal digits**, counting leading and fractional zeros but not its sign or dot. This bound excludes overflow-sized decimal syntax. Jellybox keeps the original digits and signs without coercing through JavaScript `Number`. **SQLite may interpret large numeric literals as REAL and lose precision; choose text mode for large IDs.**
 
 Inclusive limits: **100,000 input UTF-16 code units**, **1,000 rows after removing one terminal line break**, and **200,000 output code units**. Exceeding any limit fails without truncation. Copy and UTF-8 `.txt` download export the complete fragment as plain text. Input and output stay in tab memory, outside network requests, routes, logs, and storage.
+
+### Regex literal escape
+
+The local implementation follows [`RegExp.escape`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/escape) semantics and works without the native browser method. It hex-escapes a leading ASCII letter/digit so interpolation cannot extend a preceding regex escape. It backslash-escapes regex syntax and `/`, hex-escapes other ASCII punctuators and spaces, uses `\t`, `\n`, `\v`, `\f`, and `\r`, and Unicode-escapes other ECMAScript whitespace and line terminators. Other Unicode keeps its spelling. Lone surrogate units become ASCII `\uXXXX` sequences, as in `RegExp.escape`, rather than passing invalid Unicode to UTF-8 export; valid surrogate pairs remain intact.
+
+Use the output as a standalone ECMAScript literal pattern or a literal fragment next to valid regex syntax. The tool adds no `/` delimiters or flags, does not compile or evaluate the pattern, and does not escape JavaScript string literals, replacement text, or other regex dialects. Choose flags in the consuming code; flags such as `i` can change matching behavior. Inserting a multi-character fragment into a character class changes its meaning. Empty input is valid and keeps Copy/Download disabled.
+
+The inclusive limits are **100,000 UTF-16 input code units** and **500,000 complete output code units**. Expansion above the output budget fails without truncation. Copy and UTF-8 `.txt` download preserve the complete pattern text. Input and output remain plain text in tab memory, outside routes, requests, storage, and logs.
 
 ### Regex tester and line diff
 
