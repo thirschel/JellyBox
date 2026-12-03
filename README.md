@@ -82,6 +82,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | ASCII reference | Full 0-127 table or one decimal-code lookup, with decimal, hexadecimal, octal, binary, and safe character labels. Empty input shows all 128 entries. |
 | MIME / HTTP reference | Curated offline MIME/extension associations, common HTTP statuses, and HTTP method safety/idempotency facts. Empty input exports the selected bundled table; unknown entries fail. Extensions do not establish file content. |
 | SemVer calculator | Strict SemVer 2.0.0 parsing, two-line precedence comparison, and exact major/minor/patch increments. Preserves large numeric components as strings; excludes npm/range evaluation. |
+| chmod calculator | Convert 3/4-digit octal or nine-position symbolic Unix permissions. Shows canonical four-digit octal, symbolic permissions, user/group/other flags, and setuid/setgid/sticky bits without filesystem access. |
 | CSV workspace | Local UTF-8 CSV/TSV with a required header row, substring filtering, exact-row deduplication, stable text sorting, bounded table previews, and full CSV/JSON Blob downloads. Preserves string values, whitespace, leading zeros, large IDs, and embedded separators/newlines. |
 | File inspector | Metadata, declared MIME, a signature hint, and a hexadecimal/printable-ASCII view of at most the first 256 bytes. Recognizes PNG, JPEG, GIF87a/GIF89a, PDF, ZIP, gzip, WebP, and WAV headers. Reports other or truncated signatures as unknown. A matching signature does not establish a valid complete format or distinguish ZIP-based formats. No decompression or complex format decoding. |
 | File checksum | SHA-256, SHA-384, SHA-512 as lowercase hexadecimal digests of the original file bytes, including binary, non-UTF-8, and empty files. Does not decode or re-encode text. Requires HTTPS or localhost and Web Crypto in the worker. |
@@ -248,6 +249,16 @@ An increment adds **one to the selected numeric component**, resets lower compon
 The JSON retains `version`, `major`, `minor`, and `patch` as strings and `prerelease`/`build` as identifier arrays. Comparison includes parsed `left`/`right`, numeric `precedence` (-1, 0, or 1), `relation` (`<`, `=`, or `>`), and `ignoresBuildMetadata: true`. Increment reports also include the original `input`.
 
 Inclusive limits: **4,096 total input UTF-16 code units**, including whitespace and line endings; **1,024 code units per trimmed version**; **128 ASCII characters per core component or prerelease/build identifier**, including incremented components; and **32,768 complete JSON output code units**. Exceeding a limit fails without rounding or truncation. The core loads only when run; input and inert JSON results stay in tab memory until explicit Copy or `.json` Download, outside storage, routes, logs, and requests.
+
+### chmod calculator
+
+Enter **three or four octal digits** (`000`-`7777`, with three-digit forms omitting special bits) or **exactly nine symbolic positions** such as `rwxr-xr-x`. Jellybox trims only surrounding ASCII space and U+0009-U+000D. It rejects internal whitespace, prefixes (`0o`, file types such as `d` or `-`), signs, symbolic commands such as `u+x`, reordered characters, ACL suffixes, and Unicode lookalikes. Empty input fails.
+
+The JSON contains canonical four-digit `octal`, nine-character `symbolic`, `user`/`group`/`other` objects with boolean `read`/`write`/`execute`, and `special` booleans `setuid`/`setgid`/`sticky`. In the user/group execute positions, `s` means special plus execute, while `S` means special without execute. In the other execute position, `t`/`T` apply the same distinction to sticky. For example, `4755` becomes `rwsr-xr-x`; `7000` becomes `--S--S--T`.
+
+The calculator follows the permission-bit notation in [POSIX chmod](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/chmod.html). It does not execute chmod, access files, calculate umask, inspect ACLs, or determine effective access. Operating-system policies, ownership, file type, and mount options can change the effect of these bits.
+
+Inclusive limits: **64 input UTF-16 code units**, including whitespace, and **4,096 complete JSON output code units**. Larger inputs/results fail without truncation. The core loads only when run; input and inert JSON results stay in tab memory until explicit Copy or `.json` Download, outside storage, routes, logs, and requests.
 
 ### Regex tester and line diff
 

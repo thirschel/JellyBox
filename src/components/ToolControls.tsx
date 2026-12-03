@@ -263,6 +263,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         ]} onChange={(operation) => update('semver', { operation })} />
         <p className="option-note">Strict SemVer 2.0.0; no v prefix or ranges. Compare exactly two version lines; build metadata does not affect precedence. Increments add one to the selected number, reset lower numbers, and drop prerelease/build metadata (1.2.3-rc.1 patch becomes 1.2.4). Surrounding ASCII whitespace is trimmed.</p>
       </>
+    case 'chmod':
+      return <p className="option-note stand-alone">Enter 3/4 octal digits or exactly 9 symbolic positions, without a file-type prefix. s/S sets setuid or setgid in user/group execute positions; t/T sets sticky in the other execute position. Lowercase includes execute; uppercase does not. Surrounding ASCII whitespace is trimmed. No commands, umask calculation, or filesystem access.</p>
     case 'number-base':
       return <>
         <NumberField label="Source base" value={settings['number-base'].from} minimum={2} maximum={36} onChange={(from) => update('number-base', { ...settings['number-base'], from })} />
