@@ -37,6 +37,11 @@ export function requireRandom(cryptoApi: Crypto | undefined): Crypto {
   return cryptoApi
 }
 
+export function formatUuid(bytes: Uint8Array): string {
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 export function generateUuids(count: number, cryptoApi: Crypto | undefined = globalThis.crypto): string[] {
   if (!Number.isInteger(count) || count < 1 || count > 1000) {
     throw new Error('UUID quantity must be a whole number from 1 to 1000.')
@@ -46,8 +51,7 @@ export function generateUuids(count: number, cryptoApi: Crypto | undefined = glo
     const bytes = random.getRandomValues(new Uint8Array(16))
     bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40
     bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+    return formatUuid(bytes)
   })
 }
 

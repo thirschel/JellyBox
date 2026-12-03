@@ -34,6 +34,7 @@ import type { HmacOptions } from './hmac'
 import type { RandomStringPreset } from './random-string'
 import type { SqlInsertSettings } from './sql-insert'
 import type { JsonNode } from './json-ast'
+import type { UuidVersion } from './uuid-v7'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -69,7 +70,7 @@ export const TEXT_TOOLS = [
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
   { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
-  { id: 'uuid', name: 'UUID generator', glyph: 'ID', category: 'Generators', description: 'Generate version 4 UUIDs with your browser cryptographic random source.', action: 'Generate UUIDs', hasInput: false },
+  { id: 'uuid', name: 'UUID generator', glyph: 'ID', category: 'Generators', description: 'Generate random UUIDv4 or timestamp-based UUIDv7 (RFC 9562) with browser cryptography.', action: 'Generate UUIDs', hasInput: false },
   { id: 'password', name: 'Password generator', glyph: '**', category: 'Generators', description: 'Generate random passwords with the length and character groups you choose.', action: 'Generate passwords', hasInput: false },
   { id: 'random-string', name: 'Random string generator', glyph: 'aZ', category: 'Data', description: 'Generate random strings from a URL-safe NanoID-style alphabet or your own Unicode symbols.', action: 'Generate strings', hasInput: false },
   { id: 'hmac', name: 'HMAC generator', glyph: 'MAC', category: 'Data', description: 'Generate an HMAC-SHA-256, SHA-384, or SHA-512 message authentication code with a separate secret key.', action: 'Generate HMAC', hasInput: true, inputHint: 'Message: up to 100,000 UTF-16 code units and 100,000 UTF-8 bytes, inclusive. Empty text is valid.' },
@@ -137,7 +138,7 @@ export interface ToolSettings {
   counts: Record<string, never>
   case: { mode: CaseMode }
   cleanup: CleanupOptions
-  uuid: { count: string }
+  uuid: { count: string; version: UuidVersion }
   password: { length: string; count: string; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean }
   'random-string': { preset: RandomStringPreset; alphabet: string; length: string; count: string }
   hmac: HmacOptions
@@ -186,7 +187,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   counts: {},
   case: { mode: 'lower' },
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
-  uuid: { count: '5' },
+  uuid: { count: '5', version: 'v4' },
   password: { length: '20', count: '1', lowercase: true, uppercase: true, digits: true, symbols: true },
   'random-string': { preset: 'url-safe', alphabet: 'abcdefghijklmnopqrstuvwxyz0123456789', length: '21', count: '1' },
   hmac: { algorithm: 'SHA-256', key: '', keyEncoding: 'utf8' },
@@ -451,8 +452,18 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       return { text: convertCase(input, settings.case.mode), message: 'Converted text. Identifier modes split punctuation and camel-case boundaries.' }
     case 'cleanup':
       return { text: cleanupText(input, settings.cleanup), message: 'Applied only your selected cleanup steps; line endings use LF.' }
-    case 'uuid':
-      return { text: generateUuids(boundedInteger(settings.uuid.count, 'UUID quantity', 1, 1000)).join('\n'), message: 'Generated UUID v4 values with cryptographic randomness.' }
+    case 'uuid': {
+      const count = boundedInteger(settings.uuid.count, 'UUID quantity', 1, 1000)
+      if (settings.uuid.version === 'v4') {
+        return { text: generateUuids(count).join('\n'), message: 'Generated UUID v4 values with cryptographic randomness.' }
+      }
+      if (settings.uuid.version !== 'v7') throw new Error('Choose UUID version 4 or 7.')
+      const { generateUuidsV7 } = await import('./uuid-v7')
+      return {
+        text: generateUuidsV7(count).join('\n'),
+        message: 'Generated RFC 9562 UUIDv7 values with a 48-bit Unix millisecond creation timestamp and 74 random bits. Random order within a millisecond; no monotonicity guarantee. UUIDs are not authentication tokens.',
+      }
+    }
     case 'password':
       return {
         text: generatePasswords({

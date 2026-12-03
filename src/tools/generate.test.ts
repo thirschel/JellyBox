@@ -19,6 +19,15 @@ describe('cryptographic generators', () => {
     expect(randomSpy).not.toHaveBeenCalled()
   })
 
+  it('preserves the UUID v4 public count/crypto signature and exact byte formatting', () => {
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+      if (!(array instanceof Uint8Array)) throw new Error('Expected 16 UUID bytes')
+      array.set(Array.from({ length: 16 }, (_, index) => index))
+      return array
+    })
+    expect(generateUuids(1, crypto)).toEqual(['00010203-0405-4607-8809-0a0b0c0d0e0f'])
+  })
+
   it('includes every selected group, including at the minimum viable length', () => {
     const passwords = generatePasswords({ ...passwordOptions, length: 4, count: 30 })
     expect(passwords).toHaveLength(30)

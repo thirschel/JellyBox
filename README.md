@@ -76,7 +76,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Text cleanup | Explicit trim, space/tab collapse, blank-line removal, case-sensitive deduplication, and sorting options. Applies that order; normalizes line endings to LF. Sorts by Unicode UTF-16 code-unit order, not locale collation. |
 | Regex tester | Browser ECMAScript RegExp patterns, explicit g/i/m/s/u/y flags, matches, numbered captures and named groups with UTF-16 positions. Worker-only compilation/execution; complete JSON copy/download. |
 | Line diff | Line-based comparison of two LF-normalized texts. Complete standard unified patch with fixed paths, three context lines, and missing-final-newline markers. Preserves other whitespace and Unicode spelling. |
-| UUID v4 | 1-1,000 values with cryptographic random bytes and RFC version/variant bits. |
+| UUID v4 / v7 | 1-1,000 values with cryptographic random bytes and RFC version/variant bits. Version 4 stays the default. RFC 9562 version 7 embeds a Unix millisecond timestamp and 74 random bits; no monotonicity guarantee. |
 | Passwords | 1-100 passwords, each 1-1,024 characters. Choose lowercase, uppercase, digits, and symbols. Includes each selected group. Uses unbiased random indices and rejection sampling of whole candidates; no `Math.random`. |
 | Random strings | URL-safe NanoID-style preset with 64 symbols and default length 21, or a custom alphabet of 2-256 unique Unicode code points. Cryptographic, unbiased sampling; no uniqueness guarantee. Separate from password generation and its group-inclusion rules. |
 | HMAC generator | Web Crypto HMAC-SHA-256, SHA-384, or SHA-512 over UTF-8 messages, with a separate masked key in UTF-8, hex, or standard Base64. Complete lowercase hex MACs; generation only, without signature/protocol verification. |
@@ -100,6 +100,10 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Image compress | Re-encodes at the original oriented dimensions. Quality 1-100 applies to JPEG / WebP only. PNG is a re-encode with no guaranteed saving; converting PNG to JPEG / WebP requires an explicit format choice. Reports actual original and output byte sizes, including larger-output and no-reduction outcomes. Never substitutes the original file as a pretend compression result. |
 | ZIP creator | Creates a flat ZIP from selected/dropped local files, preserving exact names and bytes, including empty files. Caps aggregate input and complete output at 16 MiB each. |
 | ZIP extractor | Inspects bounded directory/container metadata, then extracts/downloads one selected regular entry after exact size and CRC-32 checks. Lists safe nested paths; downloads only a validated leaf name as application/octet-stream, with no preview. |
+
+The UUID generator keeps **v4 and quantity 5 as defaults**, with an explicit v4/v7 selector and the existing **1-1,000 UUIDs inclusive** limit. Each UUID has 36 lowercase ASCII characters; the largest complete plain-text export contains **36,999 code units including LF separators**. The v4 core keeps its existing count/crypto-argument contract.
+
+UUIDv7 follows RFC 9562 with a **48-bit Unix millisecond timestamp**, version 7 / RFC variant bits, and **74 cryptographically random bits** per UUID. Each batch captures `Date.now()` once; the core accepts only integer timestamps from **0 to 281,474,976,710,655 inclusive**. It does not impose monotonic ordering within a millisecond or compensate for a clock that moves backward. **UUIDv7 reveals creation time. UUIDs are not authentication tokens.** The v7 core loads only when selected and run; changing version/quantity invalidates pending and completed output. Navigation restores v4 and clears results; copy/download includes the complete batch without saving it.
 
 The password symbol group is `!@#$%^&*()-_=+[]{};:,.?/`. Jellybox includes only the groups you select; generated passwords have no external strength rating.
 

@@ -225,8 +225,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'uuid':
       return <>
-        <NumberField label="Quantity" value={settings.uuid.count} minimum={1} maximum={1000} onChange={(count) => update('uuid', { count })} />
-        <p className="option-note">1-1,000 UUIDs per run. Uses crypto.getRandomValues; no pseudo-random fallback.</p>
+        <Select label="Version" value={settings.uuid.version} options={[
+          { value: 'v4', label: 'Version 4 (random)' }, { value: 'v7', label: 'Version 7 (timestamp + random)' },
+        ]} onChange={(version) => update('uuid', { ...settings.uuid, version })} />
+        <NumberField label="Quantity" value={settings.uuid.count} minimum={1} maximum={1000} onChange={(count) => update('uuid', { ...settings.uuid, count })} />
+        <p className="option-note">1-1,000 UUIDs per run. Uses crypto.getRandomValues; no pseudo-random fallback.{settings.uuid.version === 'v7' && <> <strong>UUIDv7 embeds creation time.</strong> Each batch shares one Unix millisecond timestamp with 74 random bits per UUID. No monotonicity guarantee. UUIDs are not authentication tokens.</>}</p>
       </>
     case 'password':
       return <>

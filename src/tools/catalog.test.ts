@@ -91,6 +91,20 @@ describe('browser tool result contracts', () => {
     await expect(runTool('json-sort', '{"a":1,"\\u0061":2}', DEFAULT_SETTINGS)).rejects.toThrow('duplicate decoded')
   })
 
+  it('keeps UUID v4 as the default and dispatches explicit v7 without changing quantity or plain-text exports', async () => {
+    const v4 = await runTool('uuid', '', DEFAULT_SETTINGS)
+    expect(v4.text.split('\n')).toHaveLength(5)
+    v4.text.split('\n').forEach((value) => expect(value).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/))
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, uuid: { version: 'v7', count: '2' } }
+    const v7 = await runTool('uuid', '', settings)
+    expect(v7.text.split('\n')).toHaveLength(2)
+    v7.text.split('\n').forEach((value) => expect(value).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/))
+    expect(v7.message).toContain('no monotonicity guarantee')
+    expect(v7.message).toContain('not authentication tokens')
+    expect(v7.download).toBeUndefined()
+    await expect(runTool('uuid', '', { ...settings, uuid: { version: 'v7', count: '' } })).rejects.toThrow('whole number')
+  })
+
   it('generates URL-safe strings by default and uses the explicit custom alphabet and numeric settings', async () => {
     const result = await runTool('random-string', '', DEFAULT_SETTINGS)
     expect(result.text).toMatch(/^[A-Za-z0-9_-]{21}$/)
