@@ -18,12 +18,14 @@ import type { UnitCategory } from './units'
 import { decodeJwt } from './jwt'
 import { convertYaml } from './yaml'
 import type { YamlDirection } from './yaml'
+import { transformJsonString } from './json-string'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
 
 export const TEXT_TOOLS = [
   { id: 'json', name: 'JSON', glyph: '{}', category: 'Data', description: 'Format, validate, or minify JSON without changing number values or removing duplicate keys.', action: 'Run JSON', hasInput: true },
+  { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64, or decode Base64 back to UTF-8 text.', action: 'Convert text', hasInput: true },
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
@@ -60,6 +62,7 @@ export function isToolId(value: unknown): value is ToolId {
 
 export interface ToolSettings {
   json: { mode: JsonMode; indent: JsonIndent }
+  'json-string': { direction: Direction }
   base64: { direction: Direction }
   url: { direction: Direction }
   counts: Record<string, never>
@@ -77,6 +80,7 @@ export interface ToolSettings {
 
 export const DEFAULT_SETTINGS: ToolSettings = {
   json: { mode: 'format', indent: '2' },
+  'json-string': { direction: 'encode' },
   base64: { direction: 'encode' },
   url: { direction: 'encode' },
   counts: {},
@@ -109,6 +113,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
   switch (id) {
     case 'json':
       return { text: transformJson(input, settings.json.mode, settings.json.indent), message: 'Valid JSON. Number spelling, string escapes, and duplicate keys are preserved.' }
+    case 'json-string': {
+      const encode = settings['json-string'].direction === 'encode'
+      return {
+        text: transformJsonString(input, settings['json-string'].direction),
+        message: encode ? 'Encoded the complete text as a JSON string literal, including quotes.' : 'Decoded a JSON string literal without changing its text.',
+        download: encode ? { extension: 'json', mimeType: 'application/json' } : undefined,
+      }
+    }
     case 'base64':
       return { text: settings.base64.direction === 'encode' ? encodeBase64(input) : decodeBase64(input), message: settings.base64.direction === 'encode' ? 'Encoded UTF-8 text as standard Base64.' : 'Decoded standard Base64 as UTF-8 text.' }
     case 'url':
@@ -170,6 +182,10 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
 export function toolExample(id: TextToolId, settings: ToolSettings): string {
   switch (id) {
     case 'json': return `{"project":"Jellybox","local":true,"tools":${TOOLS.length}}`
+    case 'json-string': {
+      const text = 'Hello, "Jellybox"!\nC:\\tools\\example'
+      return settings['json-string'].direction === 'encode' ? text : JSON.stringify(text)
+    }
     case 'base64': return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'

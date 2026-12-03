@@ -63,6 +63,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         ]} onChange={(indent) => update('json', { ...settings.json, indent })} />
         <p className="option-note">Validates JSON syntax. Keeps large numbers and duplicate keys intact.</p>
       </>
+    case 'json-string':
+      return <>
+        <Select label="Operation" value={settings['json-string'].direction} options={directions} onChange={(direction) => update('json-string', { direction })} />
+        <p className="option-note">Encode includes the double quotes. Decode requires one JSON string literal; use "" for empty text. Unpaired Unicode surrogates are rejected.</p>
+      </>
     case 'base64':
       return <>
         <Select label="Operation" value={settings.base64.direction} options={directions} onChange={(direction) => update('base64', { direction })} />

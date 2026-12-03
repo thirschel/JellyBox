@@ -45,6 +45,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Workspace | Supported behavior |
 | --- | --- |
 | JSON | Format with 2 spaces, 4 spaces, or tabs; minify; validate syntax. Preserves number spelling, string escapes, and duplicate keys instead of parsing and reserializing values. |
+| JSON string escapes | Encode text as a complete quoted JSON string literal, or decode a string root to text. Preserves Unicode, BOM inside the string, and line breaks; rejects non-string roots, malformed JSON, and unpaired surrogates. |
 | Base64 | Standard padded Base64 for UTF-8 text. Decoding ignores ASCII spaces, tabs, CR, and LF; rejects noncanonical padding, invalid UTF-8, and the URL-safe alphabet. Preserves a leading Unicode BOM. |
 | URL components | `encodeURIComponent` / `decodeURIComponent` semantics. Encodes one component, not a whole URL. Does not interpret `+` as a space. |
 | Text counts | Whitespace-separated words, Unicode code points, UTF-8 bytes, and CR/LF/CRLF-delimited lines. Empty text has zero lines; a final line break adds an empty line. Code points are not visual graphemes. |
@@ -76,6 +77,12 @@ Most workspaces accept up to 2,000,000 UTF-16 code units per run. JSON formattin
 Unit conversion uses JavaScript binary64 arithmetic and rounds display to 12 significant digits. Treat the results as approximations rather than arbitrary-precision measurements; subnormal values have reduced precision. Time units represent fixed durations: a day is 24 hours and a week is seven days.
 
 YAML/JSON conversion preserves data rather than source formatting, comments, escapes, or number spelling. It requires JSON-style decimal numbers, integer-valued numbers within +/-9,007,199,254,740,991, and decimals whose mathematical decimal value survives JavaScript number serialization. It rejects negative zero, nonfinite values, and precision loss in either direction; quote high-precision identifiers as strings. Empty JSON input is invalid. The separate JSON formatter still preserves large-number spelling, duplicate keys, and negative zero.
+
+### JSON string escapes
+
+**Encode** uses `JSON.stringify` to produce one complete, double-quoted JSON string literal. **Decode** uses `JSON.parse` and requires a string root; objects, arrays, numbers, booleans, null, empty JSON, and malformed escapes fail. Empty text encodes to `""`, and `""` decodes to empty text. JSON whitespace around the literal is allowed; a BOM belongs inside the string. This tool does not format arbitrary JSON documents.
+
+The inclusive limits are **100,000 UTF-16 code units for raw/decoded text** and **500,000 for quoted JSON input/output**, including quotes, escapes, and surrounding JSON whitespace on decode. Exceeding either limit fails without truncation. Both directions reject unpaired Unicode surrogates, including escaped surrogates after decoding, so UTF-8 copy/download cannot silently replace them. Encoding downloads a `.json` string literal; decoding downloads nonempty text as `.txt`. Empty decoded text uses the shared empty-result state with Copy/Download disabled.
 
 ### Regex tester and line diff
 

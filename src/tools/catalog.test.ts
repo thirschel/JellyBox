@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, runTool, toolExample } from './catalog'
+import type { ToolSettings } from './catalog'
 
 describe('browser tool result contracts', () => {
+  it('exports complete JSON string literals as JSON and decoded text as plain text', async () => {
+    const example = toolExample('json-string', DEFAULT_SETTINGS)
+    const encoded = await runTool('json-string', example, DEFAULT_SETTINGS)
+    expect(encoded.text).toBe(JSON.stringify(example))
+    expect(encoded.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, 'json-string': { direction: 'decode' } }
+    expect(toolExample('json-string', settings)).toBe(encoded.text)
+    const decoded = await runTool('json-string', encoded.text, settings)
+    expect(decoded.text).toBe(example)
+    expect(decoded.download).toBeUndefined()
+  })
+
   it('returns QR geometry instead of a pretend text result', async () => {
     const result = await runTool('qr', 'Hello', DEFAULT_SETTINGS)
     expect(result.qr?.path).toMatch(/^M\d/)
