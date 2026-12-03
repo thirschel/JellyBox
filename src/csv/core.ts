@@ -43,7 +43,10 @@ function validateRecordSpelling(fields: string[], raw: string, delimiter: CsvDel
   for (let column = 0; column < fields.length; column += 1) {
     const value = fields[column]!
     const isQuoted = raw[offset] === '"'
-    if (!isQuoted && (value.includes('"') || value.includes('\r') || value.includes('\n') || value.includes(delimiter))) {
+    if (!isQuoted && (value.includes('\r') || value.includes('\n'))) {
+      throw rowError(row, column + 1, 'mixed record endings are not supported. Use consistent CRLF, LF, or CR row endings; quote embedded newlines.')
+    }
+    if (!isQuoted && (value.includes('"') || value.includes(delimiter))) {
       throw rowError(row, column + 1, 'quote this entire field and double any quotes inside it.')
     }
     const spelling = isQuoted ? quoted(value) : value
@@ -103,9 +106,7 @@ export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter): CsvData {
         if (fields.length > MAX_CSV_COLUMNS) {
           throw rowError(record, MAX_CSV_COLUMNS + 1, 'at most 200 columns are supported. Check the separator or use fewer columns.')
         }
-        if (record > 1) {
-          if (data.rows.length >= MAX_CSV_ROWS) throw rowError(record, 1, 'at most 100,000 data rows are supported. Split the input file.')
-        }
+        if (record > 1 && data.rows.length >= MAX_CSV_ROWS) throw rowError(record, 1, 'at most 100,000 data rows are supported. Split the input file.')
         if (result.errors.length) {
           const index = result.errors[0]?.index
           const prefix = index === undefined ? null

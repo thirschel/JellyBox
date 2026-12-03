@@ -75,6 +75,15 @@ describe('strict, string-preserving CSV and TSV parsing', () => {
     expect(result.rows[0]).toEqual([pad, 'ok'])
   })
 
+  it.each(['id\r\n1\n2\r\n', 'id\n1\r2\n', 'id\r1\n2\r', 'id\n1\r\n2\n'])(
+    'rejects mixed record endings in one-column input %j instead of exporting merged values',
+    async (input) => {
+      await expect(processCsv({
+        tool: 'csv', file: new File([input], 'mixed.csv'), action: 'export-json', settings: settings(),
+      }, vi.fn())).rejects.toThrow(/Row \d+, column 1.*mixed record endings.*consistent CRLF, LF, or CR/)
+    },
+  )
+
   it.each([
     ['header', `"id,value\n${'a,b\n'.repeat(70)}`, /Row 1, column 1.*malformed quoted/],
     ['cell', `a,b\r\nx,"${'v'.repeat(MAX_CSV_CELL_UNITS + 1)}\r\r\r`, /Row 2, column 2.*malformed quoted/],
