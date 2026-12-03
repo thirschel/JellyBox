@@ -1,6 +1,6 @@
 # Jellybox
 
-Jellybox has 24 browser-local workspaces and three consent-gated native PDF tools in one React/TypeScript application. A small Node.js 24 service serves the assets and a same-origin PDF API. Browser tools keep their inputs local; native PDF tools upload selected PDFs to this server after an explicit action and fresh consent. Jellybox has no accounts, database, or telemetry.
+Jellybox has 26 browser-local workspaces and three consent-gated native PDF tools in one React/TypeScript application. A small Node.js 24 service serves the assets and a same-origin PDF API. Browser tools keep their inputs local; native PDF tools upload selected PDFs to this server after an explicit action and fresh consent. Jellybox has no accounts, database, or telemetry.
 
 ## Browser-only development
 
@@ -75,7 +75,7 @@ The native API supports bounded create/upload/run/status/cancel/result operation
 
 ## Workspaces and boundaries
 
-The following 24 workspaces process inputs in the browser. Their worker and local-download APIs remain unchanged.
+The following 26 workspaces process inputs in the browser. Their worker and local-download APIs remain unchanged.
 
 | Browser workspace | Supported behavior |
 | --- | --- |
