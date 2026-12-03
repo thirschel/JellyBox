@@ -6,11 +6,12 @@ import { boundedInteger, generatePasswords, generateUuids, hashText } from './ge
 import type { ShaAlgorithm } from './generate'
 import { convertTimestamp } from './timestamp'
 import type { TimestampSource } from './timestamp'
+import { FILE_TOOLS } from '../files/catalog'
 
-export const CATEGORIES = ['Data', 'Text', 'Generators', 'Time'] as const
+export const CATEGORIES = ['Data', 'Text', 'Generators', 'Time', 'Files'] as const
 export type Category = typeof CATEGORIES[number]
 
-export const TOOLS = [
+export const TEXT_TOOLS = [
   { id: 'json', name: 'JSON', glyph: '{}', category: 'Data', description: 'Format, validate, or minify JSON without changing number values or removing duplicate keys.', action: 'Run JSON', hasInput: true },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64, or decode Base64 back to UTF-8 text.', action: 'Convert text', hasInput: true },
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
@@ -31,6 +32,9 @@ export const TOOLS = [
   hasInput: boolean
 }[]
 
+export const TOOLS = [...TEXT_TOOLS, ...FILE_TOOLS] as const
+export type TextTool = typeof TEXT_TOOLS[number]
+export type TextToolId = TextTool['id']
 export type Tool = typeof TOOLS[number]
 export type ToolId = Tool['id']
 
@@ -72,7 +76,7 @@ export interface ToolResult {
 
 export const INPUT_LIMIT = 2_000_000
 
-export async function runTool(id: ToolId, input: string, settings: ToolSettings): Promise<ToolResult> {
+export async function runTool(id: TextToolId, input: string, settings: ToolSettings): Promise<ToolResult> {
   if (input.length > INPUT_LIMIT) {
     throw new Error('This workspace accepts at most 2,000,000 UTF-16 code units per run. Use a smaller input.')
   }
@@ -117,7 +121,7 @@ export async function runTool(id: ToolId, input: string, settings: ToolSettings)
   }
 }
 
-export function toolExample(id: ToolId, settings: ToolSettings): string {
+export function toolExample(id: TextToolId, settings: ToolSettings): string {
   switch (id) {
     case 'json': return '{"project":"Jellybox","local":true,"tools":10}'
     case 'base64': return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
