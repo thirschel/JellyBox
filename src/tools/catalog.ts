@@ -34,6 +34,7 @@ export const TEXT_TOOLS = [
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64 or Base64URL, or decode either explicit alphabet back to UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Up to 2,000,000 input code units; encoded output up to 8,000,000 code units. UTF-8 text only.' },
   { id: 'hex', name: 'UTF-8 hex', glyph: '16', category: 'Data', description: 'Encode Unicode text as hexadecimal UTF-8 bytes, or decode hex back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Encode: up to 1,000,000 UTF-8 bytes. Decode: up to 2,000,000 code units, including separators.' },
+  { id: 'binary', name: 'UTF-8 binary', glyph: '02', category: 'Data', description: 'Encode Unicode text as eight-bit UTF-8 bytes, or decode binary bytes back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Inclusive limits: 100,000 text UTF-16 code units / UTF-8 bytes; 1,000,000 binary input code units; 899,999 output digits and spaces. No truncation.' },
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
   { id: 'url-parser', name: 'URL parser', glyph: '://', category: 'Data', description: 'Inspect an absolute HTTP(S) URL as JSON without opening or fetching it.', action: 'Parse URL', hasInput: true, inputHint: 'Up to 65,536 code units; complete JSON output up to 500,000 code units.' },
   { id: 'url-tracking', name: 'URL tracking cleaner', glyph: '?-', category: 'Data', description: 'Remove known tracking parameters from an HTTP(S) URL and export the cleaned URL with a removal report.', action: 'Clean URL', hasInput: true, inputHint: 'Up to 65,536 input code units, 1,000 nonempty query entries, and 100,000 JSON output code units. No truncation.' },
@@ -79,6 +80,7 @@ export interface ToolSettings {
   'json-string': { direction: Direction }
   base64: { direction: Direction; variant: Base64Variant }
   hex: { direction: Direction }
+  binary: { direction: Direction }
   url: { direction: Direction }
   'url-parser': Record<string, never>
   'url-tracking': Record<string, never>
@@ -105,6 +107,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'json-string': { direction: 'encode' },
   base64: { direction: 'encode', variant: 'standard' },
   hex: { direction: 'encode' },
+  binary: { direction: 'encode' },
   url: { direction: 'encode' },
   'url-parser': {},
   'url-tracking': {},
@@ -163,6 +166,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
     }
     case 'hex':
       return { text: settings.hex.direction === 'encode' ? encodeHex(input) : decodeHex(input), message: settings.hex.direction === 'encode' ? 'Encoded UTF-8 text as lowercase hex byte pairs without separators.' : 'Decoded hex bytes as strict UTF-8 text, preserving a leading BOM.' }
+    case 'binary': {
+      const { encodeBinary, decodeBinary } = await import('./binary')
+      const encode = settings.binary.direction === 'encode'
+      return {
+        text: encode ? encodeBinary(input) : decodeBinary(input),
+        message: encode ? 'Encoded UTF-8 bytes as eight binary digits per byte, separated by spaces.' : 'Decoded binary bytes as strict UTF-8 text, preserving a leading BOM.',
+      }
+    }
     case 'url':
       return { text: transformUrl(input, settings.url.direction), message: 'Converted one URL component. A "+" remains a "+" when decoding.' }
     case 'url-parser':
@@ -282,6 +293,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       if (settings.base64.variant === 'url') return settings.base64.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : 'Y2Fmw6kg8J-Nig'
       return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
     case 'hex': return settings.hex.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '636166c3a920f09f8d8a'
+    case 'binary': return settings.binary.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '01100011 01100001 01100110 11000011 10101001 00100000 11110000 10011111 10001101 10001010'
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
     case 'url-parser': return 'https://example.com:443/a/../tools?tag=data&tag=url&query=tea+time#details'
     case 'url-tracking': return 'https://example.com/tools?tag=tea+time&utm_source=newsletter&tag=local%20tools&fbclid=example#details'

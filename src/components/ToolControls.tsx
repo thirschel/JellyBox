@@ -83,6 +83,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         <Select label="Operation" value={settings.hex.direction} options={directions} onChange={(direction) => update('hex', { direction })} />
         <p className="option-note">Lowercase hex without separators. Decode accepts either case and ASCII whitespace between complete byte pairs. Preserves a leading BOM. Empty text is valid; UTF-8 only.</p>
       </>
+    case 'binary':
+      return <>
+        <Select label="Operation" value={settings.binary.direction} options={directions} onChange={(direction) => update('binary', { direction })} />
+        <p className="option-note">Eight digits per UTF-8 byte; output uses spaces. Decode accepts adjacent bytes or ASCII space, tab, LF, VT, FF, and CR between complete bytes. No split bytes or prefixes. Preserves a BOM; empty text is valid.</p>
+      </>
     case 'url':
       return <>
         <Select label="Operation" value={settings.url.direction} options={directions} onChange={(direction) => update('url', { direction })} />
