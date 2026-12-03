@@ -126,6 +126,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'url-parser':
       return <p className="option-note stand-alone">Absolute http:// or https:// URLs only. Shows normalized components, the original raw query, and decoded query entries in order, including duplicates. Credentials appear in the result. Jellybox does not open or fetch the URL.</p>
+    case 'idn':
+      return <p className="option-note stand-alone">Hostname only, with one optional trailing root dot. Rejects URLs, ports, credentials, paths, percent escapes, IP addresses, whitespace, and control/format characters. Browser WHATWG/IDNA rules can change case, Unicode composition, compatibility forms, and dot separators. Unicode A-label decoding must round-trip. <strong>Unicode display is not a safety verdict:</strong> no confusable detection, DNS lookup, ownership, or registration check.</p>
     case 'url-tracking':
       return <p className="option-note stand-alone">Removes case-insensitive utm_* names and exact fbclid, gclid, dclid, msclkid names after form decoding. Unknown parameters stay unchanged; this is not complete tracker detection. Removing parameters can invalidate signed URLs. Absolute HTTP(S) only, with valid percent-encoded UTF-8. Credentials remain visible; URLs are never opened or fetched.</p>
     case 'query-string':

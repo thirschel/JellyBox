@@ -3,6 +3,17 @@ import { DEFAULT_SETTINGS, INPUT_LIMIT, runTool, toolExample } from './catalog'
 import type { ToolSettings } from './catalog'
 
 describe('browser tool result contracts', () => {
+  it('inspects the literal IDN hostname example as downloadable JSON without URLs or DNS', async () => {
+    const result = await runTool('idn', toolExample('idn', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(JSON.parse(result.text)).toMatchObject({
+      asciiHostname: 'xn--bcher-kva.example.', unicodeHostname: 'b\u00fccher.example.', trailingDot: true,
+    })
+    expect(result.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    expect(result.message).toContain('not a safety verdict')
+    await expect(runTool('idn', 'https://example.com', DEFAULT_SETTINGS)).rejects.toThrow('only a hostname')
+    await expect(runTool('idn', 'xn--abc-.example', DEFAULT_SETTINGS)).rejects.toThrow('Punycode')
+  })
+
   it('runs both Morse examples through the lazy core and discloses case/spacing loss', async () => {
     const encoded = await runTool('morse', toolExample('morse', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
     const settings: ToolSettings = { ...DEFAULT_SETTINGS, morse: { direction: 'decode' } }

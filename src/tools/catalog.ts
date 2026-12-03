@@ -49,6 +49,7 @@ export const TEXT_TOOLS = [
   { id: 'octal', name: 'UTF-8 octal', glyph: '08', category: 'Data', description: 'Encode Unicode text as three-digit octal UTF-8 bytes, or decode octal bytes back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Inclusive limits: 100,000 text UTF-16 code units / UTF-8 bytes; 1,000,000 octal input code units; 399,999 output digits and spaces. No truncation.' },
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
   { id: 'url-parser', name: 'URL parser', glyph: '://', category: 'Data', description: 'Inspect an absolute HTTP(S) URL as JSON without opening or fetching it.', action: 'Parse URL', hasInput: true, inputHint: 'Up to 65,536 code units; complete JSON output up to 500,000 code units.' },
+  { id: 'idn', name: 'Punycode / IDN inspector', glyph: 'xn--', category: 'Data', description: 'Inspect a hostname as browser-normalized ASCII and round-trip-verified Unicode, without DNS or a safety verdict.', action: 'Inspect hostname', hasInput: true, inputHint: 'Inclusive limits: 1,024 input UTF-16 units; ASCII labels 1-63 characters, domain 253 excluding one optional trailing dot; complete JSON 50,000 units.' },
   { id: 'url-tracking', name: 'URL tracking cleaner', glyph: '?-', category: 'Data', description: 'Remove known tracking parameters from an HTTP(S) URL and export the cleaned URL with a removal report.', action: 'Clean URL', hasInput: true, inputHint: 'Up to 65,536 input code units, 1,000 nonempty query entries, and 100,000 JSON output code units. No truncation.' },
   { id: 'query-string', name: 'Query string', glyph: '?&', category: 'Data', description: 'Parse query text into ordered JSON pairs, or build a query while keeping repeated keys and empty values.', action: 'Convert query', hasInput: true, inputHint: 'Up to 100,000 code units, 1,000 pairs, and 2 JSON container levels. Query text or JSON pairs only.' },
   { id: 'html-entities', name: 'HTML entities', glyph: '&;', category: 'Data', description: 'Escape HTML characters or decode HTML5 named and numeric references to plain text.', action: 'Convert entities', hasInput: true, inputHint: 'Up to 2,000,000 input and 8,000,000 output UTF-16 code units; no truncation.' },
@@ -109,6 +110,7 @@ export interface ToolSettings {
   octal: { direction: Direction }
   url: { direction: Direction }
   'url-parser': Record<string, never>
+  idn: Record<string, never>
   'url-tracking': Record<string, never>
   'query-string': { mode: QueryStringMode }
   'html-entities': { direction: Direction }
@@ -150,6 +152,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   octal: { direction: 'encode' },
   url: { direction: 'encode' },
   'url-parser': {},
+  idn: {},
   'url-tracking': {},
   'query-string': { mode: 'parse' },
   'html-entities': { direction: 'encode' },
@@ -282,6 +285,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         message: 'Parsed with WHATWG URL normalization. Default ports are omitted; credentials remain visible. The URL was not opened or fetched.',
         download: { extension: 'json', mimeType: 'application/json' },
       }
+    case 'idn': {
+      const { inspectIdn } = await import('./idn')
+      return {
+        text: inspectIdn(input),
+        message: 'Browser WHATWG/IDNA ASCII hostname and round-trip-verified Unicode A-label decoding. Normalization can change spelling; compare the input and both outputs. Unicode display is not a safety verdict. No DNS or network requests.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
     case 'url-tracking': {
       const { cleanUrlTracking } = await import('./url-tracking')
       return {
@@ -472,6 +483,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'octal': return settings.octal.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '143 141 146 303 251 040 360 237 215 212'
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
     case 'url-parser': return 'https://example.com:443/a/../tools?tag=data&tag=url&query=tea+time#details'
+    case 'idn': return 'B\u00dcCHER\u3002example.'
     case 'url-tracking': return 'https://example.com/tools?tag=tea+time&utm_source=newsletter&tag=local%20tools&fbclid=example#details'
     case 'query-string': return settings['query-string'].mode === 'parse' ? '?tag=tea+%26+coffee&tag=Jellybox&empty=' : '[["tag","tea & coffee"],["tag","Jellybox"],["empty",""]]'
     case 'html-entities': return settings['html-entities'].direction === 'encode'
