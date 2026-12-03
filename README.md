@@ -2,6 +2,8 @@
 
 Browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
 
+**Unreleased integration:** ZIP workspaces in this checkout still need corrective validation. That work is paused after a model-provider error. The verified running release remains the twenty-workspace snapshot at `6ed5cb9`; the completed regex/line-diff source is `a6a7bb5`. The combined ZIP/text batch has not been published.
+
 ## Run locally
 
 Use Node.js 22.12+ or 24+. Node.js 24 LTS matches the container build.
