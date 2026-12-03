@@ -125,6 +125,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         ]} onChange={(direction) => update('unicode-escapes', { direction })} />
         <p className="option-note">JSON-style UTF-16 escape sequences only, without quotes. Decode accepts consecutive \uXXXX escapes with either hex case; no literal text, separators, other JSON escapes, or JavaScript {'\\u{...}'} syntax. Supplementary characters need paired surrogates. Empty input is valid; unpaired surrogates fail.</p>
       </>
+    case 'code-points':
+      return <p className="option-note stand-alone">Zero-based indices: codePointIndex counts code points; utf16CodeUnitIndex counts UTF-16 code units. Combining characters, variation selectors, and joiners stay separate. No normalization, grapheme grouping, or character names/categories. Empty input gives []; unpaired surrogates fail.</p>
     case 'counts':
       return <p className="option-note stand-alone">A character is one Unicode code point, not a visual grapheme. Words split on whitespace. A final line break adds an empty line.</p>
     case 'case':

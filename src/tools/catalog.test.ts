@@ -30,6 +30,20 @@ describe('browser tool result contracts', () => {
     await expect(runTool('base64', ' '.repeat(INPUT_LIMIT) + ' ', settings)).rejects.toThrow('2,000,000 UTF-16 code units')
   })
 
+  it('exports complete code-point JSON with counts that distinguish code points and UTF-16 units', async () => {
+    const result = await runTool('code-points', toolExample('code-points', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(JSON.parse(result.text)).toHaveLength(6)
+    expect(result.metrics).toEqual([
+      { label: 'Code points', value: 6 },
+      { label: 'UTF-16 code units', value: 7 },
+      { label: 'UTF-8 bytes', value: 14 },
+    ])
+    expect(result.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    const empty = await runTool('code-points', '', DEFAULT_SETTINGS)
+    expect(empty.text).toBe('[]')
+    expect(empty.download).toEqual(result.download)
+  })
+
   it('encodes and decodes inline Unicode escape examples as plain text rather than JSON literals', async () => {
     const encoded = await runTool('unicode-escapes', toolExample('unicode-escapes', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
     expect(encoded.text).toBe('\\u0063\\u0061\\u0066\\u00e9\\u0020\\ud83c\\udf4a')

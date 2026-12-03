@@ -42,6 +42,7 @@ export const TEXT_TOOLS = [
   { id: 'query-string', name: 'Query string', glyph: '?&', category: 'Data', description: 'Parse query text into ordered JSON pairs, or build a query while keeping repeated keys and empty values.', action: 'Convert query', hasInput: true, inputHint: 'Up to 100,000 code units, 1,000 pairs, and 2 JSON container levels. Query text or JSON pairs only.' },
   { id: 'html-entities', name: 'HTML entities', glyph: '&;', category: 'Data', description: 'Escape HTML characters or decode HTML5 named and numeric references to plain text.', action: 'Convert entities', hasInput: true, inputHint: 'Up to 2,000,000 input and 8,000,000 output UTF-16 code units; no truncation.' },
   { id: 'unicode-escapes', name: 'Unicode escape converter', glyph: '\\u', category: 'Data', description: 'Encode text as UTF-16 \\uXXXX escape sequences, or decode a strict sequence of escapes to text.', action: 'Convert Unicode escapes', hasInput: true, inputHint: 'Up to 100,000 raw/decoded UTF-16 code units and 600,000 escape-sequence code units. No truncation.' },
+  { id: 'code-points', name: 'Unicode code-point inspector', glyph: 'U+', category: 'Data', description: 'Inspect each Unicode code point as JSON with UTF-8 bytes and UTF-16 code units.', action: 'Inspect code points', hasInput: true, inputHint: 'Up to 2,048 code points (4,096 UTF-16 code units); complete JSON up to 500,000 code units. No truncation.' },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
   { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
@@ -89,6 +90,7 @@ export interface ToolSettings {
   'query-string': { mode: QueryStringMode }
   'html-entities': { direction: Direction }
   'unicode-escapes': { direction: Direction }
+  'code-points': Record<string, never>
   counts: Record<string, never>
   case: { mode: CaseMode }
   cleanup: CleanupOptions
@@ -117,6 +119,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'query-string': { mode: 'parse' },
   'html-entities': { direction: 'encode' },
   'unicode-escapes': { direction: 'encode' },
+  'code-points': {},
   counts: {},
   case: { mode: 'lower' },
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
@@ -227,6 +230,20 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
           : 'Decoded consecutive \\uXXXX escapes once. Unicode spelling, whitespace, and valid surrogate pairs are preserved.',
       }
     }
+    case 'code-points': {
+      const { inspectCodePoints } = await import('./code-points')
+      const result = inspectCodePoints(input)
+      return {
+        text: result.text,
+        message: 'One entry per Unicode code point, with zero-based code-point and UTF-16 code-unit indices. Combining characters and variation selectors stay separate; no normalization or name/category lookup.',
+        metrics: [
+          { label: 'Code points', value: result.codePointCount },
+          { label: 'UTF-16 code units', value: result.utf16CodeUnitCount },
+          { label: 'UTF-8 bytes', value: result.utf8ByteCount },
+        ],
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
     case 'counts': {
       const counts = countText(input)
       const metrics = [
@@ -316,6 +333,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'unicode-escapes': return settings['unicode-escapes'].direction === 'encode'
       ? 'caf\u00e9 \u{1f34a}'
       : '\\u0063\\u0061\\u0066\\u00e9\\u0020\\ud83c\\udf4a'
+    case 'code-points': return 'A\u{1f34a}e\u0301\u2764\ufe0f'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
     case 'case': return 'make UsefulThings'
     case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '
