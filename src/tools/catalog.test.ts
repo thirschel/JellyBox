@@ -30,6 +30,17 @@ describe('browser tool result contracts', () => {
     await expect(runTool('base64', ' '.repeat(INPUT_LIMIT) + ' ', settings)).rejects.toThrow('2,000,000 UTF-16 code units')
   })
 
+  it('encodes and decodes inline Unicode escape examples as plain text rather than JSON literals', async () => {
+    const encoded = await runTool('unicode-escapes', toolExample('unicode-escapes', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(encoded.text).toBe('\\u0063\\u0061\\u0066\\u00e9\\u0020\\ud83c\\udf4a')
+    expect(encoded.download).toBeUndefined()
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, 'unicode-escapes': { direction: 'decode' } }
+    expect(toolExample('unicode-escapes', settings)).toBe(encoded.text)
+    const decoded = await runTool('unicode-escapes', encoded.text, settings)
+    expect(decoded.text).toBe('caf\u00e9 \u{1f34a}')
+    expect(decoded.download).toBeUndefined()
+  })
+
   it('exports complete JSON string literals as JSON and decoded text as plain text', async () => {
     const example = toolExample('json-string', DEFAULT_SETTINGS)
     const encoded = await runTool('json-string', example, DEFAULT_SETTINGS)

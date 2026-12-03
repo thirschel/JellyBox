@@ -38,6 +38,7 @@ export const TEXT_TOOLS = [
   { id: 'url-parser', name: 'URL parser', glyph: '://', category: 'Data', description: 'Inspect an absolute HTTP(S) URL as JSON without opening or fetching it.', action: 'Parse URL', hasInput: true, inputHint: 'Up to 65,536 code units; complete JSON output up to 500,000 code units.' },
   { id: 'query-string', name: 'Query string', glyph: '?&', category: 'Data', description: 'Parse query text into ordered JSON pairs, or build a query while keeping repeated keys and empty values.', action: 'Convert query', hasInput: true, inputHint: 'Up to 100,000 code units, 1,000 pairs, and 2 JSON container levels. Query text or JSON pairs only.' },
   { id: 'html-entities', name: 'HTML entities', glyph: '&;', category: 'Data', description: 'Escape HTML characters or decode HTML5 named and numeric references to plain text.', action: 'Convert entities', hasInput: true, inputHint: 'Up to 2,000,000 input and 8,000,000 output UTF-16 code units; no truncation.' },
+  { id: 'unicode-escapes', name: 'Unicode escape converter', glyph: '\\u', category: 'Data', description: 'Encode text as UTF-16 \\uXXXX escape sequences, or decode a strict sequence of escapes to text.', action: 'Convert Unicode escapes', hasInput: true, inputHint: 'Up to 100,000 raw/decoded UTF-16 code units and 600,000 escape-sequence code units. No truncation.' },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
   { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
@@ -81,6 +82,7 @@ export interface ToolSettings {
   'url-parser': Record<string, never>
   'query-string': { mode: QueryStringMode }
   'html-entities': { direction: Direction }
+  'unicode-escapes': { direction: Direction }
   counts: Record<string, never>
   case: { mode: CaseMode }
   cleanup: CleanupOptions
@@ -105,6 +107,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'url-parser': {},
   'query-string': { mode: 'parse' },
   'html-entities': { direction: 'encode' },
+  'unicode-escapes': { direction: 'encode' },
   counts: {},
   case: { mode: 'lower' },
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
@@ -182,6 +185,15 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
           ? 'Escaped ampersands, angle brackets, and both quotes. Other Unicode is unchanged; existing references are encoded again.'
           : 'Decoded one pass using HTML5 text-context rules. Markup remains plain text; Jellybox does not render or fetch it.',
       }
+    case 'unicode-escapes': {
+      const { transformUnicodeEscapes } = await import('./unicode-escapes')
+      return {
+        text: transformUnicodeEscapes(input, settings['unicode-escapes'].direction),
+        message: settings['unicode-escapes'].direction === 'encode'
+          ? 'Encoded each UTF-16 code unit as a lowercase \\uXXXX escape, without quotes. Supplementary characters use paired surrogate escapes.'
+          : 'Decoded consecutive \\uXXXX escapes once. Unicode spelling, whitespace, and valid surrogate pairs are preserved.',
+      }
+    }
     case 'counts': {
       const counts = countText(input)
       const metrics = [
@@ -265,6 +277,9 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'html-entities': return settings['html-entities'].direction === 'encode'
       ? `<strong title="Jellybox's tools">Tea & coffee</strong>`
       : '&lt;strong&gt;Tea &amp; coffee&lt;/strong&gt; &copy; &#x1F34A;'
+    case 'unicode-escapes': return settings['unicode-escapes'].direction === 'encode'
+      ? 'caf\u00e9 \u{1f34a}'
+      : '\\u0063\\u0061\\u0066\\u00e9\\u0020\\ud83c\\udf4a'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
     case 'case': return 'make UsefulThings'
     case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '

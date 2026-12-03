@@ -106,6 +106,13 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
           ? 'Escapes ampersands, angle brackets, and both quotes. Existing references are encoded again; other Unicode is unchanged.'
           : 'HTML5 text rules: legacy names and numeric references may omit semicolons. Unknown names stay text; invalid numeric values use HTML5 replacements.'} One pass only. Markup stays plain text, never rendered.</p>
       </>
+    case 'unicode-escapes':
+      return <>
+        <Select label="Operation" value={settings['unicode-escapes'].direction} options={[
+          { value: 'encode', label: 'Encode text to \\uXXXX escapes' }, { value: 'decode', label: 'Decode \\uXXXX escape sequences' },
+        ]} onChange={(direction) => update('unicode-escapes', { direction })} />
+        <p className="option-note">JSON-style UTF-16 escape sequences only, without quotes. Decode accepts consecutive \uXXXX escapes with either hex case; no literal text, separators, other JSON escapes, or JavaScript {'\\u{...}'} syntax. Supplementary characters need paired surrogates. Empty input is valid; unpaired surrogates fail.</p>
+      </>
     case 'counts':
       return <p className="option-note stand-alone">A character is one Unicode code point, not a visual grapheme. Words split on whitespace. A final line break adds an empty line.</p>
     case 'case':

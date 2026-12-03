@@ -52,6 +52,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | URL parser | Inspect an absolute HTTP(S) URL as JSON: normalized URL, protocol, origin, credentials, host/hostname, port, path, query, and fragment. Includes the original raw query and ordered decoded query entries with duplicate keys. Does not open or fetch URLs. |
 | Query string | Parses query text to an ordered JSON array of two-string `[key, value]` pairs, or builds URL form query text from that array. Preserves duplicate keys, empty keys/values, order, and Unicode. Strict percent/UTF-8 decoding; `+` means space and `%2B` means literal plus. |
 | HTML entities | Encode ampersands, angle brackets, and both quotes; decode HTML5 named and numeric character references in text context. One pass, plain-text results and UTF-8 `.txt` downloads. Does not parse or render markup. |
+| Unicode escape converter | Encode each UTF-16 code unit as a lowercase `\uXXXX` escape without quotes; decode consecutive escape sequences with valid surrogate pairs. Strict escape-sequence input only, separate from the JSON string literal tool. |
 | Text counts | Whitespace-separated words, Unicode code points, UTF-8 bytes, and CR/LF/CRLF-delimited lines. Empty text has zero lines; a final line break adds an empty line. Code points are not visual graphemes. |
 | Case conversion | Lowercase, uppercase, title case, camelCase, snake_case, and kebab-case. Identifier modes split punctuation, acronym boundaries, and camel-case boundaries. Case conversion uses JavaScript's locale-independent Unicode rules. |
 | Text cleanup | Explicit trim, space/tab collapse, blank-line removal, case-sensitive deduplication, and sorting options. Applies that order; normalizes line endings to LF. Sorts by Unicode UTF-16 code-unit order, not locale collation. |
@@ -123,6 +124,12 @@ The pinned **entities 9.0.0 (BSD-2-Clause)** character-reference parser supplies
 Numeric NUL, surrogate values, and values above U+10FFFF become U+FFFD. HTML5 Windows-1252 replacements apply to designated C1 values, such as `&#128;` becoming U+20AC; other controls and noncharacters remain their referenced code points. Literal unpaired UTF-16 input surrogates fail with an error; decoded output must also contain valid Unicode for UTF-8 export. Decoding runs once, so `&amp;lt;` becomes `&lt;`, not `<`.
 
 Jellybox keeps literal and decoded markup in the result textarea and exports it as `text/plain`. It does not parse a DOM, execute scripts, or fetch referenced resources. Input and output stay in tab memory until you choose Copy or Download, outside storage, routes, network requests, and logs. This tool converts character references; it is not an HTML sanitizer.
+
+### Unicode escape converter
+
+Choose **Encode text to \uXXXX escapes** or **Decode \uXXXX escape sequences**. Encoding escapes each UTF-16 code unit, including ASCII, whitespace, and controls, using lowercase hex with four digits. Supplementary characters use paired surrogates: U+1F34A becomes `\ud83c\udf4a`. Decoding accepts either hex case, with a lowercase `u`, and requires consecutive complete `\uXXXX` sequences. It rejects literal text, whitespace separators, quoted JSON literals, other JSON escapes such as `\n`, JavaScript `\u{...}` syntax, and lone or out-of-order surrogate escapes. Decoding runs once without interpreting text it produces.
+
+Both operations accept empty input and reject unpaired Unicode surrogates. The inclusive limits are **100,000 UTF-16 code units of raw/decoded text** and **600,000 escape-sequence input/output code units**. Each escaped unit occupies six characters; larger input or output fails without truncation. Results remain plain text with UTF-8 `.txt` downloads. Empty results keep Copy/Download disabled. Input and output stay in tab memory, outside routes, network requests, storage, and logs.
 
 ### Regex tester and line diff
 
