@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer'
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -11,7 +11,9 @@ import { isArchiveWorkerResponse } from './protocol'
 import type { ArchiveWorkerRequest } from './protocol'
 import { useArchiveWorker } from './useArchiveWorker'
 
-const race = vi.hoisted(() => ({ replace: false, navigate: false }))
+const race = vi.hoisted(() => ({
+  replace: false, navigate: false, cancelNavigation: false, replaceOnCancel: false, locationEvent: '',
+}))
 vi.mock('../components/FileIntake', async (importOriginal) => {
   const original = await importOriginal<typeof import('../components/FileIntake')>()
   const { useLayoutEffect } = await import('react')
@@ -24,7 +26,23 @@ vi.mock('../components/FileIntake', async (importOriginal) => {
         }
         if (race.navigate) {
           race.navigate = false
+          if (race.cancelNavigation) {
+            race.cancelNavigation = false
+            window.addEventListener('click', (event) => {
+              event.preventDefault()
+              if (race.replaceOnCancel) {
+                race.replaceOnCancel = false
+                props.select([new File(['replacement'], 'replacement.zip')])
+              }
+            }, { once: true })
+          }
           document.querySelector<HTMLAnchorElement>('a.tool-link[href="#json"]')?.click()
+        }
+        if (race.locationEvent) {
+          const type = race.locationEvent
+          race.locationEvent = ''
+          window.history.replaceState(null, '', '/#json')
+          window.dispatchEvent(new Event(type))
         }
       })
       return <original.FileIntake {...props} />
@@ -104,6 +122,9 @@ beforeEach(() => {
   TestWorker.instances = []
   race.replace = false
   race.navigate = false
+  race.cancelNavigation = false
+  race.replaceOnCancel = false
+  race.locationEvent = ''
   createUrl.mockClear()
   revokeUrl.mockClear()
   anchorClick.mockClear()
@@ -325,6 +346,46 @@ describe('selective ZIP extraction and stale-export guards', () => {
     expect(screen.queryByText(/Size and CRC-32 verified/)).toBeNull()
     if (kind === 'replace') expect(screen.getByText('replacement.zip')).toBeTruthy()
     else await screen.findByRole('heading', { name: 'JSON', level: 1 })
+  })
+
+  it.each([false, true])('retries a queued extraction after late preventDefault without reviving changed inputs (replacement: %s)', async (replace) => {
+    const user = userEvent.setup()
+    open('zip-extract')
+    await showListing(user)
+    await user.click(screen.getByRole('radio', { name: 'nested/private-entry-4739.html' }))
+    await user.click(screen.getByRole('button', { name: 'Extract and download' }))
+    race.navigate = true
+    race.cancelNavigation = true
+    race.replaceOnCancel = replace
+    act(() => lastWorker().finish(extracted()))
+    expect(createUrl).not.toHaveBeenCalled()
+    if (replace) {
+      expect(screen.getByText('replacement.zip')).toBeTruthy()
+      await act(async () => { await new Promise((resolve) => window.setTimeout(resolve, 0)) })
+      expect(createUrl).not.toHaveBeenCalled()
+      expect(screen.queryByRole('table')).toBeNull()
+    } else {
+      await waitFor(() => expect(createUrl).toHaveBeenCalledOnce())
+      expect(anchorClick).toHaveBeenCalledExactlyOnceWith('private-entry-4739.html')
+      expect(screen.getByText('private-archive-4739.zip')).toBeTruthy()
+      expect(screen.getByText(/Size and CRC-32 verified/)).toBeTruthy()
+      expect(screen.getByRole('table')).toBeTruthy()
+    }
+    expect(window.location.hash).toBe('#zip-extract')
+    expect(screen.getByRole('heading', { name: 'ZIP extractor', level: 1 })).toBeTruthy()
+  })
+
+  it.each(['hashchange', 'popstate'])('blocks a queued extraction when %s changes the route in a layout effect', async (type) => {
+    const user = userEvent.setup()
+    open('zip-extract')
+    await showListing(user)
+    await user.click(screen.getByRole('radio', { name: 'empty' }))
+    await user.click(screen.getByRole('button', { name: 'Extract and download' }))
+    race.locationEvent = type
+    act(() => lastWorker().finish(extracted(3)))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect(createUrl).not.toHaveBeenCalled()
+    expect(anchorClick).not.toHaveBeenCalled()
   })
 
   it('shows worker failures, keeps stored entries selectable without a native decoder, and never downloads a mismatched action', async () => {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { ResultPanel } from '../components/ResultPanel'
 import type { ToolResult } from '../tools/catalog'
+import { useWorkspaceNavigation } from '../navigation'
 import type { TextLabTool } from './catalog'
 import { textLabCapabilityError, useTextLabWorker } from './useTextLabWorker'
 import type { TextLabProcessingState } from './useTextLabWorker'
@@ -24,7 +25,6 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
   const [flags, setFlags] = useState('g')
   const { state, run, cancel, reset } = useTextLabWorker()
   const revision = useRef(0)
-  const initialHash = useRef(window.location.hash)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
   const isRegex = tool.id === 'regex'
@@ -52,6 +52,7 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
     revision.current += 1
     reset()
   }
+  const { isCurrent } = useWorkspaceNavigation(invalidate)
 
   function example() {
     invalidate()
@@ -85,7 +86,7 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
     status={stageLabel(state)}
     downloadName={isRegex ? 'jellybox-regex.json' : 'jellybox-diff.patch'}
     contentType={isRegex ? 'application/json;charset=utf-8' : 'text/x-patch;charset=utf-8'}
-    isCurrentResult={() => completed !== null && revision.current === renderedRevision && window.location.hash === initialHash.current}
+    isCurrentResult={() => completed !== null && revision.current === renderedRevision && isCurrent()}
   />
 
   return <form className="tool-form text-lab-workspace" ref={formRef} autoComplete="off" noValidate onSubmit={(event) => {

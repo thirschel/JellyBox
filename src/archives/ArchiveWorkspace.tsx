@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FileIntake } from '../components/FileIntake'
 import { Icon } from '../components/Icon'
 import { useLocalDownload } from '../components/useLocalDownload'
 import { validateFileSelection } from '../files/core'
+import { useWorkspaceNavigation } from '../navigation'
 import { ArchiveFilesIntake } from './ArchiveFilesIntake'
 import type { ArchiveTool } from './catalog'
 import { MAX_ZIP_BYTES, ZIP_PAGE_SIZE, validateArchiveFiles } from './model'
@@ -51,29 +52,11 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
     setNotice('')
   }
 
-  useLayoutEffect(() => {
-    const onHashChange = () => { if (window.location.hash !== `#${tool.id}`) invalidate() }
-    const onNavigation = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-      const link = event.target instanceof Element ? event.target.closest('a.tool-link, a.brand') : null
-      if (link instanceof HTMLAnchorElement && (!link.target || link.target === '_self')
-        && !link.hasAttribute('download') && link.hash !== `#${tool.id}`) invalidate()
-    }
-    window.addEventListener('hashchange', onHashChange)
-    document.addEventListener('click', onNavigation, true)
-    return () => {
-      revision.current += 1
-      pending.current = null
-      clearDownloads()
-      reset()
-      window.removeEventListener('hashchange', onHashChange)
-      document.removeEventListener('click', onNavigation, true)
-    }
-  }, [tool.id, clearDownloads])
+  const { isCurrent, publishWhenCurrent } = useWorkspaceNavigation(invalidate)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-  useEffect(() => {
-    if (!result || revision.current !== renderedRevision || window.location.hash !== `#${tool.id}`) return
+  useEffect(() => publishWhenCurrent(() => {
+    if (!result || revision.current !== renderedRevision) return
     const action = pending.current
     pending.current = null
     if (!action || action.revision !== renderedRevision) return
@@ -99,7 +82,7 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
     } catch (failure) {
       setSelectionError(`Download failed: ${failure instanceof Error ? failure.message : 'Use a current browser that permits local downloads.'}`)
     }
-  }, [result, requestDownload, tool.id])
+  }), [result, requestDownload, publishWhenCurrent])
 
   function clear() {
     invalidate()
@@ -183,7 +166,7 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
       <section className="editor-panel archive-result" aria-label={creating ? 'Created ZIP' : 'ZIP inspection summary'} aria-busy={busy}>
         <div className="editor-heading"><span className="editor-label">{creating ? 'ZIP output' : 'Inspection summary'}</span>
           {creating && <button className="text-button icon-text" type="button" disabled={!created || busy} onClick={() => {
-            if (!created || revision.current !== renderedRevision || window.location.hash !== '#zip-create') return
+            if (!created || revision.current !== renderedRevision || !isCurrent()) return
             try {
               requestDownload(created.blob, created.filename)
               setNotice('ZIP download requested. Check your browser downloads.')

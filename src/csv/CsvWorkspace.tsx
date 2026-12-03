@@ -3,6 +3,7 @@ import { FileIntake } from '../components/FileIntake'
 import { Icon } from '../components/Icon'
 import { useLocalDownload } from '../components/useLocalDownload'
 import { validateFileSelection } from '../files/core'
+import { useWorkspaceNavigation } from '../navigation'
 import type { CsvTool } from './catalog'
 import { DEFAULT_CSV_SETTINGS, MAX_CSV_CELL_UNITS } from './model'
 import type { CsvAction, CsvSettings } from './model'
@@ -36,10 +37,11 @@ export function CsvWorkspace({ tool }: { tool: CsvTool }) {
   const busy = state.status === 'running'
   const result = state.status === 'complete' ? state.result : null
   const renderedRevision = revision.current
+  const { publishWhenCurrent } = useWorkspaceNavigation(invalidate)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
-  useEffect(() => {
+  useEffect(() => publishWhenCurrent(() => {
     if (!result || revision.current !== renderedRevision) return
     setHeaders(result.preview.headers)
     const pending = pendingExport.current
@@ -55,7 +57,7 @@ export function CsvWorkspace({ tool }: { tool: CsvTool }) {
     } catch (failure) {
       setSelectionError(`Download failed: ${failure instanceof Error ? failure.message : 'Use a current browser that permits local downloads.'}`)
     }
-  }, [result, requestDownload])
+  }), [result, requestDownload, publishWhenCurrent])
 
   function invalidate() {
     revision.current += 1

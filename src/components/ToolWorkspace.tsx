@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { DEFAULT_SETTINGS, runTool, toolExample } from '../tools/catalog'
 import type { TextTool, TextToolId, ToolResult, ToolSettings } from '../tools/catalog'
 import { convertTimestamp } from '../tools/timestamp'
+import { useWorkspaceNavigation } from '../navigation'
 import { Icon } from './Icon'
 import { ToolControls } from './ToolControls'
 import { ResultPanel } from './ResultPanel'
@@ -31,6 +32,7 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
     setError('')
     setBusy(false)
   }
+  const { publishWhenCurrent } = useWorkspaceNavigation(invalidate)
 
   function changeInput(value: string) {
     invalidate()
@@ -51,13 +53,19 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
     setBusy(true)
     try {
       const next = await runTool(tool.id, input, settings)
-      if (revision.current === currentRevision) setCompleted({ result: next, revision: currentRevision })
+      publishWhenCurrent(() => {
+        if (revision.current === currentRevision) setCompleted({ result: next, revision: currentRevision })
+      })
     } catch (failure) {
-      if (revision.current === currentRevision) {
-        setError(failure instanceof Error ? failure.message : 'The browser could not complete this operation. Try again in a current browser.')
-      }
+      publishWhenCurrent(() => {
+        if (revision.current === currentRevision) {
+          setError(failure instanceof Error ? failure.message : 'The browser could not complete this operation. Try again in a current browser.')
+        }
+      })
     } finally {
-      if (revision.current === currentRevision) setBusy(false)
+      publishWhenCurrent(() => {
+        if (revision.current === currentRevision) setBusy(false)
+      })
     }
   }
 

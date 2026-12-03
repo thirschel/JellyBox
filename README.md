@@ -207,6 +207,7 @@ Browser dependency notices ship at `/third-party-notices.txt`; their source is `
 
 ## Structure
 
+- `src/navigation.tsx`: App-owned navigation intent and workspace publication/cancellation hooks.
 - `src/tools`: pure transformations, cryptographic wrappers, tool catalog, settings, and focused tests.
 - `src/files`: file validation/inspection/checksum core, typed dedicated-worker messages, catalog, and bounded worker lifecycle.
 - `src/archives`: bounded ZIP metadata/creation/selective extraction, strict paths/CRC/streaming, worker protocol, catalog, and workspaces.
@@ -219,3 +220,11 @@ Browser dependency notices ship at `/third-party-notices.txt`; their source is `
 - `nginx.conf` and `Dockerfile`: static-only production boundary and health check.
 
 Run `npm test` for transformations, edge cases, and workspace/privacy regressions. `npm run build` performs strict TypeScript checking and produces `dist`.
+
+### Workspace navigation lifecycle
+
+App mounts one `WorkspaceNavigationProvider` and handles route/focus updates through its `onNavigate` callback. Workspaces and result owners call `useWorkspaceNavigation(onLeave?)`, which returns stable `isCurrent()` and `publishWhenCurrent(publish)` functions. The provider handles native document capture, hash/history transitions and page lifecycle events; consumers do not install document navigation listeners.
+
+Capture closes `isCurrent()` before React can flush queued effects. The provider waits until click dispatch finishes before confirming the intent, because a later handler can still call `preventDefault()`. Modified/non-primary clicks, same-tool and skip links, downloads, external origins and non-self targets preserve the current workspace. Confirmed navigation invokes `onLeave` without awaiting it; callbacks must invalidate/abort synchronously, remain idempotent, and initiate any asynchronous cleanup separately. Unmount also invokes cleanup. Restoring a page from the back/forward cache permits new work after cancelling the old work.
+
+Use `publishWhenCurrent(() => { /* check the original input/render revision, then publish */ })` for queued effects and async completions. It runs immediately for a current owner or waits for an undecided click. A cancelled click resumes the queued publication; confirmed leave/unmount discards it. It returns a cancellation function suitable as an effect cleanup. Keep the existing per-input/render revision checks inside the callback: a cancelled navigation must not revive results for inputs that changed in the meantime. Standalone workspace/result tests should wrap `WorkspaceNavigationProvider`.

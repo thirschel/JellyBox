@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ToolResult } from '../tools/catalog'
 import { qrPngBlob, qrSvgBlob } from '../tools/qr'
+import { useWorkspaceNavigation } from '../navigation'
 import { Icon } from './Icon'
 import { QrPreview } from './QrPreview'
 import { useLocalDownload } from './useLocalDownload'
@@ -20,6 +21,11 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   const [exporting, setExporting] = useState(false)
   const revision = useRef(0)
   const { requestDownload, clearDownloads } = useLocalDownload()
+  const { isCurrent, publishWhenCurrent } = useWorkspaceNavigation(() => {
+    revision.current += 1
+    setNotice(null)
+    setExporting(false)
+  })
 
   useEffect(() => {
     setNotice(null)
@@ -31,22 +37,26 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   }, [result, clearDownloads])
 
   async function copyResult() {
-    if (!result?.text || !isCurrentResult()) return
+    if (!result?.text || !isCurrent() || !isCurrentResult()) return
     const currentRevision = revision.current
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access needs HTTPS or localhost in a current browser.')
       await navigator.clipboard.writeText(result.text)
-      if (revision.current === currentRevision && isCurrentResult()) setNotice({ text: 'Result copied to your clipboard.', error: false })
+      publishWhenCurrent(() => {
+        if (revision.current === currentRevision && isCurrentResult()) setNotice({ text: 'Result copied to your clipboard.', error: false })
+      })
     } catch (failure) {
-      if (revision.current === currentRevision && isCurrentResult()) {
-        const detail = failure instanceof Error ? failure.message : 'Clipboard access failed.'
-        setNotice({ text: `${detail} Select the result and copy it with your keyboard.`, error: true })
-      }
+      publishWhenCurrent(() => {
+        if (revision.current === currentRevision && isCurrentResult()) {
+          const detail = failure instanceof Error ? failure.message : 'Clipboard access failed.'
+          setNotice({ text: `${detail} Select the result and copy it with your keyboard.`, error: true })
+        }
+      })
     }
   }
 
   function downloadResult() {
-    if (!result?.text || !isCurrentResult()) return
+    if (!result?.text || !isCurrent() || !isCurrentResult()) return
     try {
       requestDownload(new Blob([result.text], { type: contentType }), downloadName)
       setNotice({ text: 'Download requested. Check your browser downloads.', error: false })
@@ -56,20 +66,30 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   }
 
   async function downloadQr(format: 'png' | 'svg') {
-    if (!result?.qr || exporting || !isCurrentResult()) return
+    if (!result?.qr || exporting || !isCurrent() || !isCurrentResult()) return
     const currentRevision = revision.current
     setExporting(true)
     try {
       const blob = format === 'png' ? await qrPngBlob(result.qr) : qrSvgBlob(result.qr)
-      if (revision.current !== currentRevision || !isCurrentResult()) return
-      requestDownload(blob, `jellybox-qr.${format}`)
-      setNotice({ text: 'Download requested. Check your browser downloads.', error: false })
+      publishWhenCurrent(() => {
+        if (revision.current !== currentRevision || !isCurrentResult()) return
+        try {
+          requestDownload(blob, `jellybox-qr.${format}`)
+          setNotice({ text: 'Download requested. Check your browser downloads.', error: false })
+        } catch (failure) {
+          setNotice({ text: `Download failed: ${failure instanceof Error ? failure.message : 'This browser does not support local downloads.'}`, error: true })
+        }
+      })
     } catch (failure) {
-      if (revision.current === currentRevision && isCurrentResult()) {
-        setNotice({ text: `Download failed: ${failure instanceof Error ? failure.message : 'This browser does not support local downloads.'}`, error: true })
-      }
+      publishWhenCurrent(() => {
+        if (revision.current === currentRevision && isCurrentResult()) {
+          setNotice({ text: `Download failed: ${failure instanceof Error ? failure.message : 'This browser does not support local downloads.'}`, error: true })
+        }
+      })
     } finally {
-      if (revision.current === currentRevision && isCurrentResult()) setExporting(false)
+      publishWhenCurrent(() => {
+        if (revision.current === currentRevision && isCurrentResult()) setExporting(false)
+      })
     }
   }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useWorkspaceNavigation } from '../navigation'
 import { validateFileSelection } from '../files/core'
 import { fileCapabilityError } from '../files/useFileWorker'
 import type { ImageTool } from '../images/catalog'
@@ -44,6 +45,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
     reset()
     setSelectionError('')
   }
+  useWorkspaceNavigation(invalidate)
 
   function clear() {
     invalidate()

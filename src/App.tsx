@@ -14,6 +14,7 @@ import { TextLabWorkspace } from './text-lab/TextLabWorkspace'
 import { isTextLabTool } from './text-lab/catalog'
 import { ArchiveWorkspace } from './archives/ArchiveWorkspace'
 import { isArchiveTool } from './archives/catalog'
+import { WorkspaceNavigationProvider } from './navigation'
 
 function activeTool() {
   const id = window.location.hash.slice(1) || 'json'
@@ -30,16 +31,6 @@ export default function App() {
   const [storageNotice, setStorageNotice] = useState(initialPreferences.notice)
   const searchRef = useRef<HTMLInputElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-
-  useEffect(() => {
-    function onHashChange() {
-      setTool(activeTool())
-      setNavigationOpen(false)
-      window.requestAnimationFrame(() => headingRef.current?.focus())
-    }
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
-  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = preferences.theme
@@ -79,6 +70,11 @@ export default function App() {
   const isFavorite = tool ? preferences.favorites.includes(tool.id) : false
 
   return (
+    <WorkspaceNavigationProvider onNavigate={() => {
+      setTool(activeTool())
+      setNavigationOpen(false)
+      window.requestAnimationFrame(() => headingRef.current?.focus())
+    }}>
     <div className="app-shell">
       <a className="skip-link" href="#main-content" onClick={(event) => {
         event.preventDefault()
@@ -156,5 +152,6 @@ export default function App() {
         </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} browser tools. Choose one from the tool list.</p><a className="button primary" href="#json">Open JSON workspace<Icon name="arrow" /></a></div>}
       </main>
     </div>
+    </WorkspaceNavigationProvider>
   )
 }
