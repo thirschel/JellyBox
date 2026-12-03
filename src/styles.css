@@ -172,6 +172,17 @@
   .file-details dd { font: 12px/1.7 var(--mono); overflow-wrap: anywhere; }
   .file-workspace .editor-footer { justify-content: flex-end; }
   .file-workspace .input-length { margin-right: auto; }
+  .image-enlargement { align-self: flex-end; min-height: 40px; }
+  .image-download { text-decoration: none; }
+  .image-comparison { padding: 17px; display: grid; gap: 14px; border-bottom: 1px solid var(--border); }
+  .image-comparison dt { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+  .image-comparison dd { font: 12px/1.7 var(--mono); overflow-wrap: anywhere; }
+  .image-size-change { padding: 13px 17px 0; font-size: 12px; font-weight: 600; }
+  .image-preview { margin: 0; padding: 17px; }
+  .image-preview-surface { display: flex; justify-content: center; align-items: center; min-height: 180px; padding: 12px; background-color: #fff; background-image: repeating-conic-gradient(#e4e9e3 0% 25%, #fff 0% 50%); background-size: 20px 20px; border: 1px solid var(--border); border-radius: 4px; }
+  .image-preview img { display: block; max-width: 100%; max-height: 320px; width: auto; height: auto; object-fit: contain; }
+  .image-preview figcaption { margin-top: 10px; color: var(--muted); font-size: 11px; line-height: 1.7; }
+  .image-limits { margin-top: 22px; color: var(--muted); font-size: 12px; max-width: 105ch; line-height: 1.8; }
   .qr-preview { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 24px 17px; min-height: 343px; }
   .qr-preview svg { display: block; width: min(100%, 320px); height: auto; }
   .qr-preview p { max-width: 42ch; color: var(--muted); font-size: 12px; text-align: center; }

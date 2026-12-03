@@ -1,0 +1,12 @@
+export const IMAGE_TOOLS = [
+  { id: 'image-resize', name: 'Image resize', glyph: 'w:h', category: 'Images', description: 'Fit a static image within maximum dimensions, preserving its aspect ratio. No enlargement unless you choose it.', action: 'Resize image' },
+  { id: 'image-convert', name: 'Image convert', glyph: 'px', category: 'Images', description: 'Re-encode a static PNG, JPEG, or WebP in an explicitly chosen format. Your original stays untouched.', action: 'Convert image' },
+  { id: 'image-compress', name: 'Image compress', glyph: '%i', category: 'Images', description: 'Re-encode at the original dimensions with JPEG / WebP quality control. PNG savings are not guaranteed.', action: 'Re-encode image' },
+] as const
+
+export type ImageTool = typeof IMAGE_TOOLS[number]
+export type ImageToolId = ImageTool['id']
+
+export function isImageTool(tool: { id: string }): tool is ImageTool {
+  return IMAGE_TOOLS.some((item) => item.id === tool.id)
+}
