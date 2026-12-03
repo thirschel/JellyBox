@@ -3,6 +3,16 @@ import { DEFAULT_SETTINGS, INPUT_LIMIT, runTool, toolExample } from './catalog'
 import type { ToolSettings } from './catalog'
 
 describe('browser tool result contracts', () => {
+  it('runs the literal ROT13 example through its lazy, self-inverse operation', async () => {
+    const example = toolExample('rot13', DEFAULT_SETTINGS)
+    const result = await runTool('rot13', example, DEFAULT_SETTINGS)
+    expect(result.text).toBe('Uryyb, Wryylobk!')
+    expect(result.download).toBeUndefined()
+    expect((await runTool('rot13', result.text, DEFAULT_SETTINGS)).text).toBe(example)
+    expect((await runTool('rot13', '', DEFAULT_SETTINGS)).text).toBe('')
+    await expect(runTool('rot13', '\ud800', DEFAULT_SETTINGS)).rejects.toThrow('surrogate')
+  })
+
   it('runs both Base32 examples through the lazy core and exposes decode errors', async () => {
     const example = toolExample('base32', DEFAULT_SETTINGS)
     const encoded = await runTool('base32', example, DEFAULT_SETTINGS)

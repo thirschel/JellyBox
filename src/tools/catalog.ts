@@ -35,6 +35,7 @@ export const TEXT_TOOLS = [
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64 or Base64URL, or decode either explicit alphabet back to UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Up to 2,000,000 input code units; encoded output up to 8,000,000 code units. UTF-8 text only.' },
   { id: 'base32', name: 'Base32', glyph: '32', category: 'Data', description: 'Encode UTF-8 text as RFC 4648 Base32, or decode padded Base32 back to text.', action: 'Convert text', hasInput: true, inputHint: 'Encode: up to 1,000,000 UTF-8 bytes. Decode: up to 1,600,000 code units, including whitespace.' },
+  { id: 'rot13', name: 'ROT13', glyph: '13', category: 'Data', description: 'Obfuscate ASCII letters with ROT13. Apply the same operation to restore text. This is not encryption.', action: 'Apply ROT13', hasInput: true, inputHint: 'Up to 2,000,000 input and output UTF-16 code units; no expansion or truncation.' },
   { id: 'hex', name: 'UTF-8 hex', glyph: '16', category: 'Data', description: 'Encode Unicode text as hexadecimal UTF-8 bytes, or decode hex back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Encode: up to 1,000,000 UTF-8 bytes. Decode: up to 2,000,000 code units, including separators.' },
   { id: 'binary', name: 'UTF-8 binary', glyph: '02', category: 'Data', description: 'Encode Unicode text as eight-bit UTF-8 bytes, or decode binary bytes back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Inclusive limits: 100,000 text UTF-16 code units / UTF-8 bytes; 1,000,000 binary input code units; 899,999 output digits and spaces. No truncation.' },
   { id: 'decimal', name: 'UTF-8 decimal', glyph: '10', category: 'Data', description: 'Encode Unicode text as decimal UTF-8 byte values, or decode decimal bytes back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Inclusive limits: 100,000 text UTF-16 code units / UTF-8 bytes; 1,000,000 decimal input code units; 399,999 output digits and spaces. No truncation.' },
@@ -85,6 +86,7 @@ export interface ToolSettings {
   'json-string': { direction: Direction }
   base64: { direction: Direction; variant: Base64Variant }
   base32: { direction: Direction }
+  rot13: Record<string, never>
   hex: { direction: Direction }
   binary: { direction: Direction }
   decimal: { direction: Direction }
@@ -116,6 +118,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'json-string': { direction: 'encode' },
   base64: { direction: 'encode', variant: 'standard' },
   base32: { direction: 'encode' },
+  rot13: {},
   hex: { direction: 'encode' },
   binary: { direction: 'encode' },
   decimal: { direction: 'encode' },
@@ -183,6 +186,10 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         text: settings.base32.direction === 'encode' ? encodeBase32(input) : decodeBase32(input),
         message: settings.base32.direction === 'encode' ? 'Encoded UTF-8 text as uppercase padded RFC 4648 Base32.' : 'Decoded Base32 as strict UTF-8 text, preserving a leading BOM.',
       }
+    }
+    case 'rot13': {
+      const { rot13 } = await import('./rot13')
+      return { text: rot13(input), message: 'Rotated ASCII letters only; other Unicode is unchanged. Apply ROT13 again to restore the text.' }
     }
     case 'hex':
       return { text: settings.hex.direction === 'encode' ? encodeHex(input) : decodeHex(input), message: settings.hex.direction === 'encode' ? 'Encoded UTF-8 text as lowercase hex byte pairs without separators.' : 'Decoded hex bytes as strict UTF-8 text, preserving a leading BOM.' }
@@ -342,6 +349,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       if (settings.base64.variant === 'url') return settings.base64.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : 'Y2Fmw6kg8J-Nig'
       return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
     case 'base32': return settings.base32.direction === 'encode' ? 'foobar' : 'MZXW6YTBOI======'
+    case 'rot13': return 'Hello, Jellybox!'
     case 'hex': return settings.hex.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '636166c3a920f09f8d8a'
     case 'binary': return settings.binary.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '01100011 01100001 01100110 11000011 10101001 00100000 11110000 10011111 10001101 10001010'
     case 'decimal': return settings.decimal.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '99 97 102 195 169 32 240 159 141 138'

@@ -83,6 +83,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         <Select label="Operation" value={settings.base32.direction} options={directions} onChange={(direction) => update('base32', { direction })} />
         <p className="option-note">RFC 4648 A-Z and 2-7, uppercase padded output. Decode accepts either case with correct "=" padding; ignores only ASCII space, tab, CR, and LF. UTF-8 only; preserves a leading BOM. Empty text is valid.</p>
       </>
+    case 'rot13':
+      return <p className="option-note stand-alone">Obfuscation only, not encryption. Rotates A-Z and a-z by 13 places; keeps all other Unicode, whitespace, and BOMs unchanged. Apply the same operation twice to restore text. Empty text is valid; unpaired surrogates are rejected.</p>
     case 'hex':
       return <>
         <Select label="Operation" value={settings.hex.direction} options={directions} onChange={(direction) => update('hex', { direction })} />
