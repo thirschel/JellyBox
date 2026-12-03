@@ -179,6 +179,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         ]} onChange={(direction) => update('yaml', { direction })} />
         <p className="option-note">JSON-compatible YAML 1.2 only. Rejects aliases/anchors, tags, duplicate/non-string keys, multiple documents, unsafe integers, precision loss, and negative zero. Empty YAML becomes null; comments and formatting are discarded.</p>
       </>
+    case 'ascii':
+      return <p className="option-note stand-alone">Decimal lookup only; 65 means A, not the characters "65". Empty input shows all 128 entries. Leading zeros and surrounding ASCII whitespace are accepted. This is a reference for 7-bit ASCII, not a Unicode character database.</p>
     case 'number-base':
       return <>
         <NumberField label="Source base" value={settings['number-base'].from} minimum={2} maximum={36} onChange={(from) => update('number-base', { ...settings['number-base'], from })} />

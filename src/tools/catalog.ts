@@ -50,6 +50,7 @@ export const TEXT_TOOLS = [
   { id: 'jwt', name: 'JWT decoder', glyph: 'JWT', category: 'Data', description: 'Inspect a compact JWS header and claims as unverified JSON. Does not verify signatures.', action: 'Decode JWT', hasInput: true, inputHint: 'Up to 65,536 code units. Compact JWS only; encrypted JWE is unsupported.' },
   { id: 'yaml', name: 'YAML / JSON', glyph: 'YML', category: 'Data', description: 'Convert a JSON-compatible YAML 1.2 document to JSON, or JSON to YAML.', action: 'Convert document', hasInput: true, inputHint: 'Up to 100,000 code units, 40 nesting levels, and 10,000 values and keys.' },
   { id: 'number-base', name: 'Number base converter', glyph: '01', category: 'Data', description: 'Convert signed integers between explicit bases 2-36 without losing precision.', action: 'Convert integer', hasInput: true, inputHint: 'Up to 4,096 digits and 8,192 total input code units. Output is limited to 16,384 code units, including a minus sign.' },
+  { id: 'ascii', name: 'ASCII reference', glyph: 'A7', category: 'Data', description: 'Look up ASCII codes 0-127 or copy a complete decimal, hex, octal, and binary reference table.', action: 'Look up ASCII', hasInput: true, inputHint: 'Enter a decimal code from 0 to 127, or leave empty for all 128 codes. Up to 64 input code units.' },
 ] as const satisfies readonly {
   id: string
   name: string
@@ -92,6 +93,7 @@ export interface ToolSettings {
   jwt: Record<string, never>
   yaml: { direction: YamlDirection }
   'number-base': { from: string; to: string }
+  ascii: Record<string, never>
 }
 
 export const DEFAULT_SETTINGS: ToolSettings = {
@@ -115,6 +117,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   jwt: {},
   yaml: { direction: 'yaml-to-json' },
   'number-base': { from: '10', to: '16' },
+  ascii: {},
 }
 
 export interface ToolResult {
@@ -230,6 +233,10 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         message: `Converted exactly from base ${source} to base ${target} using BigInt. Lowercase digits; leading zeros and a plus sign are removed; negative zero becomes 0.`,
       }
     }
+    case 'ascii': {
+      const { asciiReference } = await import('./ascii')
+      return { text: asciiReference(input), message: 'ASCII covers codes 0-127. Control characters use symbolic names; printable characters use JSON string notation. Each ASCII code occupies one UTF-8 byte.' }
+    }
   }
 }
 
@@ -258,6 +265,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'jwt': return 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJleGFtcGxlIiwibmFtZSI6IkplbGx5Ym94In0.'
     case 'yaml': return settings.yaml.direction === 'yaml-to-json' ? 'project: Jellybox\nlocal: true\ntools:\n  - YAML\n  - JSON\n' : '{"project":"Jellybox","local":true,"tools":["YAML","JSON"]}'
     case 'number-base': return '-1010'
+    case 'ascii': return '65'
     case 'uuid':
     case 'password': return ''
   }
