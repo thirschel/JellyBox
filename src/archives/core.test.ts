@@ -285,6 +285,35 @@ describe('ZIP structural and resource failures', () => {
     expect(() => inspectZip(changed(comment, comment.centrals[0]! + 32, 1025, 2))).toThrow(/comments/)
   })
 
+  it('accepts inclusive 16 MiB selected output and 64 MiB aggregate declared limits', async () => {
+    const data = new Uint8Array(MAX_ZIP_BYTES)
+    const output = await extract(fixture([{ name: 'exact.bin', data, method: 8 }]).bytes)
+    expect(output.blob.size).toBe(MAX_ZIP_BYTES)
+    expect(Buffer.compare(Buffer.from(await output.blob.arrayBuffer()), Buffer.from(data))).toBe(0)
+    const aggregate = fixture(Array.from({ length: 4 }, (_, index) => ({ name: `file-${index}`, method: 8, size: MAX_ZIP_BYTES })))
+    expect(inspectZip(aggregate.bytes).declaredBytes).toBe(64 * 1024 * 1024)
+  })
+
+  it('enforces exact per-name, combined-name, extra-field and aggregate metadata budgets', () => {
+    const path = (index: number) => [
+      `entry-${String(index).padStart(3, '0')}-${'a'.repeat(245)}`,
+      'b'.repeat(255), 'c'.repeat(255), 'd'.repeat(254), 'z',
+    ].join('/')
+    expect(text(path(0)).length).toBe(1024)
+    const names = Array.from({ length: 64 }, (_, index) => ({ name: path(index), data: new Uint8Array(0) }))
+    expect(inspectZip(fixture(names).bytes).entries).toHaveLength(64)
+    expect(() => inspectZip(fixture([...names, { name: path(64), data: new Uint8Array(0) }]).bytes)).toThrow(/64 KiB/)
+    expect(() => inspectZip(fixture([{ name: `${path(0)}z` }]).bytes)).toThrow(/1-1,024 bytes/)
+    const extra = new Uint8Array(4096)
+    new DataView(extra.buffer).setUint16(0, 0xdead, true)
+    new DataView(extra.buffer).setUint16(2, 4092, true)
+    expect(inspectZip(fixture(Array.from({ length: 31 }, (_, index) => ({ name: String(index), extra }))).bytes).entries).toHaveLength(31)
+    expect(() => inspectZip(fixture(Array.from({ length: 32 }, (_, index) => ({ name: String(index), extra }))).bytes)).toThrow(/256 KiB/)
+    expect(() => inspectZip(fixture([{ name: 'a', extra: new Uint8Array(4097) }]).bytes)).toThrow(/4,096 bytes/)
+    expect(inspectZip(fixture([{ name: 'a', extra: new Uint8Array(64 * 4) }]).bytes).entries).toHaveLength(1)
+    expect(() => inspectZip(fixture([{ name: 'a', extra: new Uint8Array(65 * 4) }]).bytes)).toThrow(/too many extra/)
+  })
+
   it('rejects truncated headers, local/directory disagreement, overlapping offsets and unexplained bytes', () => {
     const source = fixture([{ name: 'a' }, { name: 'b' }])
     expect(() => inspectZip(source.bytes.subarray(0, -1))).toThrow(/end record/)
@@ -298,6 +327,13 @@ describe('ZIP structural and resource failures', () => {
     expect(() => inspectZip(changed(source, 14, 1))).toThrow(/CRC or size/)
     const extended = new Uint8Array([...source.bytes, 0])
     expect(() => inspectZip(extended)).toThrow(/end record/)
+  })
+
+  it('rejects an out-of-container next-entry boundary before descriptor or extra-field reads', () => {
+    const source = fixture([{ name: 'a', method: 8, descriptor: 'signed' }, { name: 'b' }])
+    const bytes = changed(source, source.centrals[0]! + 20, 1000)
+    new DataView(bytes.buffer).setUint32(source.centrals[1]! + 42, 31 + 1000 + 16, true)
+    expect(() => inspectZip(bytes)).toThrow(/Truncated or overlapping ZIP structure/)
   })
 
   it('verifies CRC even when both headers agree on a wrong checksum', async () => {
@@ -324,6 +360,13 @@ describe('ZIP structural and resource failures', () => {
       : kind === 'trailing' ? new Uint8Array([...raw, 0])
         : new Uint8Array([1, 1, 0, 0, 0, 65])
     await expect(extract(fixture([{ name: 'a', data, method: 8, compressed }]).bytes)).rejects.toThrow(/Invalid DEFLATE/)
+  })
+
+  it('preserves an actionable output-budget error when a damaged decoder also rejects cancellation', async () => {
+    const data = new Uint8Array(100).fill(65)
+    const compressed = new Uint8Array([...deflateRawSync(data), 255, 255])
+    await expect(extract(fixture([{ name: 'a', data, method: 8, compressed, size: 1 }]).bytes))
+      .rejects.toThrow(/Inflated ZIP output exceeds|Invalid DEFLATE/)
   })
 
   it('reports read failures and changed byte counts without returning success-shaped results', async () => {
