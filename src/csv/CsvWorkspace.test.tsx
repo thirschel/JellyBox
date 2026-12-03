@@ -165,7 +165,12 @@ describe('CSV workspace controls, downloads and privacy', () => {
   it('adds one typed workspace without losing existing tools and renders cells/headers as inert text', async () => {
     const user = userEvent.setup()
     openCsv()
-    expect(screen.getAllByRole('link').filter((link) => link.classList.contains('tool-link'))).toHaveLength(17)
+    const links = screen.getAllByRole('link').filter((link) => link.classList.contains('tool-link')).map((link) => link.getAttribute('href'))
+    expect(links).toEqual(expect.arrayContaining([
+      '#json', '#base64', '#url', '#counts', '#case', '#cleanup', '#uuid', '#password',
+      '#hash', '#timestamp', '#qr', '#units', '#jwt', '#yaml', '#file-inspector', '#file-checksum', '#csv',
+    ]))
+    expect(links.filter((href) => href === '#csv')).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'File inspector' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'File checksum' })).toBeTruthy()
     expect(screen.getByLabelText('Open local file').getAttribute('accept')).toContain('.tsv')
