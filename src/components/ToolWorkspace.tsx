@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { DEFAULT_SETTINGS, runTool, toolExample } from '../tools/catalog'
+import type { TextTool, TextToolId, ToolResult, ToolSettings } from '../tools/catalog'
+import { convertTimestamp } from '../tools/timestamp'
+import { Icon } from './Icon'
+import { ToolControls } from './ToolControls'
+import { ResultPanel } from './ResultPanel'
+
+export function ToolWorkspace({ tool }: { tool: TextTool }) {
+  const [input, setInput] = useState('')
+  const [settings, setSettings] = useState<ToolSettings>(DEFAULT_SETTINGS)
+  const [completed, setCompleted] = useState<{ result: ToolResult; revision: number } | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const revision = useRef(0)
+  const formRef = useRef<HTMLFormElement>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  const result = completed?.result ?? null
+  const format = result?.download ?? {
+    extension: tool.id === 'json' ? 'json' : 'txt',
+    mimeType: tool.id === 'json' ? 'application/json' : 'text/plain',
+  }
+
+  useEffect(() => () => { revision.current += 1 }, [])
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  function invalidate() {
+    revision.current += 1
+    setCompleted(null)
+    setError('')
+    setBusy(false)
+  }
+
+  function changeInput(value: string) {
+    invalidate()
+    setInput(value)
+  }
+
+  function update<K extends TextToolId>(id: K, value: ToolSettings[K]) {
+    invalidate()
+    setSettings((previous) => ({ ...previous, [id]: value }))
+  }
+
+  function loadExample() {
+    changeInput(toolExample(tool.id, settings))
+    if (tool.id === 'hmac' && !settings.hmac.key) {
+      setSettings((previous) => ({ ...previous, hmac: { ...previous.hmac, key: 'Jefe', keyEncoding: 'utf8' } }))
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const currentRevision = ++revision.current
+    setCompleted(null)
+    setError('')
+    setBusy(true)
+    try {
+      const next = await runTool(tool.id, input, settings)
+      if (revision.current === currentRevision) setCompleted({ result: next, revision: currentRevision })
+    } catch (failure) {
+      if (revision.current === currentRevision) {
+        setError(failure instanceof Error ? failure.message : 'The browser could not complete this operation. Try again in a current browser.')
+      }
+    } finally {
+      if (revision.current === currentRevision) setBusy(false)
+    }
+  }
+
+  function currentTime() {
+    const now = convertTimestamp(Date.now().toString(), 'milliseconds')
+    const source = settings.timestamp.source
+    changeInput(source === 'iso' ? now.iso : source === 'seconds' ? now.seconds : now.milliseconds)
+  }
+
+  return (
+    <form className="tool-form" ref={formRef} onSubmit={submit} noValidate autoComplete="off">
+      <section className="options" aria-label="Tool options">
+        <ToolControls id={tool.id} settings={settings} update={update} />
+      </section>
+
+      {error && <p className="error-message" id="workspace-error" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
+
+      {!tool.hasInput && <div className="generator-run">
+        <p>Generate in this tab. Copy or download only when you choose.</p>
+        <button className="button primary" type="submit" disabled={busy}>{busy ? 'Generating...' : tool.action}<Icon name="arrow" /></button>
+      </div>}
+
+      <div className={`workspace-grid${tool.hasInput ? '' : ' output-only'}`}>
+        {tool.hasInput && <section className="editor-panel" aria-label="Input editor">
+          <div className="editor-heading">
+            <label htmlFor="tool-input">Input</label>
+            <div className="compact-actions">
+              <button className="text-button" type="button" onClick={loadExample}>{tool.id === 'hmac' ? 'Use public example' : 'Use example'}</button>
+              <button className="text-button" type="button" onClick={() => changeInput('')} disabled={!input}>Clear</button>
+            </div>
+          </div>
+          <textarea
+            id="tool-input"
+            className="code-editor"
+            value={input}
+            onChange={(event) => changeInput(event.target.value)}
+            placeholder={tool.id === 'timestamp' ? 'Enter a timestamp in the selected input format...' : 'Type or paste your text here...'}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'input-hint workspace-error' : 'input-hint'}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault()
+                formRef.current?.requestSubmit()
+              }
+            }}
+          />
+          <div className="editor-footer">
+            <span className="input-length">{input.length.toLocaleString()} code units</span>
+            {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
+            <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
+          </div>
+          <p className="input-hint" id="input-hint">{'inputHint' in tool ? tool.inputHint : 'Up to 2 million code units.'} Ctrl / Cmd + Enter to run.</p>
+        </section>}
+
+        <ResultPanel
+          result={result}
+          busy={busy}
+          glyph={tool.glyph}
+          placeholder={tool.hasInput ? `Enter your input, then choose "${tool.action}".` : 'Choose your options, then generate.'}
+          downloadName={`jellybox-${tool.id}.${format.extension}`}
+          contentType={`${format.mimeType};charset=utf-8`}
+          outputKind={tool.id === 'qr' ? 'qr' : 'text'}
+          isCurrentResult={() => completed !== null && revision.current === completed.revision}
+        />
+      </div>
+    </form>
+  )
+}

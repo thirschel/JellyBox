@@ -1,0 +1,364 @@
+// @vitest-environment jsdom
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App'
+import { useLocalDownload } from '../components/useLocalDownload'
+import { PREFERENCES_KEY } from '../preferences'
+import { LOCAL_TASK_TIMEOUT_MS } from '../workers/useLocalWorker'
+import type { CsvResult } from './model'
+import { DEFAULT_CSV_SETTINGS } from './model'
+import type { CsvWorkerRequest } from './protocol'
+import { useCsvWorker } from './useCsvWorker'
+
+const race = vi.hoisted(() => ({ replaceBeforeEffects: false }))
+
+vi.mock('../components/FileIntake', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../components/FileIntake')>()
+  const { useLayoutEffect } = await import('react')
+  return {
+    FileIntake(props: Parameters<typeof original.FileIntake>[0]) {
+      useLayoutEffect(() => {
+        if (!race.replaceBeforeEffects || !document.querySelector('.csv-table')) return
+        race.replaceBeforeEffects = false
+        props.select([new File(['replacement\n0009'], 'replacement.csv', { type: 'text/csv' })])
+      })
+      return <original.FileIntake {...props} />
+    },
+  }
+})
+
+function preview(headers = ['id', 'value'], rows = [['001', 'private-value-4739']]): CsvResult {
+  return {
+    kind: 'preview',
+    counts: { sourceRows: rows.length, matchedRows: rows.length, duplicatesRemoved: 0, outputRows: rows.length },
+    preview: { headers, rows, renderedCells: (rows.length + 1) * headers.length, truncatedCells: 0 },
+  }
+}
+
+class TestWorker {
+  static instances: TestWorker[] = []
+  onmessage: ((event: MessageEvent<unknown>) => void) | null = null
+  onerror: ((event: ErrorEvent) => void) | null = null
+  onmessageerror: (() => void) | null = null
+  terminate = vi.fn()
+  postMessage = vi.fn<(request: CsvWorkerRequest) => void>()
+
+  constructor(readonly url: URL, readonly options: WorkerOptions) {
+    TestWorker.instances.push(this)
+  }
+
+  get request() {
+    const request = this.postMessage.mock.lastCall?.[0]
+    if (!request) throw new Error('No CSV request was sent')
+    return request
+  }
+
+  send(body: unknown) {
+    this.onmessage?.(new MessageEvent('message', { data: body }))
+  }
+
+  finish(result: CsvResult = preview()) {
+    this.send({ id: this.request.id, tool: 'csv', kind: 'result', result })
+  }
+}
+
+function lastWorker() {
+  const worker = TestWorker.instances.at(-1)
+  if (!worker) throw new Error('No CSV worker was created')
+  return worker
+}
+
+const csvFile = () => new File(['id,value\n001,private-value-4739'], 'private-csv-4739.csv', { type: 'text/csv' })
+
+function openCsv() {
+  window.history.replaceState(null, '', '/#csv')
+  return render(<App />)
+}
+
+async function showPreview(user: ReturnType<typeof userEvent.setup>, result = preview()) {
+  await user.upload(screen.getByLabelText('Open local file'), csvFile())
+  await user.click(screen.getByRole('button', { name: 'Preview' }))
+  act(() => lastWorker().finish(result))
+}
+
+const createUrl = vi.fn<(blob: Blob) => string>(() => 'blob:csv-owned')
+const revokeUrl = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('File', NodeFile)
+  vi.stubGlobal('Blob', NodeBlob)
+  vi.stubGlobal('Worker', TestWorker)
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = createUrl
+    static revokeObjectURL = revokeUrl
+  })
+  TestWorker.instances = []
+  race.replaceBeforeEffects = false
+  createUrl.mockClear()
+  revokeUrl.mockClear()
+  window.history.replaceState(null, '', '/')
+  window.localStorage.clear()
+  window.sessionStorage.clear()
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('CSV adapter and shared worker lifecycle', () => {
+  it('uses the real shared hook with a module worker and an absolute 30-second deadline across stages', () => {
+    vi.useFakeTimers()
+    const { result } = renderHook(useCsvWorker)
+    act(() => result.current.run({ tool: 'csv', file: csvFile(), action: 'preview', settings: DEFAULT_CSV_SETTINGS }))
+    const worker = lastWorker()
+    expect(worker.url.pathname).toContain('csv.worker.ts')
+    expect(worker.options).toMatchObject({ type: 'module', name: 'jellybox-csv' })
+    expect(worker.request.settings).toEqual(DEFAULT_CSV_SETTINGS)
+    act(() => vi.advanceTimersByTime(LOCAL_TASK_TIMEOUT_MS - 1))
+    act(() => worker.send({ id: worker.request.id, tool: 'csv', kind: 'stage', stage: 'parsing' }))
+    expect(result.current.state).toEqual({ status: 'running', stage: 'parsing' })
+    act(() => vi.advanceTimersByTime(1))
+    expect(result.current.state).toMatchObject({ status: 'error', message: expect.stringContaining('30 seconds') })
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('cancels, resets, and ignores queued replies from old requests, including pending exports', () => {
+    const { result, unmount } = renderHook(useCsvWorker)
+    const operation = { tool: 'csv', file: csvFile(), action: 'export-json', settings: DEFAULT_CSV_SETTINGS } as const
+    act(() => result.current.run(operation))
+    const old = lastWorker()
+    const queued = old.onmessage
+    act(() => result.current.cancel())
+    expect(result.current.state.status).toBe('cancelled')
+    act(() => result.current.run(operation))
+    act(() => queued?.(new MessageEvent('message', { data: { id: old.request.id, tool: 'csv', kind: 'result', result: preview() } })))
+    expect(result.current.state.status).toBe('running')
+    act(() => result.current.reset())
+    expect(result.current.state.status).toBe('idle')
+    expect(lastWorker().terminate).toHaveBeenCalledOnce()
+    act(() => result.current.run(operation))
+    const current = lastWorker()
+    unmount()
+    expect(current.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('validates input before starting a worker and rejects unsafe preview messages', () => {
+    const { result } = renderHook(useCsvWorker)
+    const file = csvFile()
+    Object.defineProperty(file, 'size', { value: 16 * 1024 * 1024 + 1 })
+    act(() => result.current.run({ tool: 'csv', file, action: 'preview', settings: DEFAULT_CSV_SETTINGS }))
+    expect(result.current.state).toMatchObject({ status: 'error', message: expect.stringContaining('16 MiB') })
+    expect(TestWorker.instances).toHaveLength(0)
+    act(() => result.current.run({ tool: 'csv', file: csvFile(), action: 'preview', settings: DEFAULT_CSV_SETTINGS }))
+    const invalid = { ...preview(), preview: { headers: ['id'], rows: [['x'.repeat(257)]], renderedCells: 2, truncatedCells: 1 } }
+    act(() => lastWorker().send({ id: lastWorker().request.id, tool: 'csv', kind: 'result', result: invalid }))
+    expect(result.current.state).toMatchObject({ status: 'error', message: expect.stringContaining('invalid response') })
+  })
+})
+
+describe('CSV workspace controls, downloads and privacy', () => {
+  it('adds one typed workspace without losing existing tools and renders cells/headers as inert text', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    const links = screen.getAllByRole('link').filter((link) => link.classList.contains('tool-link')).map((link) => link.getAttribute('href'))
+    expect(links).toEqual(expect.arrayContaining([
+      '#json', '#base64', '#url', '#counts', '#case', '#cleanup', '#uuid', '#password',
+      '#hash', '#timestamp', '#qr', '#units', '#jwt', '#yaml', '#file-inspector', '#file-checksum', '#csv',
+    ]))
+    expect(links.filter((href) => href === '#csv')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'File inspector' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'File checksum' })).toBeTruthy()
+    expect(screen.getByLabelText('Open local file').getAttribute('accept')).toContain('.tsv')
+    await showPreview(user, preview(['__proto__', '<img src="https://invalid.example/pixel">'], [['00001', '<script>private</script>']]))
+    expect(screen.getByRole('table', { name: 'Transformed CSV preview' }).querySelector('script,img,a')).toBeNull()
+    expect(screen.getByText('00001')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    expect(screen.getByText(/Showing 1 of 1 output rows.*4 rendered cells/)).toBeTruthy()
+    expect(lastWorker().terminate).toHaveBeenCalledOnce()
+    expect(screen.getByText(/Spreadsheet apps may run CSV values as formulas/)).toBeTruthy()
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Prefix formula-like fields/ }).checked).toBe(false)
+  })
+
+  it('clears stale preview/options on re-selection and cancels work when column, filter or separator changes', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    await showPreview(user)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter column' }), '1')
+    expect(screen.queryByRole('table')).toBeNull()
+    await user.type(screen.getByRole('textbox', { name: 'Contains substring' }), 'private')
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    const old = lastWorker()
+    const queued = old.onmessage
+    expect(old.request.settings.filter).toEqual({ column: 1, query: 'private', caseSensitive: false })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort column' }), '0')
+    expect(old.terminate).toHaveBeenCalledOnce()
+    act(() => queued?.(new MessageEvent('message', { data: { id: old.request.id, tool: 'csv', kind: 'result', result: preview() } })))
+    expect(screen.queryByRole('table')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    const changing = lastWorker()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Input separator' }), '\t')
+    expect(changing.terminate).toHaveBeenCalledOnce()
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Sort column' }).value).toBe('')
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Filter column' }).disabled).toBe(true)
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Contains substring' }).value).toBe('')
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Input separator' }).value).toBe('\t')
+    expect(screen.getByLabelText<HTMLInputElement>('Open local file').value).toBe('')
+  })
+
+  it('resets invalid column choices and old header metadata when a replacement file has different headers', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    await showPreview(user)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort column' }), '1')
+    await user.upload(screen.getByLabelText('Open local file'), new File(['other\nv'], 'other.csv'))
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Sort column' }).value).toBe('')
+    expect(screen.queryByRole('option', { name: '2: value' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    act(() => lastWorker().finish(preview(['other'], [['v']])))
+    expect(screen.getAllByRole('option', { name: '1: other' })).toHaveLength(2)
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Sort column' }).value).toBe('')
+  })
+
+  it('downloads the worker Blob only on explicit action, preserving full-output metadata and releasing its URL on changes', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    const result = preview(['id'], Array.from({ length: 100 }, (_, i) => [String(i)]))
+    result.counts = { sourceRows: 150, matchedRows: 150, duplicatesRemoved: 0, outputRows: 150 }
+    await showPreview(user, result)
+    expect(createUrl).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Download JSON' }))
+    const worker = lastWorker()
+    expect(worker.request.action).toBe('export-json')
+    const blob = new Blob(['[{"id":"full synthetic export"}]'], { type: 'application/json;charset=utf-8' })
+    act(() => worker.finish({ ...result, kind: 'export', format: 'json', blob, filename: 'jellybox-csv.json' }))
+    expect(createUrl).toHaveBeenCalledExactlyOnceWith(blob)
+    expect(screen.getByText(/Download requested for all 150 output rows/)).toBeTruthy()
+    expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(100)
+    await user.click(screen.getByRole('checkbox', { name: /Prefix formula-like fields/ }))
+    expect(revokeUrl).toHaveBeenCalledWith('blob:csv-owned')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(/Download requested/)).toBeNull()
+  })
+
+  it('does not download an export that finishes after re-selection, and stops work on navigation', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    await showPreview(user)
+    await user.click(screen.getByRole('button', { name: 'Download CSV' }))
+    const old = lastWorker()
+    const queued = old.onmessage
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    expect(old.terminate).toHaveBeenCalledOnce()
+    act(() => queued?.(new MessageEvent('message', { data: {
+      id: old.request.id, tool: 'csv', kind: 'result', result: {
+        ...preview(), kind: 'export', format: 'csv', filename: 'jellybox-csv.csv',
+        blob: new Blob(['"id","value"\r\n"001","old"\r\n'], { type: 'text/csv;charset=utf-8' }),
+      },
+    } })))
+    expect(createUrl).not.toHaveBeenCalled()
+    expect(screen.queryByRole('table')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    const current = lastWorker()
+    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect(current.terminate).toHaveBeenCalledOnce()
+    expect(createUrl).not.toHaveBeenCalled()
+  })
+
+  it('rejects a completed export render invalidated before its queued React effect', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    await showPreview(user)
+    await user.click(screen.getByRole('button', { name: 'Download CSV' }))
+    race.replaceBeforeEffects = true
+    act(() => lastWorker().finish({
+      ...preview(), kind: 'export', format: 'csv', filename: 'jellybox-csv.csv',
+      blob: new Blob(['"id","value"\r\n"001","old"\r\n'], { type: 'text/csv;charset=utf-8' }),
+    }))
+    expect(screen.getByText('replacement.csv')).toBeTruthy()
+    expect(createUrl).not.toHaveBeenCalled()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Filter column' }).disabled).toBe(true)
+    expect(screen.queryAllByRole('option', { name: '2: value' })).toHaveLength(0)
+  })
+
+  it('shows actionable worker errors/cancellation and supports clearing a cancelled chooser', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    const worker = lastWorker()
+    act(() => worker.send({ id: worker.request.id, tool: 'csv', kind: 'stage', stage: 'parsing' }))
+    expect(screen.getByText('Checking UTF-8, headers, rows, and cell limits...')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText(/Cancelled. The worker stopped/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    act(() => lastWorker().send({ id: lastWorker().request.id, tool: 'csv', kind: 'error', message: 'Row 2, column 2: malformed quoted field. Check the quotes.' }))
+    expect(screen.getByRole('alert').textContent).toContain('Row 2, column 2')
+    expect(document.activeElement).toBe(screen.getByRole('alert'))
+    fireEvent(screen.getByLabelText('Open local file'), new Event('cancel', { bubbles: true }))
+    expect(screen.queryByText('private-csv-4739.csv')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toContain('Select one local file')
+  })
+
+  it('persists only theme/favorite IDs and clears metadata/filter content when leaving the workspace', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    await showPreview(user)
+    await user.type(screen.getByRole('textbox', { name: 'Contains substring' }), 'private-filter-4739')
+    await user.click(screen.getByRole('button', { name: 'Add CSV workspace to favorites' }))
+    const saved = window.localStorage.getItem(PREFERENCES_KEY)
+    expect(saved).not.toMatch(/private|value|header/)
+    expect(JSON.parse(saved ?? '{}').favorites).toEqual(['csv'])
+    expect(window.localStorage.length).toBe(1)
+    expect(window.sessionStorage.length).toBe(0)
+    expect(window.location.hash).toBe('#csv')
+    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    await user.click(screen.getByRole('link', { name: 'CSV workspace' }))
+    await screen.findByRole('heading', { name: 'CSV workspace', level: 1 })
+    expect(screen.queryByText('private-csv-4739.csv')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Contains substring' }).value).toBe('')
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Filter column' }).disabled).toBe(true)
+  })
+
+  it('reports absent browser capabilities instead of using a main-thread or upload fallback', () => {
+    vi.stubGlobal('Worker', undefined)
+    openCsv()
+    expect(screen.getByRole('alert').textContent).toContain('Dedicated workers are unavailable')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Preview' }).disabled).toBe(true)
+    expect(TestWorker.instances).toHaveLength(0)
+  })
+})
+
+describe('shared local Blob download ownership', () => {
+  it('expires successful URLs and immediately releases URLs when clicking fails', () => {
+    vi.useFakeTimers()
+    const { result, unmount } = renderHook(useLocalDownload)
+    act(() => result.current.requestDownload(new Blob(['local']), 'local.txt'))
+    act(() => vi.advanceTimersByTime(1000))
+    expect(revokeUrl).toHaveBeenCalledOnce()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { throw new Error('Downloads blocked') })
+    expect(() => result.current.requestDownload(new Blob(['local']), 'local.txt')).toThrow('Downloads blocked')
+    expect(revokeUrl).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(0)
+    unmount()
+    expect(revokeUrl).toHaveBeenCalledTimes(2)
+  })
+
+  it('immediately releases its URL if the browser cannot attach the download link', () => {
+    vi.useFakeTimers()
+    const { result } = renderHook(useLocalDownload)
+    vi.spyOn(document.body, 'append').mockImplementationOnce(() => { throw new Error('Cannot attach link') })
+    expect(() => result.current.requestDownload(new Blob(['local']), 'local.txt')).toThrow('Cannot attach link')
+    expect(revokeUrl).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
