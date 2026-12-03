@@ -72,6 +72,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         ]} onChange={(mode) => update('json-flatten', { mode })} />
         <p className="option-note">Typed records use path + kind (object, array, primitive), with a raw JSON token string in json for primitives. Root path is ""; escape "~" as ~0 and "/" as ~1. Include containers in depth-first parent-before-child order. Array indices start at 0 without gaps. No dot paths.</p>
       </>
+    case 'json-diff':
+      return <p className="option-note stand-alone">Enter exactly {"{"}"left": JSON, "right": JSON{"}"}. Ignores object-key order and compares numbers as exact mathematical decimals (-0 equals 0). Arrays compare by index; no move inference. Duplicate decoded keys fail. Reports added, removed, and changed values at JSON Pointer paths; "" is the root.</p>
     case 'json-string':
       return <>
         <Select label="Operation" value={settings['json-string'].direction} options={directions} onChange={(direction) => update('json-string', { direction })} />

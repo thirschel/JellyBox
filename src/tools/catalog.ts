@@ -41,6 +41,7 @@ export const TEXT_TOOLS = [
   { id: 'json', name: 'JSON', glyph: '{}', category: 'Data', description: 'Format, validate, or minify JSON without changing number values or removing duplicate keys.', action: 'Run JSON', hasInput: true },
   { id: 'json-sort', name: 'JSON key sorter', glyph: 'a:z', category: 'Data', description: 'Sort object keys recursively without changing number spelling, string escapes, or array order.', action: 'Sort JSON keys', hasInput: true, inputHint: 'Up to 100,000 input / 500,000 output UTF-16 code units, 40 container levels, and 10,000 value nodes. No truncation.' },
   { id: 'json-flatten', name: 'JSON flatten / unflatten', glyph: '/0', category: 'Data', description: 'Convert JSON to reversible typed JSON Pointer node records, or rebuild JSON from those records.', action: 'Convert JSON records', hasInput: true, inputHint: 'Flatten: 100,000 input code units. Unflatten: 500,000 record-input units. Both: 500,000 output units, 40 data container levels, 10,000 nodes.' },
+  { id: 'json-diff', name: 'JSON semantic diff', glyph: '!=', category: 'Data', description: 'Compare two JSON values by meaning, ignoring object order and preserving exact decimal numbers in a complete change report.', action: 'Compare JSON', hasInput: true, inputHint: 'One {"left":...,"right":...} envelope: 100,000 input units, 40 container levels including envelope, 10,000 total value nodes. Report: 1,000 changes / 500,000 units.' },
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
   { id: 'json-csv', name: 'JSON to CSV', glyph: ',,', category: 'Data', description: 'Convert pasted flat JSON objects to a complete CSV with columns in first-seen key order.', action: 'Convert to CSV', hasInput: true, inputHint: 'Up to 100,000 input/output UTF-16 code units; 1,000 rows, 100 columns, 20,000 aligned cells/nodes, and two JSON container levels. Names: 256; text cells: 16,384 code units.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64 or Base64URL, or decode either explicit alphabet back to UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Up to 2,000,000 input code units; encoded output up to 8,000,000 code units. UTF-8 text only.' },
@@ -107,6 +108,7 @@ export interface ToolSettings {
   json: { mode: JsonMode; indent: JsonIndent }
   'json-sort': Record<string, never>
   'json-flatten': { mode: JsonFlattenMode }
+  'json-diff': Record<string, never>
   'json-string': { direction: Direction }
   'json-csv': { escapeFormulas: boolean }
   base64: { direction: Direction; variant: Base64Variant }
@@ -154,6 +156,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   json: { mode: 'format', indent: '2' },
   'json-sort': {},
   'json-flatten': { mode: 'flatten' },
+  'json-diff': {},
   'json-string': { direction: 'encode' },
   'json-csv': { escapeFormulas: true },
   base64: { direction: 'encode', variant: 'standard' },
@@ -229,6 +232,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       return {
         text: transformJsonFlatten(input, settings['json-flatten'].mode),
         message: 'Typed RFC 6901 node records use depth-first parent-before-child order, including root and empty containers. Primitive tokens and object/array order are preserved; whitespace and object-key escape spelling are not.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
+    case 'json-diff': {
+      const { diffJson } = await import('./json-diff')
+      return {
+        text: diffJson(input),
+        message: 'Compared exact decimal values, decoded strings, and ordered array indices; ignored object-key order. JSON Pointer changes include lossless beforeJson/afterJson strings. Complete report only, with no move inference.',
         download: { extension: 'json', mimeType: 'application/json' },
       }
     }
@@ -537,6 +548,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'json-flatten': return settings['json-flatten'].mode === 'flatten'
       ? '{"a/b":[9007199254740993,{}],"empty":{}}'
       : '[{"path":"","kind":"object"},{"path":"/a~1b","kind":"array"},{"path":"/a~1b/0","kind":"primitive","json":"9007199254740993"},{"path":"/a~1b/1","kind":"object"},{"path":"/empty","kind":"object"}]'
+    case 'json-diff': return '{"left":{"id":9007199254740993,"items":[1,2],"old":true},"right":{"items":[1.0,3],"id":9007199254740994,"new":null}}'
     case 'json-string': {
       const text = 'Hello, "Jellybox"!\nC:\\tools\\example'
       return settings['json-string'].direction === 'encode' ? text : JSON.stringify(text)

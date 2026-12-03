@@ -1,4 +1,4 @@
-import { appendJsonPointer, JSON_AST_DEPTH_LIMIT, JSON_AST_NODE_LIMIT, JSON_AST_OUTPUT_LIMIT, parseJsonAst, serializeJsonAst } from './json-ast'
+import { appendJsonPointer, createJsonOutput, JSON_AST_DEPTH_LIMIT, JSON_AST_NODE_LIMIT, parseJsonAst, serializeJsonAst } from './json-ast'
 import type { JsonNode } from './json-ast'
 
 export type JsonFlattenMode = 'flatten' | 'unflatten'
@@ -11,18 +11,15 @@ const RECORD_INPUT_LIMIT = 500_000
 
 function flatten(input: string): string {
   const root = parseJsonAst(input)
-  const parts: string[] = []
-  let length = 4
+  const { append, finish } = createJsonOutput('Complete node-record output would exceed 500,000 UTF-16 code units. Use a smaller document.')
+  let count = 0
+  append('[\n')
   function visit(node: JsonNode, path: string) {
     const record: NodeRecord = node.kind === 'object' || node.kind === 'array'
       ? { path, kind: node.kind }
       : { path, kind: 'primitive', json: node.raw }
-    const part = (parts.length ? ',\n' : '') + '  ' + JSON.stringify(record, null, 2).replaceAll('\n', '\n  ')
-    if (length + part.length > JSON_AST_OUTPUT_LIMIT) {
-      throw new Error('Complete node-record output would exceed 500,000 UTF-16 code units. Use a smaller document.')
-    }
-    length += part.length
-    parts.push(part)
+    append((count ? ',\n' : '') + '  ' + JSON.stringify(record, null, 2).replaceAll('\n', '\n  '))
+    count += 1
     if (node.kind === 'object') {
       for (const entry of node.entries) visit(entry.value, appendJsonPointer(path, entry.key))
     } else if (node.kind === 'array') {
@@ -30,7 +27,8 @@ function flatten(input: string): string {
     }
   }
   visit(root, '')
-  return '[\n' + parts.join('') + '\n]'
+  append('\n]')
+  return finish()
 }
 
 function readRecord(node: JsonNode): NodeRecord {

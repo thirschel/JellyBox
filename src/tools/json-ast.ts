@@ -146,16 +146,19 @@ export function appendJsonPointer(path: string, key: string): string {
   return `${path}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
 }
 
-export function serializeJsonAst(root: JsonNode, sortKeys = false): string {
+export function createJsonOutput(error: string) {
   const parts: string[] = []
   let length = 0
   function append(text: string) {
-    if (length + text.length > JSON_AST_OUTPUT_LIMIT) {
-      throw new Error('Complete JSON output would exceed 500,000 UTF-16 code units. Use a smaller document.')
-    }
+    if (length + text.length > JSON_AST_OUTPUT_LIMIT) throw new Error(error)
     length += text.length
     parts.push(text)
   }
+  return { append, finish: () => parts.join('') }
+}
+
+export function serializeJsonAst(root: JsonNode, sortKeys = false): string {
+  const { append, finish } = createJsonOutput('Complete JSON output would exceed 500,000 UTF-16 code units. Use a smaller document.')
   function newline(depth: number) {
     append('\n' + '  '.repeat(depth))
   }
@@ -189,5 +192,5 @@ export function serializeJsonAst(root: JsonNode, sortKeys = false): string {
     append(object ? '}' : ']')
   }
   visit(root, 0)
-  return parts.join('')
+  return finish()
 }

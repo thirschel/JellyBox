@@ -47,6 +47,21 @@ describe('browser tool result contracts', () => {
     expect((await runTool('unicode-normalization', result.text, DEFAULT_SETTINGS)).message).toContain('Unchanged by NFC')
   })
 
+  it('exports a complete semantic diff with exact numeric snapshots and a runnable envelope example', async () => {
+    const result = await runTool('json-diff', toolExample('json-diff', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(JSON.parse(result.text)).toEqual({
+      equal: false,
+      changes: [
+        { kind: 'changed', path: '/id', beforeJson: '9007199254740993', afterJson: '9007199254740994' },
+        { kind: 'changed', path: '/items/1', beforeJson: '2', afterJson: '3' },
+        { kind: 'removed', path: '/old', beforeJson: 'true' },
+        { kind: 'added', path: '/new', afterJson: 'null' },
+      ],
+    })
+    expect(result.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    await expect(runTool('json-diff', '{"left":0}', DEFAULT_SETTINGS)).rejects.toThrow('exactly left and right')
+  })
+
   it('runs both literal JSON node-record examples as reversible downloadable JSON', async () => {
     const source = toolExample('json-flatten', DEFAULT_SETTINGS)
     const flat = await runTool('json-flatten', source, DEFAULT_SETTINGS)
