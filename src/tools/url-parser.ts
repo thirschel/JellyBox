@@ -3,10 +3,7 @@ import { assertWellFormed } from './text'
 export const URL_PARSER_INPUT_LIMIT = 65_536
 export const URL_PARSER_OUTPUT_LIMIT = 500_000
 
-export function parseUrl(input: string): string {
-  if (input.length > URL_PARSER_INPUT_LIMIT) {
-    throw new Error('URL parsing accepts at most 65,536 UTF-16 code units. Use a shorter URL.')
-  }
+export function parseHttpUrl(input: string): URL {
   assertWellFormed(input)
   if (input !== input.trim() || /[\u0000-\u001f\u007f\\]/.test(input)) {
     throw new Error('Remove surrounding whitespace and control characters. Use "/" for separators or "%5C" for a literal backslash.')
@@ -18,12 +15,18 @@ export function parseUrl(input: string): string {
     throw new Error('Invalid percent escape. Use "%" followed by two hexadecimal digits, or "%25" for a literal percent sign.')
   }
 
-  let url: URL
   try {
-    url = new URL(input)
+    return new URL(input)
   } catch {
     throw new Error('Invalid HTTP(S) URL. Check the hostname, IPv6 brackets, and port (0-65535).')
   }
+}
+
+export function parseUrl(input: string): string {
+  if (input.length > URL_PARSER_INPUT_LIMIT) {
+    throw new Error('URL parsing accepts at most 65,536 UTF-16 code units. Use a shorter URL.')
+  }
+  const url = parseHttpUrl(input)
 
   const queryStart = input.indexOf('?')
   const fragmentStart = input.indexOf('#')

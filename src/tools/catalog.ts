@@ -36,6 +36,7 @@ export const TEXT_TOOLS = [
   { id: 'hex', name: 'UTF-8 hex', glyph: '16', category: 'Data', description: 'Encode Unicode text as hexadecimal UTF-8 bytes, or decode hex back to strict UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Encode: up to 1,000,000 UTF-8 bytes. Decode: up to 2,000,000 code units, including separators.' },
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
   { id: 'url-parser', name: 'URL parser', glyph: '://', category: 'Data', description: 'Inspect an absolute HTTP(S) URL as JSON without opening or fetching it.', action: 'Parse URL', hasInput: true, inputHint: 'Up to 65,536 code units; complete JSON output up to 500,000 code units.' },
+  { id: 'url-tracking', name: 'URL tracking cleaner', glyph: '?-', category: 'Data', description: 'Remove known tracking parameters from an HTTP(S) URL and export the cleaned URL with a removal report.', action: 'Clean URL', hasInput: true, inputHint: 'Up to 65,536 input code units, 1,000 nonempty query entries, and 100,000 JSON output code units. No truncation.' },
   { id: 'query-string', name: 'Query string', glyph: '?&', category: 'Data', description: 'Parse query text into ordered JSON pairs, or build a query while keeping repeated keys and empty values.', action: 'Convert query', hasInput: true, inputHint: 'Up to 100,000 code units, 1,000 pairs, and 2 JSON container levels. Query text or JSON pairs only.' },
   { id: 'html-entities', name: 'HTML entities', glyph: '&;', category: 'Data', description: 'Escape HTML characters or decode HTML5 named and numeric references to plain text.', action: 'Convert entities', hasInput: true, inputHint: 'Up to 2,000,000 input and 8,000,000 output UTF-16 code units; no truncation.' },
   { id: 'unicode-escapes', name: 'Unicode escape converter', glyph: '\\u', category: 'Data', description: 'Encode text as UTF-16 \\uXXXX escape sequences, or decode a strict sequence of escapes to text.', action: 'Convert Unicode escapes', hasInput: true, inputHint: 'Up to 100,000 raw/decoded UTF-16 code units and 600,000 escape-sequence code units. No truncation.' },
@@ -80,6 +81,7 @@ export interface ToolSettings {
   hex: { direction: Direction }
   url: { direction: Direction }
   'url-parser': Record<string, never>
+  'url-tracking': Record<string, never>
   'query-string': { mode: QueryStringMode }
   'html-entities': { direction: Direction }
   'unicode-escapes': { direction: Direction }
@@ -105,6 +107,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   hex: { direction: 'encode' },
   url: { direction: 'encode' },
   'url-parser': {},
+  'url-tracking': {},
   'query-string': { mode: 'parse' },
   'html-entities': { direction: 'encode' },
   'unicode-escapes': { direction: 'encode' },
@@ -168,6 +171,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         message: 'Parsed with WHATWG URL normalization. Default ports are omitted; credentials remain visible. The URL was not opened or fetched.',
         download: { extension: 'json', mimeType: 'application/json' },
       }
+    case 'url-tracking': {
+      const { cleanUrlTracking } = await import('./url-tracking')
+      return {
+        text: cleanUrlTracking(input),
+        message: 'Cleaned URL and removed entries keep unrelated URL spelling intact. Removing parameters can invalidate signatures. The URL was not opened or fetched.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
     case 'query-string': {
       const parse = settings['query-string'].mode === 'parse'
       return {
@@ -273,6 +284,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'hex': return settings.hex.direction === 'encode' ? 'caf\u00e9 \u{1f34a}' : '636166c3a920f09f8d8a'
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
     case 'url-parser': return 'https://example.com:443/a/../tools?tag=data&tag=url&query=tea+time#details'
+    case 'url-tracking': return 'https://example.com/tools?tag=tea+time&utm_source=newsletter&tag=local%20tools&fbclid=example#details'
     case 'query-string': return settings['query-string'].mode === 'parse' ? '?tag=tea+%26+coffee&tag=Jellybox&empty=' : '[["tag","tea & coffee"],["tag","Jellybox"],["empty",""]]'
     case 'html-entities': return settings['html-entities'].direction === 'encode'
       ? `<strong title="Jellybox's tools">Tea & coffee</strong>`
