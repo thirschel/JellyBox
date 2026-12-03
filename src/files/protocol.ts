@@ -1,11 +1,8 @@
 import type { FileOperation, FileResult, FileStage } from './core'
+import type { LocalWorkerRequest, LocalWorkerResponse } from '../workers/useLocalWorker'
 
-export type FileWorkerRequest = FileOperation & { id: number }
-export type FileWorkerResponse = (
-  | { kind: 'stage'; stage: FileStage }
-  | { kind: 'result'; result: FileResult }
-  | { kind: 'error'; message: string }
-) & { id: number; tool: FileOperation['tool'] }
+export type FileWorkerRequest = LocalWorkerRequest<FileOperation>
+export type FileWorkerResponse = LocalWorkerResponse<FileResult, FileStage> & { tool: FileOperation['tool'] }
 
 export function isFileWorkerResponse(value: unknown): value is FileWorkerResponse {
   if (typeof value !== 'object' || value === null

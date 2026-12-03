@@ -85,6 +85,8 @@ The conservative byte cap applies to both file tools. Web Crypto needs a whole-f
 
 Each run uses one short-lived worker with a **30-second limit**. Cancel terminates it; selection/algorithm changes and tool navigation also terminate it and discard stale messages. The UI reports read/inspection/digest stages, not invented byte percentages: Web Crypto exposes no digest progress events. Inspector reports have an 8,192-code-unit output cap. Failures stay visible with recovery guidance.
 
+`src/workers/useLocalWorker.ts` shares this lifecycle without moving processing onto the main thread. Use a stable module-level `LocalWorkerAdapter<Operation, Result, Stage>` with `createWorker()`, throwing `validateRequest(operation)`, and an `isResponse(unknown)` type guard. Requests add an `id` to an operation with a `tool` identifier; replies carry that `id` and `tool` plus a stage, result, or visible error. The hook returns `{ state, run, cancel, reset }` and exports `LocalWorkerRequest`, `LocalWorkerResponse`, `LocalProcessingState`, and `LOCAL_TASK_TIMEOUT_MS`. Progress and ordinary rerenders do not restart its absolute deadline. `useFileWorker`, `FileProcessingState`, and `FILE_TASK_TIMEOUT_MS` remain compatibility APIs. `FileIntake` accepts optional picker-only `accept` and explanatory `typeHint` props; callers must still validate actual file bytes and types.
+
 Image/media editing, CSV workflows, archive editors, heavy PDF/Office processing, native engines, and server jobs remain outside this slice.
 
 ## Privacy and browser behavior

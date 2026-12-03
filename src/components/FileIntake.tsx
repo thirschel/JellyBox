@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 
-export function FileIntake({ file, invalid, select, reject }: {
+export function FileIntake({ file, invalid, select, reject, accept, typeHint = 'Any file type, no folders.' }: {
   file: File | null
   invalid: boolean
   select: (files: readonly File[] | FileList) => void
   reject: (message: string) => void
+  accept?: string
+  typeHint?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -59,6 +61,7 @@ export function FileIntake({ file, invalid, select, reject }: {
     <input
       ref={inputRef}
       type="file"
+      accept={accept}
       hidden
       aria-label="Open local file"
       onChange={(event) => {
@@ -66,6 +69,6 @@ export function FileIntake({ file, invalid, select, reject }: {
         event.currentTarget.value = ''
       }}
     />
-    <p id="file-intake-hint" className="file-intake-hint">One file, up to 16 MiB (16,777,216 bytes). Any file type, no folders. To paste a file, focus this area and press Ctrl / Cmd + V.</p>
+    <p id="file-intake-hint" className="file-intake-hint">One file, up to 16 MiB (16,777,216 bytes). {typeHint} To paste a file, focus this area and press Ctrl / Cmd + V.</p>
   </div>
 }

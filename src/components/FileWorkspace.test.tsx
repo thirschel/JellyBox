@@ -9,6 +9,7 @@ import type { FileWorkerRequest } from '../files/protocol'
 import { FILE_TASK_TIMEOUT_MS, useFileWorker } from '../files/useFileWorker'
 import { PREFERENCES_KEY } from '../preferences'
 import { ResultPanel } from './ResultPanel'
+import { FileIntake } from './FileIntake'
 
 class TestWorker {
   static instances: TestWorker[] = []
@@ -180,6 +181,19 @@ describe('dedicated file worker lifecycle', () => {
 })
 
 describe('file selection, workspace state and privacy', () => {
+  it('allows a picker filter and type hint without changing the shared file byte limit', () => {
+    const select = vi.fn()
+    const props = { file: null, invalid: false, select, reject: vi.fn() }
+    const { rerender } = render(<FileIntake {...props} />)
+    expect(screen.getByLabelText('Open local file').hasAttribute('accept')).toBe(false)
+    expect(screen.getByText(/Any file type, no folders/)).toBeTruthy()
+    rerender(<FileIntake {...props} accept="image/png,image/jpeg,image/webp" typeHint="Static PNG, JPEG, or WebP only." />)
+    expect(screen.getByLabelText('Open local file').getAttribute('accept')).toBe('image/png,image/jpeg,image/webp')
+    expect(screen.getByText(/16,777,216 bytes.*Static PNG, JPEG, or WebP only/)).toBeTruthy()
+    fireEvent.drop(screen.getByRole('group', { name: 'Local file intake' }), { dataTransfer: { items: [], files: [binaryFile()] } })
+    expect(select).toHaveBeenCalledWith([expect.objectContaining({ name: 'private-file.bin' })])
+  })
+
   it('accepts a file, displays its name/size, and permits selecting the same file again', async () => {
     const user = userEvent.setup()
     openFileTool()
