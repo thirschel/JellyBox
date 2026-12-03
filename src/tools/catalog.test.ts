@@ -3,6 +3,26 @@ import { DEFAULT_SETTINGS, INPUT_LIMIT, runTool, toolExample } from './catalog'
 import type { ToolSettings } from './catalog'
 
 describe('browser tool result contracts', () => {
+  it('normalizes the literal example with explicit forms and exports text without metrics in the payload', async () => {
+    const input = toolExample('unicode-normalization', DEFAULT_SETTINGS)
+    const result = await runTool('unicode-normalization', input, DEFAULT_SETTINGS)
+    expect(result.text).toBe('Caf\u00e9 \ufb03 \uff21 \u{1f34a}')
+    expect(result.message).toContain('Changed by NFC')
+    expect(result.metrics).toEqual([
+      { label: 'Input code points', value: 11 },
+      { label: 'Output code points', value: 10 },
+      { label: 'Input UTF-16 units', value: 12 },
+      { label: 'Output UTF-16 units', value: 11 },
+    ])
+    expect(result.download).toBeUndefined()
+    const compatibility = await runTool('unicode-normalization', input, {
+      ...DEFAULT_SETTINGS, 'unicode-normalization': { form: 'NFKC' },
+    })
+    expect(compatibility.text).toBe('Caf\u00e9 ffi A \u{1f34a}')
+    expect(compatibility.message).toContain('can change meaning')
+    expect((await runTool('unicode-normalization', result.text, DEFAULT_SETTINGS)).message).toContain('Unchanged by NFC')
+  })
+
   it('runs the literal ROT13 example through its lazy, self-inverse operation', async () => {
     const example = toolExample('rot13', DEFAULT_SETTINGS)
     const result = await runTool('rot13', example, DEFAULT_SETTINGS)

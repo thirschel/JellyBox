@@ -60,6 +60,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | HTML entities | Encode ampersands, angle brackets, and both quotes; decode HTML5 named and numeric character references in text context. One pass, plain-text results and UTF-8 `.txt` downloads. Does not parse or render markup. |
 | Unicode escape converter | Encode each UTF-16 code unit as a lowercase `\uXXXX` escape without quotes; decode consecutive escape sequences with valid surrogate pairs. Strict escape-sequence input only, separate from the JSON string literal tool. |
 | Unicode code-point inspector | Inspect each Unicode code point as a readable JSON entry with its character, `U+` notation, UTF-8 decimal bytes/hex, and UTF-16 unit hex. Shows code-point counts and indices separately from UTF-16 code units. |
+| Unicode normalization | Choose native Unicode NFC, NFD, NFKC, or NFKD normalization. Shows changed/unchanged status and input/output code-point and UTF-16 counts; exports only normalized text. Compatibility forms can change meaning. |
 | SQL IN-clause generator | Build a SQLite string-literal or numeric `IN (...)` fragment from one value per line. Preserves order, duplicates, and numeric spelling; text mode preserves spaces and empty rows. No SQL execution or database connection. |
 | Regex literal escape | Escape text as an ECMAScript literal pattern fragment using local `RegExp.escape` semantics, including leading ASCII alphanumerics, punctuation, delimiters, controls, and Unicode whitespace. No regex compilation or execution. |
 | Text counts | Whitespace-separated words, Unicode code points, UTF-8 bytes, and CR/LF/CRLF-delimited lines. Empty text has zero lines; a final line break adds an empty line. Code points are not visual graphemes. |
@@ -111,6 +112,12 @@ Number base conversion accepts at most **4,096 digits** (including leading zeros
 ASCII reference accepts at most **64 input UTF-16 code units**, including surrounding ASCII whitespace (`U+0009`-`U+000D` and `U+0020`). Empty or ASCII-whitespace-only input returns the fixed 128-row table; otherwise enter one to three decimal digits representing 0-127. Leading zeros are accepted; signs, other bases, fractions, and character input are not. Control characters appear as standard symbolic names, space as `SPACE`, and other printable characters as JSON string notation rather than executable markup or literal control bytes. ASCII codes occupy one UTF-8 byte each; this tool does not inspect arbitrary Unicode. Copy and `.txt` download include the complete result.
 
 YAML/JSON conversion preserves data rather than source formatting, comments, escapes, or number spelling. It requires JSON-style decimal numbers, integer-valued numbers within +/-9,007,199,254,740,991, and decimals whose mathematical decimal value survives JavaScript number serialization. It rejects negative zero, nonfinite values, and precision loss in either direction; quote high-precision identifiers as strings. Empty JSON input is invalid. The separate JSON formatter still preserves large-number spelling, duplicate keys, and negative zero.
+
+### Unicode normalization
+
+Choose **NFC** (canonical composition), **NFD** (canonical decomposition), **NFKC** (compatibility composition), or **NFKD** (compatibility decomposition). Jellybox uses the browser's native `String.normalize` Unicode tables. Compatibility normalization removes distinctions such as ligatures and fullwidth forms and can change meaning; the controls and result disclose that risk. Counts distinguish Unicode code points from UTF-16 code units, not visual graphemes.
+
+The inclusive limits are **100,000 input UTF-16 code units** and **400,000 normalized output code units**. Normalization can expand text; exceeding either limit fails without a partial result. Empty input is valid; unpaired surrogates fail. No case folding or additional whitespace cleanup occurs. Copy and UTF-8 `.txt` download contain only normalized text; the shared empty-result state disables exports. The core loads on run; content stays in tab memory, outside storage, routes, logs, and network requests.
 
 ### JSON string escapes
 

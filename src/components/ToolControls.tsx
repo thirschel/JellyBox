@@ -139,6 +139,16 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'code-points':
       return <p className="option-note stand-alone">Zero-based indices: codePointIndex counts code points; utf16CodeUnitIndex counts UTF-16 code units. Combining characters, variation selectors, and joiners stay separate. No normalization, grapheme grouping, or character names/categories. Empty input gives []; unpaired surrogates fail.</p>
+    case 'unicode-normalization':
+      return <>
+        <Select label="Normalization form" value={settings['unicode-normalization'].form} options={[
+          { value: 'NFC', label: 'NFC (canonical composition)' }, { value: 'NFD', label: 'NFD (canonical decomposition)' },
+          { value: 'NFKC', label: 'NFKC (compatibility composition)' }, { value: 'NFKD', label: 'NFKD (compatibility decomposition)' },
+        ]} onChange={(form) => update('unicode-normalization', { form })} />
+        <p className="option-note">{settings['unicode-normalization'].form === 'NFKC' || settings['unicode-normalization'].form === 'NFKD'
+          ? <><strong>Compatibility normalization can change meaning.</strong> It removes distinctions such as ligatures and fullwidth forms. </>
+          : 'Canonical normalization combines or decomposes canonically equivalent characters. '}Uses native String.normalize; no case folding or extra cleanup. Empty text is valid; unpaired surrogates fail. Copy/download includes only normalized text.</p>
+      </>
     case 'sql-in':
       return <>
         <Select label="Value mode" value={settings['sql-in'].mode} options={[

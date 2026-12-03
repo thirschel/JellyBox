@@ -26,6 +26,7 @@ import type { QueryStringMode } from './query-string'
 import { convertNumberBase } from './number-base'
 import { transformHtmlEntities } from './html-entities'
 import type { SqlInMode } from './sql-in'
+import type { NormalizationForm } from './unicode-normalization'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -47,6 +48,7 @@ export const TEXT_TOOLS = [
   { id: 'html-entities', name: 'HTML entities', glyph: '&;', category: 'Data', description: 'Escape HTML characters or decode HTML5 named and numeric references to plain text.', action: 'Convert entities', hasInput: true, inputHint: 'Up to 2,000,000 input and 8,000,000 output UTF-16 code units; no truncation.' },
   { id: 'unicode-escapes', name: 'Unicode escape converter', glyph: '\\u', category: 'Data', description: 'Encode text as UTF-16 \\uXXXX escape sequences, or decode a strict sequence of escapes to text.', action: 'Convert Unicode escapes', hasInput: true, inputHint: 'Up to 100,000 raw/decoded UTF-16 code units and 600,000 escape-sequence code units. No truncation.' },
   { id: 'code-points', name: 'Unicode code-point inspector', glyph: 'U+', category: 'Data', description: 'Inspect each Unicode code point as JSON with UTF-8 bytes and UTF-16 code units.', action: 'Inspect code points', hasInput: true, inputHint: 'Up to 2,048 code points (4,096 UTF-16 code units); complete JSON up to 500,000 code units. No truncation.' },
+  { id: 'unicode-normalization', name: 'Unicode normalization', glyph: 'NFC', category: 'Data', description: 'Normalize Unicode text with an explicit NFC, NFD, NFKC, or NFKD form and compare code-point counts.', action: 'Normalize Unicode', hasInput: true, inputHint: 'Inclusive limits: 100,000 input and 400,000 normalized output UTF-16 code units. Expansion beyond the limit fails; no truncation.' },
   { id: 'sql-in', name: 'SQL IN-clause generator', glyph: 'IN', category: 'Data', description: 'Build a SQLite string-literal or numeric IN (...) fragment from one value per line. No database connection.', action: 'Generate IN fragment', hasInput: true, inputHint: 'Up to 100,000 input code units, 1,000 rows, and 200,000 output code units. Numeric mode: at most 100 digits per value.' },
   { id: 'regex-escape', name: 'Regex literal escape', glyph: '\\.', category: 'Data', description: 'Escape text for an ECMAScript literal pattern with RegExp.escape semantics, without compiling or testing regexes.', action: 'Escape regex literal', hasInput: true, inputHint: 'Up to 100,000 input and 500,000 escaped output UTF-16 code units. No truncation.' },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
@@ -100,6 +102,7 @@ export interface ToolSettings {
   'html-entities': { direction: Direction }
   'unicode-escapes': { direction: Direction }
   'code-points': Record<string, never>
+  'unicode-normalization': { form: NormalizationForm }
   'sql-in': { mode: SqlInMode }
   'regex-escape': Record<string, never>
   counts: Record<string, never>
@@ -134,6 +137,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'html-entities': { direction: 'encode' },
   'unicode-escapes': { direction: 'encode' },
   'code-points': {},
+  'unicode-normalization': { form: 'NFC' },
   'sql-in': { mode: 'text' },
   'regex-escape': {},
   counts: {},
@@ -286,6 +290,21 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         message: 'SQLite IN (...) fragment only. Not parameterized SQL; not safe for column or table identifiers. Supply the column expression elsewhere. SQLite may use REAL and lose precision for large numeric literals; choose text mode for IDs. No SQL execution.',
       }
     }
+    case 'unicode-normalization': {
+      const { normalizeUnicode } = await import('./unicode-normalization')
+      const form = settings['unicode-normalization'].form
+      const result = normalizeUnicode(input, form)
+      return {
+        text: result.text,
+        message: `${result.changed ? 'Changed' : 'Unchanged'} by ${form} normalization. Counts use Unicode code points, not visual graphemes.${form === 'NFKC' || form === 'NFKD' ? ' Compatibility normalization can change meaning and remove distinctions such as ligatures and fullwidth forms.' : ''}`,
+        metrics: [
+          { label: 'Input code points', value: result.inputCodePointCount },
+          { label: 'Output code points', value: result.outputCodePointCount },
+          { label: 'Input UTF-16 units', value: input.length },
+          { label: 'Output UTF-16 units', value: result.text.length },
+        ],
+      }
+    }
     case 'regex-escape': {
       const { escapeRegexLiteral } = await import('./regex-escape')
       return {
@@ -386,6 +405,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       ? 'caf\u00e9 \u{1f34a}'
       : '\\u0063\\u0061\\u0066\\u00e9\\u0020\\ud83c\\udf4a'
     case 'code-points': return 'A\u{1f34a}e\u0301\u2764\ufe0f'
+    case 'unicode-normalization': return 'Cafe\u0301 \ufb03 \uff21 \u{1f34a}'
     case 'sql-in': return settings['sql-in'].mode === 'text' ? "O'Reilly\n tea & coffee \n\n9007199254740993" : '9007199254740993\n-42\n+.50\n0.125'
     case 'regex-escape': return '1 + (caf\u00e9) / [a-z]\n\u{1f34a}'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
