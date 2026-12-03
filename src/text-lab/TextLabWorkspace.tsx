@@ -103,12 +103,12 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
     <section className="options" aria-label="Text tool options">
       {isRegex ? <>
         <label className="field text-lab-pattern">
-          <span>Pattern (no / delimiters)</span>
+          <span className="mono-label">Pattern (no / delimiters)</span>
           <textarea className="code-editor" rows={2} value={pattern} spellCheck={false} autoCapitalize="off"
             aria-describedby="text-lab-guidance" onChange={(event) => { invalidate(); setPattern(event.target.value) }} />
         </label>
         <label className="field text-lab-flags">
-          <span>Flags</span>
+          <span className="mono-label">Flags</span>
           <input type="text" value={flags} spellCheck={false} autoCapitalize="off" aria-describedby="text-lab-guidance"
             onChange={(event) => { invalidate(); setFlags(event.target.value) }} />
         </label>

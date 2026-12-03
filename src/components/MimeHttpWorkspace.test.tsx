@@ -21,7 +21,7 @@ describe('MIME / HTTP reference workspace', () => {
     render(<App />)
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'MIME')
     const link = screen.getByRole('link', { name: 'MIME / HTTP reference' })
-    expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+    expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
     await user.click(link)
     await screen.findByRole('heading', { name: 'MIME / HTTP reference', level: 1 })
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Reference' }).value).toBe('extension')

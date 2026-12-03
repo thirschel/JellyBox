@@ -21,7 +21,7 @@ describe('SQL IN-clause generator workspace', () => {
     render(<App />)
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'SQL IN')
     const link = screen.getByRole('link', { name: 'SQL IN-clause generator' })
-    expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+    expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
     await user.click(link)
     await screen.findByRole('heading', { name: 'SQL IN-clause generator', level: 1 })
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Value mode' }).value).toBe('text')

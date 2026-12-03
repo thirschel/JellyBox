@@ -27,7 +27,7 @@ describe('XML formatter / validator workspace', () => {
     })
     try {
       render(<App />)
-      expect(screen.getByRole('link', { name: 'XML formatter / validator' }).closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+      expect(screen.getByRole('link', { name: 'XML formatter / validator' }).closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
       expect(screen.getByText('Formatting changes structural whitespace.')).toBeTruthy()
       await user.click(screen.getByRole('button', { name: 'Use example' }))
       const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' }).value

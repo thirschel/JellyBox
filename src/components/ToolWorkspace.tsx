@@ -92,7 +92,7 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
 
       {!tool.hasInput && <div className="generator-run">
         <p>Generate in this tab. Copy or download only when you choose.</p>
-        <button className="button primary" type="submit" disabled={busy}>{busy ? 'Generating...' : tool.action}<Icon name="arrow" /></button>
+        <button className="button primary" type="submit" disabled={busy}>{busy ? 'Generating...' : tool.action}<Icon name="arrow_forward" /></button>
       </div>}
 
       <div className={`workspace-grid${tool.hasInput ? '' : ' output-only'}`}>
@@ -125,7 +125,7 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
           <div className="editor-footer">
             <span className="input-length">{input.length.toLocaleString()} code units</span>
             {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
-            <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
+            <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow_forward" /></button>
           </div>
           <p className="input-hint" id="input-hint">{'inputHint' in tool ? tool.inputHint : 'Up to 2 million code units.'} Ctrl / Cmd + Enter to run.</p>
         </section>}

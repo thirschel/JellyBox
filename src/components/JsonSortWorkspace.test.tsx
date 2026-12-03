@@ -29,7 +29,7 @@ describe('JSON key sorter workspace', () => {
       render(<App />)
       await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'JSON key sorter')
       const link = screen.getByRole('link', { name: 'JSON key sorter' })
-      expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+      expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
       await user.click(link)
       await screen.findByRole('heading', { name: 'JSON key sorter', level: 1 })
       await user.click(screen.getByRole('button', { name: 'Use example' }))

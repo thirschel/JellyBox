@@ -27,7 +27,7 @@ describe('Morse code workspace', () => {
     })
     try {
       render(<App />)
-      expect(screen.getByRole('link', { name: 'Morse code' }).closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+      expect(screen.getByRole('link', { name: 'Morse code' }).closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
       expect(screen.getByText('Case and spacing are lossy:')).toBeTruthy()
       await user.click(screen.getByRole('button', { name: 'Use example' }))
       await user.click(screen.getByRole('button', { name: 'Convert Morse' }))

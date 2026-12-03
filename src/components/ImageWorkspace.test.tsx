@@ -61,6 +61,12 @@ function open(id = 'image-compress') {
   return render(<App />)
 }
 
+function toolLink(name: string) {
+  screen.getByRole('navigation', { name: 'Tool suites' })
+    .querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]').forEach((button) => fireEvent.click(button))
+  return screen.getByRole<HTMLAnchorElement>('link', { name })
+}
+
 const createUrl = vi.fn<(blob: Blob) => string>()
 const revokeUrl = vi.fn()
 beforeEach(() => {
@@ -95,8 +101,12 @@ describe('owned oriented source preview', () => {
       preview: { width: 1024, height: 512, blob: new Blob(['validated-thumbnail'], { type: 'image/png' }) },
     }
     const view = render(<ImageSelectionPreview image={image} rectangle={{ x: 1024, y: 256, width: 512, height: 512 }} isCurrentSource={() => true} publishWhenCurrent={immediately} />)
-    const selection = view.container.querySelector<HTMLElement>('.image-crop-selection')
-    expect(selection?.style.cssText).toBe('left: 50%; top: 25%; width: 25%; height: 50%;')
+    const selection = view.container.querySelector('.image-crop-selection')
+    expect(selection?.getAttribute('viewBox')).toBe('0 0 2048 1024')
+    expect(['x', 'y', 'width', 'height'].map((name) => selection?.querySelector('rect')?.getAttribute(name))).toEqual(['1024', '256', '512', '512'])
+    expect(view.container.querySelector('[style]')).toBeNull()
+    expect(screen.getByRole('img').getAttribute('width')).toBe('640')
+    expect(screen.getByRole('img').getAttribute('height')).toBe('320')
     expect(screen.getByText(/Oriented source: 2,048 x 1,024 px/)).toBeTruthy()
     expect(createUrl.mock.calls.map(([blob]) => blob)).toEqual([image.preview.blob])
     act(() => vi.advanceTimersByTime(2000))
@@ -159,9 +169,9 @@ describe('image workspaces and local results', () => {
     const user = userEvent.setup()
     open(id)
     expect(screen.getByRole('heading', { name, level: 1 })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Images', level: 2 })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'JSON' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'File inspector' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Images', expanded: true })).toBeTruthy()
+    expect(toolLink('JSON')).toBeTruthy()
+    expect(toolLink('File inspector')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'Input' })).toBeNull()
     const input = screen.getByLabelText<HTMLInputElement>('Open local file')
     expect(input.accept).toContain('image/webp')
@@ -266,7 +276,7 @@ describe('image workspaces and local results', () => {
     if (change === 'options') await user.selectOptions(screen.getByRole('combobox', { name: 'Output format' }), 'webp')
     if (change === 'selection') await user.upload(screen.getByLabelText('Open local file'), file('replacement.png'))
     if (change === 'navigation') {
-      await user.click(screen.getByRole('link', { name: 'JSON' }))
+      await user.click(toolLink('JSON'))
       await screen.findByRole('heading', { name: 'JSON', level: 1 })
     }
     if (change === 'unmount') view.unmount()
@@ -299,9 +309,9 @@ describe('image workspaces and local results', () => {
     expect(window.localStorage.length).toBe(1)
     expect(window.sessionStorage.length).toBe(0)
     expect(window.location.hash).toBe('#image-compress')
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await user.click(toolLink('JSON'))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
-    await user.click(screen.getByRole('link', { name: 'Image compress' }))
+    await user.click(toolLink('Image compress'))
     await screen.findByRole('heading', { name: 'Image compress', level: 1 })
     expect(screen.queryByText('synthetic-private.png')).toBeNull()
     expect(screen.queryByRole('img')).toBeNull()
@@ -348,7 +358,9 @@ describe('crop and rotate workspaces', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Crop width (px)' }), { target: { value: '1' } })
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Crop height (px)' }), { target: { value: '1' } })
     expect(screen.getByText('Crop: 1 x 1 px at (3, 1).')).toBeTruthy()
-    expect(document.querySelector<HTMLElement>('.image-crop-selection')?.style.cssText).toBe('left: 75%; top: 50%; width: 25%; height: 50%;')
+    const selection = document.querySelector('.image-crop-selection')
+    expect(selection?.getAttribute('viewBox')).toBe('0 0 4 2')
+    expect(['x', 'y', 'width', 'height'].map((name) => selection?.querySelector('rect')?.getAttribute(name))).toEqual(['3', '1', '1', '1'])
     await user.click(screen.getByRole('button', { name: 'Crop image' }))
     expect(lastWorker().request).toMatchObject({ rectangle: { x: 3, y: 1, width: 1, height: 1 } })
     act(() => lastWorker().finish(imageResult(1, 1)))
@@ -433,18 +445,39 @@ describe('crop and rotate workspaces', () => {
     expect(screen.queryByRole('img')).toBeNull()
   })
 
-  it('does not publish a queued source preview when navigation occurs in the same event', async () => {
+  it.each([
+    ['JSON', 'a.tool-link[href="#json"]'],
+    ['Browser workbench', 'a.rail-item[href="#home"]'],
+    ['Browser workbench', 'a.topbar-home'],
+  ])('does not publish a queued source preview when leaving for %s via %s in the same event', async (heading, selector) => {
     const user = userEvent.setup()
     open('image-rotate')
     await user.upload(screen.getByLabelText('Open local file'), file())
     await user.click(screen.getByRole('button', { name: 'Load image preview' }))
+    toolLink('JSON')
     act(() => {
       lastWorker().finish(sourcePreview())
-      fireEvent.click(screen.getByRole('link', { name: 'JSON' }))
+      fireEvent.click(document.querySelector<HTMLAnchorElement>(selector)!)
     })
-    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    await screen.findByRole('heading', { name: heading, level: 1 })
     expect(createUrl).not.toHaveBeenCalled()
     expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  it.each(['a.rail-item[href="#home"]', 'a.topbar-home'])('releases source and result URLs when leaving via %s', async (selector) => {
+    const user = userEvent.setup()
+    await loadPreview(user)
+    await user.click(screen.getByRole('button', { name: 'Crop image' }))
+    act(() => lastWorker().finish())
+    expect(createUrl).toHaveBeenCalledTimes(3)
+    await user.click(document.querySelector<HTMLAnchorElement>(selector)!)
+    await screen.findByRole('heading', { name: 'Browser workbench', level: 1 })
+    expect(revokeUrl.mock.calls.map(([url]) => url).sort()).toEqual(['blob:generated-1', 'blob:generated-2', 'blob:generated-3'])
+    expect(screen.queryByRole('img')).toBeNull()
+    await user.click(toolLink('Image crop'))
+    await screen.findByRole('heading', { name: 'Image crop', level: 1 })
+    expect(screen.queryByText('synthetic-private.png')).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Crop image' }).disabled).toBe(true)
   })
 
   it.each([false, true])('retries a late-prevented preview publication only for its original input revision (changed=%s)', (changeOptions) => {
@@ -452,12 +485,12 @@ describe('crop and rotate workspaces', () => {
     open('image-crop')
     fireEvent.change(screen.getByLabelText('Open local file'), { target: { files: [file()] } })
     fireEvent.click(screen.getByRole('button', { name: 'Load image preview' }))
-    screen.getByRole('link', { name: 'JSON' }).addEventListener('click', () => {
+    toolLink('JSON').addEventListener('click', () => {
       flushSync(() => lastWorker().finish(sourcePreview()))
       expect(createUrl).not.toHaveBeenCalled()
     }, { once: true })
     window.addEventListener('click', (event) => event.preventDefault(), { once: true })
-    fireEvent.click(screen.getByRole('link', { name: 'JSON' }))
+    fireEvent.click(toolLink('JSON'))
     expect(createUrl).not.toHaveBeenCalled()
     if (changeOptions) fireEvent.change(screen.getByRole('combobox', { name: 'Output format' }), { target: { value: 'webp' } })
     act(() => vi.runOnlyPendingTimers())

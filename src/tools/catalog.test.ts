@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, INPUT_LIMIT, runTool, toolExample } from './catalog'
+import { CATEGORIES, CATEGORY_META, DEFAULT_SETTINGS, FEATURED_TOOL_IDS, INPUT_LIMIT, QUICK_LAUNCH_TOOL_IDS, TOOL_FORMATS, TOOL_ICONS, TOOLS, isToolId, runTool, toolExample } from './catalog'
 import type { ToolSettings } from './catalog'
+
+describe('tool directory contracts', () => {
+  it('provides complete presentation metadata and valid, unique selections', () => {
+    expect(Object.keys(CATEGORY_META).sort()).toEqual([...CATEGORIES].sort())
+    expect(Object.keys(TOOL_ICONS).sort()).toEqual(TOOLS.map((tool) => tool.id).sort())
+    expect(Object.keys(TOOL_FORMATS).sort()).toEqual(TOOLS.map((tool) => tool.id).sort())
+    for (const tool of TOOLS) {
+      expect(CATEGORY_META[tool.category]).toBeDefined()
+      expect(TOOL_ICONS[tool.id]).toBeTruthy()
+      expect(TOOL_FORMATS[tool.id].length).toBeGreaterThan(0)
+      expect(TOOL_FORMATS[tool.id].every((format) => format.trim().length > 0)).toBe(true)
+    }
+    for (const ids of [FEATURED_TOOL_IDS, QUICK_LAUNCH_TOOL_IDS]) {
+      expect(ids.every(isToolId)).toBe(true)
+      expect(new Set(ids).size).toBe(ids.length)
+    }
+  })
+})
 
 describe('browser tool result contracts', () => {
   it('inspects the literal IDN hostname example as downloadable JSON without URLs or DNS', async () => {

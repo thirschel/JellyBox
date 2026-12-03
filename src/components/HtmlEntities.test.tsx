@@ -18,7 +18,7 @@ describe('HTML entities workspace', () => {
     render(<App />)
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'HTML entities')
     const link = screen.getByRole('link', { name: 'HTML entities' })
-    expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+    expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
     await user.click(link)
     await screen.findByRole('heading', { name: 'HTML entities', level: 1 })
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Operation' }).value).toBe('encode')

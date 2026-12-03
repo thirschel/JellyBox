@@ -98,6 +98,12 @@ function openCsv() {
   return render(<App />)
 }
 
+function toolLink(name: string) {
+  screen.getByRole('navigation', { name: 'Tool suites' })
+    .querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]').forEach((button) => fireEvent.click(button))
+  return screen.getByRole<HTMLAnchorElement>('link', { name })
+}
+
 async function showPreview(user: ReturnType<typeof userEvent.setup>, result = preview()) {
   await user.upload(screen.getByLabelText('Open local file'), csvFile())
   await user.click(screen.getByRole('button', { name: 'Preview' }))
@@ -189,14 +195,14 @@ describe('CSV workspace controls, downloads and privacy', () => {
   it('adds one typed workspace without losing existing tools and renders cells/headers as inert text', async () => {
     const user = userEvent.setup()
     openCsv()
-    const links = screen.getAllByRole('link').filter((link) => link.classList.contains('tool-link')).map((link) => link.getAttribute('href'))
+    const links = screen.getAllByRole('link', { hidden: true }).filter((link) => link.classList.contains('tool-link')).map((link) => link.getAttribute('href'))
     expect(links).toEqual(expect.arrayContaining([
       '#json', '#base64', '#url', '#counts', '#case', '#cleanup', '#uuid', '#password',
       '#hash', '#timestamp', '#qr', '#units', '#jwt', '#yaml', '#file-inspector', '#file-checksum', '#csv',
     ]))
     expect(links.filter((href) => href === '#csv')).toHaveLength(1)
-    expect(screen.getByRole('link', { name: 'File inspector' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'File checksum' })).toBeTruthy()
+    expect(toolLink('File inspector')).toBeTruthy()
+    expect(toolLink('File checksum')).toBeTruthy()
     expect(screen.getByLabelText('Open local file').getAttribute('accept')).toContain('.tsv')
     await showPreview(user, preview(['__proto__', '<img src="https://invalid.example/pixel">'], [['00001', '<script>private</script>']]))
     expect(screen.getByRole('table', { name: 'Transformed CSV preview' }).querySelector('script,img,a')).toBeNull()
@@ -289,7 +295,7 @@ describe('CSV workspace controls, downloads and privacy', () => {
     expect(screen.queryByRole('table')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Preview' }))
     const current = lastWorker()
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await user.click(toolLink('JSON'))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
     expect(current.terminate).toHaveBeenCalledOnce()
     expect(createUrl).not.toHaveBeenCalled()
@@ -372,9 +378,9 @@ describe('CSV workspace controls, downloads and privacy', () => {
     expect(window.localStorage.length).toBe(1)
     expect(window.sessionStorage.length).toBe(0)
     expect(window.location.hash).toBe('#csv')
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await user.click(toolLink('JSON'))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
-    await user.click(screen.getByRole('link', { name: 'CSV workspace' }))
+    await user.click(toolLink('CSV workspace'))
     await screen.findByRole('heading', { name: 'CSV workspace', level: 1 })
     expect(screen.queryByText('private-csv-4739.csv')).toBeNull()
     expect(screen.queryByRole('table')).toBeNull()

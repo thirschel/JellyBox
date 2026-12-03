@@ -27,7 +27,7 @@ describe('Punycode / IDN inspector workspace', () => {
     })
     try {
       render(<App />)
-      expect(screen.getByRole('link', { name: 'Punycode / IDN inspector' }).closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+      expect(screen.getByRole('link', { name: 'Punycode / IDN inspector' }).closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
       expect(screen.getByText('Unicode display is not a safety verdict:')).toBeTruthy()
       await user.click(screen.getByRole('button', { name: 'Use example' }))
       await user.click(screen.getByRole('button', { name: 'Inspect hostname' }))

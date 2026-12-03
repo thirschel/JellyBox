@@ -70,6 +70,20 @@ function requests(method: string, suffix?: string) {
   return nativeFetch.mock.calls.filter(([url, init]) => (init?.method ?? 'GET') === method && (!suffix || String(url).endsWith(suffix)))
 }
 
+function navigationLink(selector = 'a.tool-link[href="#json"]') {
+  screen.getByRole('navigation', { name: 'Tool suites' })
+    .querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]').forEach((button) => fireEvent.click(button))
+  const link = document.querySelector<HTMLAnchorElement>(selector)
+  if (!link) throw new Error(`Missing navigation link: ${selector}`)
+  return link
+}
+
+const leavingRoutes = [
+  { name: 'JSON', selector: 'a.tool-link[href="#json"]', heading: 'JSON' },
+  { name: 'Home rail', selector: 'a.rail-item[href="#home"]', heading: 'Browser workbench' },
+  { name: 'top-bar Home', selector: 'a.topbar-home', heading: 'Browser workbench' },
+] as const
+
 function installServer(operation: PdfOperation = 'extract', { cleanupFailures = 0, queued = false } = {}) {
   const descriptors: NativeJobDescriptor[] = []
   const jobs = new Map<string, { descriptor: NativeJobDescriptor; status: NativeJobStatus }>()
@@ -314,7 +328,7 @@ describe('consented native PDF workspaces', () => {
     expect(createUrl).not.toHaveBeenCalled()
   })
 
-  it.each([false, true])('guards a result fetched inside a navigation click (prevented: %s)', async (prevented) => {
+  it.each(leavingRoutes.flatMap((route) => [false, true].map((prevented) => ({ ...route, prevented }))))('guards a result fetched inside a $name navigation click (prevented: $prevented)', async ({ selector, heading, prevented }) => {
     const user = userEvent.setup()
     installServer()
     const pending = deferred<Response>()
@@ -327,7 +341,7 @@ describe('consented native PDF workspaces', () => {
     await ready()
     await user.click(screen.getByRole('button', { name: 'Download PDF' }))
     expect(createUrl).not.toHaveBeenCalled()
-    const link = screen.getByRole('link', { name: 'JSON' })
+    const link = navigationLink(selector)
     link.addEventListener('click', () => pending.resolve(pdfReply()), { once: true })
     if (prevented) window.addEventListener('click', (event) => event.preventDefault(), { once: true })
     fireEvent.click(link)
@@ -338,7 +352,7 @@ describe('consented native PDF workspaces', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
       expect(revokeUrl).toHaveBeenCalledWith('blob:native-result-1')
     } else {
-      await screen.findByRole('heading', { name: 'JSON', level: 1 })
+      await screen.findByRole('heading', { name: heading, level: 1 })
       expect(createUrl).not.toHaveBeenCalled()
       expect(requests('GET', '/result')[0]![1]!.signal!.aborted).toBe(true)
       await waitFor(() => expect(requests('DELETE')).toHaveLength(1))
@@ -356,7 +370,7 @@ describe('consented native PDF workspaces', () => {
     process()
     await ready()
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }))
-    const link = screen.getByRole('link', { name: 'JSON' })
+    const link = navigationLink()
     link.addEventListener('click', () => { pending.resolve(pdfReply()); pages('2') }, { once: true })
     window.addEventListener('click', (event) => event.preventDefault(), { once: true })
     fireEvent.click(link)
@@ -367,7 +381,7 @@ describe('consented native PDF workspaces', () => {
     expect(consent().checked).toBe(false)
   })
 
-  it('keeps cleanup failures visible in App after the workspace unmounts and permits an authenticated retry', async () => {
+  it.each(leavingRoutes)('keeps cleanup failures visible after leaving via $name and permits an authenticated retry', async ({ selector, heading }) => {
     const user = userEvent.setup()
     installServer('extract', { cleanupFailures: 1 })
     open('extract', true)
@@ -375,8 +389,8 @@ describe('consented native PDF workspaces', () => {
     pages()
     process()
     await ready()
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
-    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    await user.click(navigationLink(selector))
+    await screen.findByRole('heading', { name: heading, level: 1 })
     const notice = await screen.findByRole('alert', { name: 'Native PDF cleanup' })
     expect(notice.textContent).toContain('unconfirmed')
     expect(notice.textContent).not.toContain('private-source.pdf')

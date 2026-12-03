@@ -34,7 +34,7 @@ describe('Regex literal escape workspace', () => {
       render(<App />)
       await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'regex literal')
       const link = screen.getByRole('link', { name: 'Regex literal escape' })
-      expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+      expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
       await user.click(link)
       await screen.findByRole('heading', { name: 'Regex literal escape', level: 1 })
       await user.click(screen.getByRole('button', { name: 'Use example' }))

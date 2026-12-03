@@ -19,7 +19,7 @@ describe('Unicode escape converter workspace', () => {
     render(<App />)
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'Unicode escape')
     const link = screen.getByRole('link', { name: 'Unicode escape converter' })
-    expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+    expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
     await user.click(link)
     await screen.findByRole('heading', { name: 'Unicode escape converter', level: 1 })
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Operation' }).value).toBe('encode')

@@ -73,7 +73,7 @@ describe('App-owned workspace navigation', () => {
     { name: 'middle button', modifiers: { button: 1 } },
     { name: 'right button', modifiers: { button: 2 } },
     { name: 'same tool', href: '#json' },
-    { name: 'default tool alias', href: '/' },
+    { name: 'same tool absolute path', href: '/#json' },
     { name: 'skip link', href: '#main-content', className: 'skip-link' },
     { name: 'external origin', href: 'https://example.test/#csv' },
     { name: 'download', download: true },
@@ -118,15 +118,32 @@ describe('App-owned workspace navigation', () => {
     expect(leave).not.toHaveBeenCalled()
   })
 
-  it.each(['tool-link', 'brand'])('treats a primary %s link with an explicit case-insensitive self target as navigation', (className) => {
+  it.each(['tool-link', 'brand', 'rail-item', 'topbar-home', 'home-open-link', 'home-quick-card'])('treats a primary %s link with an explicit case-insensitive self target as navigation', (className) => {
     const leave = vi.fn()
     const { result } = renderHook(() => useWorkspaceNavigation(leave), { wrapper: WorkspaceNavigationProvider })
-    const anchor = link('#csv', className)
+    const anchor = link('#home', className)
+    anchor.setAttribute('data-workspace-navigation', '')
     anchor.target = '_SELF'
     fireEvent.click(anchor)
     expect(result.current.isCurrent()).toBe(false)
     act(() => vi.runOnlyPendingTimers())
     expect(leave).toHaveBeenCalledOnce()
+  })
+
+  it.each(['/', '/#', '/#home'])('keeps Home aliases current at %s', (href) => {
+    window.history.replaceState(null, '', '/#home')
+    const leave = vi.fn()
+    const { result } = renderHook(() => useWorkspaceNavigation(leave), { wrapper: WorkspaceNavigationProvider })
+    const anchor = link(href, 'rail-item')
+    anchor.setAttribute('data-workspace-navigation', '')
+    anchor.addEventListener('click', (event) => {
+      expect(result.current.isCurrent()).toBe(true)
+      event.preventDefault()
+    })
+    fireEvent.click(anchor)
+    act(() => vi.runOnlyPendingTimers())
+    expect(leave).not.toHaveBeenCalled()
+    expect(result.current.isCurrent()).toBe(true)
   })
 
   it.each(['hashchange', 'popstate'])('invalidates synchronously on %s and blocks actions before the event arrives', (type) => {

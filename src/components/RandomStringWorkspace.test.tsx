@@ -23,7 +23,7 @@ describe('random string workspace', () => {
     render(<App />)
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'random string')
     const link = screen.getByRole('link', { name: 'Random string generator' })
-    expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+    expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
     expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Length (symbols)' }).value).toBe('21')
     expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Quantity' }).value).toBe('1')
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Alphabet' }).value).toBe('url-safe')

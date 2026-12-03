@@ -2,12 +2,12 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRe
 import type { ReactNode } from 'react'
 
 function workspaceLocation(location: Pick<Location, 'origin' | 'pathname' | 'search' | 'hash'>) {
-  return `${location.origin}${location.pathname}${location.search}#${location.hash.slice(1) || 'json'}`
+  return `${location.origin}${location.pathname}${location.search}#${location.hash.slice(1) || 'home'}`
 }
 
 function leavingLink(event: MouseEvent, currentLocation: string) {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return false
-  const link = event.target instanceof Element ? event.target.closest('a.tool-link, a.brand') : null
+  const link = event.target instanceof Element ? event.target.closest('a[data-workspace-navigation], a.tool-link, a.brand') : null
   if (!(link instanceof HTMLAnchorElement) || !link.hasAttribute('href') || link.hasAttribute('download')) return false
   const target = link.getAttribute('target') ?? document.querySelector<HTMLBaseElement>('base[target]')?.target ?? ''
   return (!target || target.toLowerCase() === '_self') && link.origin === window.location.origin

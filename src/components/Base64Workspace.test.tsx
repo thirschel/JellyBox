@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -22,8 +22,8 @@ describe('Base64 alphabet controls', () => {
     const clipboard = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     render(<App />)
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'Base64URL')
-    const link = screen.getByRole('link', { name: 'Base64' })
-    expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+    const link = within(screen.getByRole('navigation', { name: 'Tool suites' })).getByRole('link', { name: 'Base64' })
+    expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
     await user.click(link)
     await screen.findByRole('heading', { name: 'Base64', level: 1 })
     expect((screen.getByRole('combobox', { name: 'Alphabet' }) as HTMLSelectElement).value).toBe('standard')

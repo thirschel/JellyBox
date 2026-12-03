@@ -205,8 +205,8 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
   }}>
     <section className="options" aria-label="Tool options">
       {tool.id === 'image-resize' && <>
-        <label className="field number-field"><span>Maximum width (px)</span><input type="number" min="1" max="8192" step="1" value={maxWidth} onChange={(event) => { invalidate(); setMaxWidth(event.target.value) }} /></label>
-        <label className="field number-field"><span>Maximum height (px)</span><input type="number" min="1" max="8192" step="1" value={maxHeight} onChange={(event) => { invalidate(); setMaxHeight(event.target.value) }} /></label>
+        <label className="field number-field"><span className="mono-label">Maximum width (px)</span><input type="number" min="1" max="8192" step="1" value={maxWidth} onChange={(event) => { invalidate(); setMaxWidth(event.target.value) }} /></label>
+        <label className="field number-field"><span className="mono-label">Maximum height (px)</span><input type="number" min="1" max="8192" step="1" value={maxHeight} onChange={(event) => { invalidate(); setMaxHeight(event.target.value) }} /></label>
         <label className="checkbox image-enlargement"><input type="checkbox" checked={allowEnlargement} onChange={(event) => { invalidate(); setAllowEnlargement(event.target.checked) }} />Allow enlargement</label>
       </>}
       {tool.id === 'image-crop' && <>
@@ -216,7 +216,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
         <label className="field number-field"><span>Crop height (px)</span><input type="number" min="1" max="8192" step="1" value={cropHeight} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropHeight(event.target.value) }} /></label>
       </>}
       {tool.id === 'image-rotate' && <label className="field">
-        <span>Clockwise rotation</span>
+        <span className="mono-label">Clockwise rotation</span>
         <select value={degrees} onChange={(event) => {
           const next = Number(event.target.value)
           if (isImageRotation(next)) { invalidate(); setDegrees(next) }
@@ -226,8 +226,8 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
           <option value="270">270 degrees clockwise</option>
         </select>
       </label>}
-      <label className="field">
-        <span>Output format</span>
+      <label className="field image-format">
+        <span className="mono-label">Output format</span>
         <select value={format} onChange={(event) => {
           const next = event.target.value
           if (isImageFormat(next) || (next === 'source' && tool.id !== 'image-convert')) {
@@ -242,7 +242,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
         </select>
       </label>
       <label className="field number-field">
-        <span>JPEG / WebP quality</span>
+        <span className="mono-label">JPEG / WebP quality</span>
         <input type="number" min="1" max="100" step="1" value={quality} disabled={format === 'png'} aria-describedby="image-quality-hint" onChange={(event) => { invalidate(); setQuality(event.target.value) }} />
       </label>
       {tool.id === 'image-crop' && <p id="image-geometry-hint" className="option-note full-width">X and Y start at the oriented image&apos;s top-left (0, 0), increasing right and down. Enter source pixels, not thumbnail pixels. The entire rectangle must fit; no clamping or resize after crop.</p>}

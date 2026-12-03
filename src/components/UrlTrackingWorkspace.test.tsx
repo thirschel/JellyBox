@@ -31,7 +31,7 @@ describe('URL tracking cleaner workspace', () => {
       render(<App />)
       await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'URL tracking cleaner')
       const link = screen.getByRole('link', { name: 'URL tracking cleaner' })
-      expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+      expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
       await user.click(link)
       await screen.findByRole('heading', { name: 'URL tracking cleaner', level: 1 })
       expect(screen.getByText(/not complete tracker detection/).textContent).toContain('invalidate signed URLs')

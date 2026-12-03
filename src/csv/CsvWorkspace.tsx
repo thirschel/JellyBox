@@ -112,7 +112,7 @@ export function CsvWorkspace({ tool }: { tool: CsvTool }) {
   }}>
     <section className="options" aria-label="CSV input options">
       <label className="field">
-        <span>Input separator</span>
+        <span className="mono-label">Input separator</span>
         <select value={settings.delimiter} onChange={(event) => {
           const delimiter = event.target.value
           if (delimiter !== ',' && delimiter !== '\t') return
@@ -148,13 +148,13 @@ export function CsvWorkspace({ tool }: { tool: CsvTool }) {
         <div className="editor-heading"><span className="editor-label">Transform rows</span></div>
         <div className="csv-controls">
           <label className="field csv-wide">
-            <span>Contains substring</span>
+            <span className="mono-label">Contains substring</span>
             <input type="text" value={settings.filter.query} maxLength={MAX_CSV_CELL_UNITS} spellCheck={false}
               placeholder="Leave empty to match all rows"
               onChange={(event) => update({ ...settings, filter: { ...settings.filter, query: event.target.value } })} />
           </label>
           <label className="field csv-wide">
-            <span>Filter column</span>
+            <span className="mono-label">Filter column</span>
             <select value={settings.filter.column ?? ''} disabled={!headers.length} onChange={(event) => update({
               ...settings, filter: { ...settings.filter, column: event.target.value === '' ? null : Number(event.target.value) },
             })}>
@@ -166,7 +166,7 @@ export function CsvWorkspace({ tool }: { tool: CsvTool }) {
             ...settings, filter: { ...settings.filter, caseSensitive: event.target.checked },
           })} />Case-sensitive match (off: Unicode lowercase comparison)</label>
           <label className="field">
-            <span>Sort column</span>
+            <span className="mono-label">Sort column</span>
             <select value={settings.sort.column ?? ''} disabled={!headers.length} onChange={(event) => update({
               ...settings, sort: { ...settings.sort, column: event.target.value === '' ? null : Number(event.target.value) },
             })}>
@@ -175,7 +175,7 @@ export function CsvWorkspace({ tool }: { tool: CsvTool }) {
             </select>
           </label>
           <label className="field">
-            <span>Text order</span>
+            <span className="mono-label">Text order</span>
             <select value={settings.sort.direction} disabled={settings.sort.column === null} onChange={(event) => {
               const direction = event.target.value
               if (direction === 'asc' || direction === 'desc') update({ ...settings, sort: { ...settings.sort, direction } })

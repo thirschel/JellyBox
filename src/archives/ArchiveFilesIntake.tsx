@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../components/Icon'
 
 export function ArchiveFilesIntake({ files, invalid, select, reject }: {
   files: File[]
@@ -7,6 +8,7 @@ export function ArchiveFilesIntake({ files, invalid, select, reject }: {
   reject: (message: string) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const [dragOver, setDragOver] = useState(false)
   useEffect(() => {
     const input = inputRef.current
     const onCancel = () => select([])
@@ -14,11 +16,15 @@ export function ArchiveFilesIntake({ files, invalid, select, reject }: {
     return () => input?.removeEventListener('cancel', onCancel)
   }, [select])
 
-  return <div className="file-dropzone" role="group" aria-label="Local ZIP source files"
+  return <div className={`file-dropzone${dragOver ? ' drag-over' : ''}`} role="group" aria-label="Local ZIP source files"
     aria-describedby="archive-files-hint" aria-invalid={invalid} tabIndex={0}
-    onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }}
+    onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setDragOver(true) }}
+    onDragLeave={(event) => {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragOver(false)
+    }}
     onDrop={(event) => {
       event.preventDefault()
+      setDragOver(false)
       try {
         const items = Array.from(event.dataTransfer.items).filter((item) => item.kind === 'file')
         if (items.length !== event.dataTransfer.files.length
@@ -31,6 +37,7 @@ export function ArchiveFilesIntake({ files, invalid, select, reject }: {
         reject('The browser could not read the dropped files. Use Open files instead.')
       }
     }}>
+    <span className="file-dropzone-icon" aria-hidden="true"><Icon name="upload_file" /></span>
     <strong>{files.length ? `${files.length} selected ${files.length === 1 ? 'file' : 'files'}` : 'Open or drop local files here'}</strong>
     {files.length ? <>
       <p>{files.reduce((total, file) => total + file.size, 0).toLocaleString()} source bytes</p>

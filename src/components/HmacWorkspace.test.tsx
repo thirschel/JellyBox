@@ -27,7 +27,7 @@ describe('HMAC workspace', () => {
     render(<App />)
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'HMAC')
     const link = screen.getByRole('link', { name: 'HMAC generator' })
-    expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+    expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
     const key = screen.getByLabelText<HTMLInputElement>('Secret key')
     expect(key.value).toBe('')
     expect(key.type).toBe('password')

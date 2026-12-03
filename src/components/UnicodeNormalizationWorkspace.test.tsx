@@ -28,7 +28,7 @@ describe('Unicode normalization workspace', () => {
     try {
       render(<App />)
       const link = screen.getByRole('link', { name: 'Unicode normalization' })
-      expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+      expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
       await user.click(screen.getByRole('button', { name: 'Use example' }))
       await user.click(screen.getByRole('button', { name: 'Normalize Unicode' }))
       expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' })).value).toBe('Caf\u00e9 \ufb03 \uff21 \u{1f34a}')

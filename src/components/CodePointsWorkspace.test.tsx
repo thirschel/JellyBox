@@ -29,7 +29,7 @@ describe('Unicode code-point inspector workspace', () => {
       render(<App />)
       await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'code point')
       const link = screen.getByRole('link', { name: 'Unicode code-point inspector' })
-      expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+      expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
       await user.click(link)
       await screen.findByRole('heading', { name: 'Unicode code-point inspector', level: 1 })
       await user.click(screen.getByRole('button', { name: 'Use example' }))

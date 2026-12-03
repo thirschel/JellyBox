@@ -58,6 +58,12 @@ function openFileTool(id = 'file-inspector') {
   return render(<App />)
 }
 
+function toolLink(name: string) {
+  screen.getByRole('navigation', { name: 'Tool suites' })
+    .querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]').forEach((button) => fireEvent.click(button))
+  return screen.getByRole<HTMLAnchorElement>('link', { name })
+}
+
 beforeEach(() => {
   vi.stubGlobal('File', NodeFile)
   vi.stubGlobal('Blob', NodeBlob)
@@ -182,6 +188,27 @@ describe('dedicated file worker lifecycle', () => {
 })
 
 describe('file selection, workspace state and privacy', () => {
+  it('keeps drag feedback while moving within intake and clears it on leave or drop', () => {
+    const select = vi.fn()
+    render(<FileIntake file={null} invalid={false} select={select} reject={vi.fn()} />)
+    const zone = screen.getByRole('group', { name: 'Local file intake' })
+    const transfer = { dropEffect: 'none', items: [], files: [binaryFile()] }
+    fireEvent.dragOver(zone, { dataTransfer: transfer })
+    expect(zone.classList.contains('drag-over')).toBe(true)
+    expect(transfer.dropEffect).toBe('copy')
+    expect(select).not.toHaveBeenCalled()
+    const internalLeave = new Event('dragleave', { bubbles: true })
+    Object.defineProperty(internalLeave, 'relatedTarget', { value: screen.getByRole('button', { name: 'Open file' }) })
+    fireEvent(zone, internalLeave)
+    expect(zone.classList.contains('drag-over')).toBe(true)
+    fireEvent.dragLeave(zone)
+    expect(zone.classList.contains('drag-over')).toBe(false)
+    fireEvent.dragOver(zone, { dataTransfer: transfer })
+    fireEvent.drop(zone, { dataTransfer: transfer })
+    expect(zone.classList.contains('drag-over')).toBe(false)
+    expect(select).toHaveBeenCalledExactlyOnceWith(transfer.files)
+  })
+
   it('allows a picker filter and type hint without changing the shared file byte limit', () => {
     const select = vi.fn()
     const props = { file: null, invalid: false, select, reject: vi.fn() }
@@ -296,9 +323,9 @@ describe('file selection, workspace state and privacy', () => {
     expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toMatch(/private-file|private-result|octet-stream/)
     expect(window.sessionStorage.length).toBe(0)
     expect(window.location.hash).toBe('#file-inspector')
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await user.click(toolLink('JSON'))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
-    await user.click(screen.getByRole('link', { name: 'File inspector' }))
+    await user.click(toolLink('File inspector'))
     await screen.findByRole('heading', { name: 'File inspector', level: 1 })
     expect(screen.queryByText('private-file.bin')).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
@@ -311,7 +338,7 @@ describe('file selection, workspace state and privacy', () => {
     await user.upload(screen.getByLabelText('Open local file'), binaryFile())
     await user.click(screen.getByRole('button', { name: 'Inspect file' }))
     const worker = lastWorker()
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await user.click(toolLink('JSON'))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
     expect(worker.terminate).toHaveBeenCalledOnce()
     expect(worker.onmessage).toBeNull()

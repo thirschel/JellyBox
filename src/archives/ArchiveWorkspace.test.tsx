@@ -6,13 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { PREFERENCES_KEY } from '../preferences'
 import { LOCAL_TASK_TIMEOUT_MS } from '../workers/useLocalWorker'
+import { ArchiveFilesIntake } from './ArchiveFilesIntake'
 import type { ArchiveListing, ArchiveResult } from './model'
 import { isArchiveWorkerResponse } from './protocol'
 import type { ArchiveWorkerRequest } from './protocol'
 import { useArchiveWorker } from './useArchiveWorker'
 
 const race = vi.hoisted(() => ({
-  replace: false, navigate: false, cancelNavigation: false, replaceOnCancel: false, locationEvent: '',
+  replace: false, navigate: '', cancelNavigation: false, replaceOnCancel: false, locationEvent: '',
 }))
 vi.mock('../components/FileIntake', async (importOriginal) => {
   const original = await importOriginal<typeof import('../components/FileIntake')>()
@@ -25,7 +26,8 @@ vi.mock('../components/FileIntake', async (importOriginal) => {
           props.select([new File(['replacement'], 'replacement.zip')])
         }
         if (race.navigate) {
-          race.navigate = false
+          const selector = race.navigate
+          race.navigate = ''
           if (race.cancelNavigation) {
             race.cancelNavigation = false
             window.addEventListener('click', (event) => {
@@ -36,7 +38,7 @@ vi.mock('../components/FileIntake', async (importOriginal) => {
               }
             }, { once: true })
           }
-          document.querySelector<HTMLAnchorElement>('a.tool-link[href="#json"]')?.click()
+          document.querySelector<HTMLAnchorElement>(selector)?.click()
         }
         if (race.locationEvent) {
           const type = race.locationEvent
@@ -102,6 +104,12 @@ function open(id: 'zip-create' | 'zip-extract') {
   return render(<App />)
 }
 
+function toolLink(name: string) {
+  screen.getByRole('navigation', { name: 'Tool suites' })
+    .querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]').forEach((button) => fireEvent.click(button))
+  return screen.getByRole<HTMLAnchorElement>('link', { name })
+}
+
 async function showListing(user: ReturnType<typeof userEvent.setup>) {
   await user.upload(screen.getByLabelText('Open local file'), new File(['zip'], 'private-archive-4739.zip'))
   await user.click(screen.getByRole('button', { name: 'Inspect ZIP' }))
@@ -121,7 +129,7 @@ beforeEach(() => {
   })
   TestWorker.instances = []
   race.replace = false
-  race.navigate = false
+  race.navigate = ''
   race.cancelNavigation = false
   race.replaceOnCancel = false
   race.locationEvent = ''
@@ -180,17 +188,35 @@ describe('archive worker contracts', () => {
 })
 
 describe('ZIP creator workspace', () => {
+  it('clears drag feedback on leave and rejected drops without selecting partial files', () => {
+    const select = vi.fn()
+    const reject = vi.fn()
+    render(<ArchiveFilesIntake files={[]} invalid={false} select={select} reject={reject} />)
+    const zone = screen.getByRole('group', { name: 'Local ZIP source files' })
+    const transfer = { dropEffect: 'none', files: [new File([], 'unidentified')], items: [] }
+    fireEvent.dragOver(zone, { dataTransfer: transfer })
+    expect(zone.classList.contains('drag-over')).toBe(true)
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.dragLeave(zone)
+    expect(zone.classList.contains('drag-over')).toBe(false)
+    fireEvent.dragOver(zone, { dataTransfer: transfer })
+    fireEvent.drop(zone, { dataTransfer: transfer })
+    expect(zone.classList.contains('drag-over')).toBe(false)
+    expect(reject).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('not folders'))
+    expect(select).not.toHaveBeenCalled()
+  })
+
   it('retains the 20 incumbent IDs and adds both archive routes without weakening single-file intake', async () => {
     const user = userEvent.setup()
     open('zip-create')
-    const links = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+    const links = screen.getAllByRole('link', { hidden: true }).map((link) => link.getAttribute('href'))
     expect(links).toEqual(expect.arrayContaining([
       '#json', '#base64', '#url', '#counts', '#case', '#cleanup', '#uuid', '#password', '#hash',
       '#timestamp', '#qr', '#units', '#jwt', '#yaml', '#csv', '#file-inspector', '#file-checksum',
       '#image-resize', '#image-convert', '#image-compress', '#zip-create', '#zip-extract',
     ]))
     expect(screen.getByLabelText<HTMLInputElement>('Open local ZIP source files').multiple).toBe(true)
-    await user.click(screen.getByRole('link', { name: 'ZIP extractor' }))
+    await user.click(toolLink('ZIP extractor'))
     await screen.findByRole('heading', { name: 'ZIP extractor', level: 1 })
     expect(screen.getByLabelText<HTMLInputElement>('Open local file').multiple).toBe(false)
   })
@@ -267,7 +293,7 @@ describe('ZIP creator workspace', () => {
     await user.upload(screen.getByLabelText('Open local ZIP source files'), [new File(['abc'], 'a'), new File([], 'empty')])
     await user.click(screen.getByRole('button', { name: 'Create ZIP' }))
     act(() => lastWorker().finish(created()))
-    const otherTool = screen.getByRole<HTMLAnchorElement>('link', { name: 'JSON' })
+    const otherTool = toolLink('JSON')
     for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
       otherTool.addEventListener('click', (event) => event.preventDefault(), { once: true })
       fireEvent.click(otherTool, modifiers)
@@ -313,7 +339,7 @@ describe('selective ZIP extraction and stale-export guards', () => {
     await user.click(screen.getByRole('button', { name: 'Extract and download' }))
     act(() => lastWorker().finish(extracted(3)))
     expect(createUrl.mock.lastCall?.[0].size).toBe(0)
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await user.click(toolLink('JSON'))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
     expect(revokeUrl).toHaveBeenCalledWith('blob:archive-owned')
   })
@@ -333,19 +359,25 @@ describe('selective ZIP extraction and stale-export guards', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'empty' }).checked).toBe(true)
   })
 
-  it.each(['replace', 'navigate'] as const)('blocks completed extraction before its queued effect when a layout effect triggers %s', async (kind) => {
+  it.each([
+    ['replace', ''],
+    ['navigate', 'a.tool-link[href="#json"]'],
+    ['navigate', 'a.rail-item[href="#home"]'],
+    ['navigate', 'a.topbar-home'],
+  ] as const)('blocks completed extraction before its queued effect when a layout effect triggers %s %s', async (kind, selector) => {
     const user = userEvent.setup()
     open('zip-extract')
     await showListing(user)
     await user.click(screen.getByRole('radio', { name: 'nested/private-entry-4739.html' }))
     await user.click(screen.getByRole('button', { name: 'Extract and download' }))
-    race[kind] = true
+    if (kind === 'replace') race.replace = true
+    else race.navigate = selector
     act(() => lastWorker().finish(extracted()))
     expect(createUrl).not.toHaveBeenCalled()
     expect(anchorClick).not.toHaveBeenCalled()
     expect(screen.queryByText(/Size and CRC-32 verified/)).toBeNull()
     if (kind === 'replace') expect(screen.getByText('replacement.zip')).toBeTruthy()
-    else await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    else await screen.findByRole('heading', { name: selector.includes('#json') ? 'JSON' : 'Browser workbench', level: 1 })
   })
 
   it.each([false, true])('retries a queued extraction after late preventDefault without reviving changed inputs (replacement: %s)', async (replace) => {
@@ -354,7 +386,7 @@ describe('selective ZIP extraction and stale-export guards', () => {
     await showListing(user)
     await user.click(screen.getByRole('radio', { name: 'nested/private-entry-4739.html' }))
     await user.click(screen.getByRole('button', { name: 'Extract and download' }))
-    race.navigate = true
+    race.navigate = 'a.tool-link[href="#json"]'
     race.cancelNavigation = true
     race.replaceOnCancel = replace
     act(() => lastWorker().finish(extracted()))
@@ -462,9 +494,9 @@ describe('selective ZIP extraction and stale-export guards', () => {
     expect(window.localStorage.length).toBe(1)
     expect(window.sessionStorage.length).toBe(0)
     expect(window.location.hash).toBe('#zip-extract')
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await user.click(toolLink('JSON'))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
-    await user.click(screen.getByRole('link', { name: 'ZIP extractor' }))
+    await user.click(toolLink('ZIP extractor'))
     await screen.findByRole('heading', { name: 'ZIP extractor', level: 1 })
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText('private-archive-4739.zip')).toBeNull()

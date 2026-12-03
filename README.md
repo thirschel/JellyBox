@@ -630,8 +630,9 @@ docker build --target native-base -t jellybox-native-base:local .
 - `src/workers`: shared short-lived worker lifecycle with absolute deadlines, cancellation, and stale-response protection.
 - `src/images`: predecode format / resource probes, bounded image pipeline, image protocol / worker, and catalog.
 - `src/native-pdf`: consent-gated native PDF intake, page plans, same-origin client lifecycle, and workspaces.
-- `src/components`: shared tool controls, text and file workspaces, result handling, and local copy/download actions.
-- `src/App.tsx`: discovery, hash-fragment tool navigation, responsive shell, favorites, and theme.
+- `src/components`: Home directory, shared tool controls, text and file workspaces, result handling, and local copy/download actions.
+- `src/styles`: theme/type/motion tokens, shared primitives, shell, Home, workspace, and feature styles.
+- `src/App.tsx`: Home and hash-fragment tool routing, suite navigation, responsive shell, favorites, theme, and native cleanup notices.
 - `shared`: DOM-free native PDF protocol and validation shared by client and server.
 - `server`: same-origin static/API boundary, bounded job lifecycle, and qpdf adapter.
 - `runtime`, `Dockerfile`, and `compose.yaml`: native notices, startup/health checks, pinned runtime, and loopback-only container controls.
@@ -645,4 +646,148 @@ App mounts one `WorkspaceNavigationProvider` and handles route/focus updates thr
 
 Capture closes `isCurrent()` before React can flush queued effects. The provider waits until click dispatch finishes before confirming the intent, because a later handler can still call `preventDefault()`. Modified/non-primary clicks, same-tool and skip links, downloads, external origins and non-self targets preserve the current workspace. Confirmed navigation invokes `onLeave` without awaiting it; callbacks must invalidate/abort synchronously, remain idempotent, and initiate any asynchronous cleanup separately. Unmount also invokes cleanup. Restoring a page from the back/forward cache permits new work after cancelling the old work.
 
+Mark app navigation anchors with `data-workspace-navigation`, including the brand, Home rail, top-bar Home link, tool links, Home cards, and not-found recovery links. The provider also recognizes the existing `.tool-link` and `.brand` anchors. Empty fragments and `#home` identify the same Home route. ZIP, image, native PDF, and other workspaces use the shared hook rather than matching shell classes or installing their own navigation listeners.
+
 Use `publishWhenCurrent(() => { /* check the original input/render revision, then publish */ })` for queued effects and async completions. It runs immediately for a current owner or waits for an undecided click. A cancelled click resumes the queued publication; confirmed leave/unmount discards it. It returns a cancellation function suitable as an effect cleanup. Keep the existing per-input/render revision checks inside the callback: a cancelled navigation must not revive results for inputs that changed in the meantime. Standalone workspace/result tests should wrap `WorkspaceNavigationProvider`.
+
+## Design system
+
+`src/main.tsx` imports local Inter Variable and JetBrains Mono Variable fonts and `src/styles/index.css`. The stylesheet imports `tokens.css`, `base.css`, `components.css`, `shell.css`, `home.css`, `workspace.css`, `json-tree.css`, `files.css`, `images.css`, `csv.css`, `text-lab.css`, `archives.css`, and `native-pdf.css`, in that order. Layers remain ordered `reset, base, layout, components, responsive`; feature media queries belong in their feature file's `responsive` layer. Shared editor, result, options, and field primitives cover the 33 Wave tools; JSON trees, crop/rotate previews, and consent-gated native PDF workspaces use the same semantic tokens.
+
+Light tokens live on `:root`; `:root[data-theme="dark"]` overrides the same color roles. App owns the root `data-theme` attribute. New styles should use semantic tokens rather than raw colors or legacy aliases. Legacy aliases remain only for compatibility.
+
+### Tokens
+
+All color property names are listed below. Foregrounds prefixed `on-` are intended for their matching surfaces.
+
+| Roles | Custom properties |
+| --- | --- |
+| Primary | `--color-primary`, `--color-on-primary`, `--color-primary-container`, `--color-on-primary-container` |
+| Secondary | `--color-secondary`, `--color-on-secondary`, `--color-secondary-container`, `--color-on-secondary-container` |
+| Tertiary | `--color-tertiary`, `--color-on-tertiary`, `--color-tertiary-container`, `--color-on-tertiary-container` |
+| Error | `--color-error`, `--color-on-error`, `--color-error-container`, `--color-on-error-container` |
+| Background | `--color-background`, `--color-on-background` |
+| Surface | `--color-surface`, `--color-surface-dim`, `--color-surface-bright`, `--color-on-surface` |
+| Containers | `--color-surface-container-lowest`, `--color-surface-container-low`, `--color-surface-container`, `--color-surface-container-high`, `--color-surface-container-highest` |
+| Variant | `--color-surface-variant`, `--color-on-surface-variant` |
+| Outline | `--color-outline`, `--color-outline-variant` |
+| Inverse | `--color-inverse-surface`, `--color-inverse-on-surface`, `--color-inverse-primary` |
+
+| Scale | Custom properties and values |
+| --- | --- |
+| Radius | `--radius-sm` 4px; `--radius` 6px; `--radius-md` 10px; `--radius-lg` 14px; `--radius-full` 9999px |
+| Spacing | `--space-xs` 4px; `--space-sm` 8px; `--space-md` 16px; `--space-lg` 24px; `--space-xl` 32px; `--space-section` 40px; `--space-page` 24px |
+| Families | `--font-sans` Inter Variable with system fallbacks; `--font-mono` JetBrains Mono Variable with Cascadia, SFMono, Consolas, and Liberation Mono fallbacks |
+| State motion | `--duration-state` 120ms; `--ease-state` ease-out; `--delay-state` 0ms |
+| Enter motion | `--duration-enter` 180ms; `--ease-enter` cubic-bezier(0.2, 0, 0, 1); `--delay-enter` 0ms |
+| Exit motion | `--duration-exit` 120ms; `--ease-exit` cubic-bezier(0.3, 0, 1, 1); `--delay-exit` 0ms |
+
+Type sizes and leading use rem units; the table gives their pixel equivalents at the default 16px root size. Tracking is in pixels. Body and UI text use the sans family; code and uppercase metadata use mono.
+
+| Role | Size / leading; weight; tracking | Custom properties |
+| --- | --- | --- |
+| Display large | 34 / 40; 600; -0.6 | `--text-display-lg`, `--leading-display-lg`, `--weight-display-lg`, `--tracking-display-lg` |
+| Display large mobile | 26 / 32; 600; -0.4 | `--text-display-lg-mobile`, `--leading-display-lg-mobile`, `--weight-display-lg-mobile`, `--tracking-display-lg-mobile` |
+| Headline large | 22 / 28; 600; -0.3 | `--text-headline-lg`, `--leading-headline-lg`, `--weight-headline-lg`, `--tracking-headline-lg` |
+| Headline medium | 16 / 22; 600; -0.1 | `--text-headline-md`, `--leading-headline-md`, `--weight-headline-md`, `--tracking-headline-md` |
+| Title medium | 14 / 20; 600; 0 | `--text-title-md`, `--leading-title-md`, `--weight-title-md`, `--tracking-title-md` |
+| Body medium | 14 / 20; 400; 0 | `--text-body-md`, `--leading-body-md`, `--weight-body-md`, `--tracking-body-md` |
+| Body small | 12 / 18; 400; 0 | `--text-body-sm`, `--leading-body-sm`, `--weight-body-sm`, `--tracking-body-sm` |
+| Label large | 13 / 18; 500; 0 | `--text-label-lg`, `--leading-label-lg`, `--weight-label-lg`, `--tracking-label-lg` |
+| Label small | 12 / 16; 500; +0.2 | `--text-label-sm`, `--leading-label-sm`, `--weight-label-sm`, `--tracking-label-sm` |
+| Mono medium | 13 / 18; 500; 0 | `--text-mono-md`, `--leading-mono-md`, `--weight-mono-md`, `--tracking-mono-md` |
+
+Legacy compatibility aliases resolve against the active theme:
+
+| Alias | Mapping |
+| --- | --- |
+| `--page` | `--color-surface` |
+| `--surface` | `--color-surface-container-lowest` |
+| `--sidebar` | `--color-surface-container-low` |
+| `--subtle` | `--color-surface-container` |
+| `--border` | `--color-outline-variant` |
+| `--ink` | `--color-on-surface` |
+| `--muted` | `--color-on-surface-variant` |
+| `--accent` | `--color-primary` |
+| `--accent-hover` | sRGB mix of 90% `--color-primary` and 10% `--color-on-surface` |
+| `--accent-soft` | `--color-surface-container` (low-emphasis selection background) |
+| `--on-accent` | `--color-on-primary` |
+| `--error` | `--color-error` |
+| `--error-soft` | `--color-error-container` |
+| `--focus` | `--color-primary` |
+| `--mono` | `--font-mono` |
+
+WCAG text contrast checks against the reference colors pass AA without changing the palettes:
+
+| Text / background | Light | Dark |
+| --- | --- | --- |
+| Muted / page, lowest, low, or base container (minimum) | 8.04:1 | 9.61:1 |
+| Primary / surface | 6.40:1 | 10.96:1 |
+| On-primary / primary | 6.72:1 | 7.78:1 |
+| On-primary / primary hover | 7.48:1 | 8.00:1 |
+| Minimum across 28 intended foreground/background pairings per theme | 4.54:1 | 4.56:1 |
+
+`base.css` supplies a 2px primary focus outline with 2px offset, theme-aware selection, and reduced-motion overrides. Editor and scroll-region focus rings retain their inset offsets.
+
+### Shared primitives
+
+| Classes | Usage |
+| --- | --- |
+| `.button`, `.button.primary` | Secondary and primary actions, optionally with an inline icon. |
+| `.icon-button` | 32×32 icon-only action; supply an accessible label. |
+| `.text-button`, `.icon-text` | Low-emphasis action, optionally with an icon. |
+| `.chip`, `.chip[aria-pressed="true"]` | Toggle/filter control with explicit selected state. |
+| `.status-chip` | Noninteractive status with secondary-colored text, border, and optional icon. |
+| `.card`, `.card-interactive` | Bordered content card or linked card. Use real links for navigation. |
+| `.section-header` | Wrap an h2/h3; a pseudo-element supplies the trailing rule. |
+| `.mono-label` | Small uppercase metadata in the mono family and outline color. |
+| `.badge`, `.badge.badge-soon` | Emphasis label or muted Soon badge. Disable the placeholder control separately; CSS does not disable behavior. |
+| `.search-field`, `kbd` | Search icon/input/shortcut row and shortcut chip. Label the input. |
+| `.field`, `.number-field` | Labelled native input/select and compact numeric variant. |
+| `.checkbox`, `.checkbox-group` | Native checkbox label and related fieldset. |
+| `.error-message`, `.preference-notice` | Visible errors or storage notices using error-container colors. |
+| `.skip-link` | Keyboard-visible bypass link. |
+
+Editor, result, options, and feature class names from the previous stylesheet remain available. Suite disclosures, the grid brand mark, and route-aware status replace the old nav-filter, tool-glyph, local-status, and brand-period shell markup in `shell.css`. Crop previews use SVG geometry attributes rather than inline styles, so the existing `style-src 'self'` policy remains intact.
+
+### Icons, brand, and font assets
+
+`Icon` exports `IconName` and accepts `{ name, size?: number, filled?: boolean }`. Its default size is 20px; `filled` selects the FILL 1 star for favorites. All other symbols use official Material Symbols Outlined paths at weight 400 / FILL 0, with a `0 -960 960 960` viewBox. Icons are decorative (`aria-hidden`, nonfocusable); the containing control owns its accessible name.
+
+Available names:
+
+```text
+arrow, arrow_back, arrow_forward, box, calculate, casino, check, chevron_right,
+close, code, content_copy, content_paste, copy, dark_mode, data_object,
+description, difference, dock_to_right, download, enhanced_encryption,
+expand_more, fingerprint, folder_zip, history, home, http, image, inventory_2,
+key, keyboard, light_mode, link, memory, menu, moon, qr_code,
+regular_expression, schedule, schema, search, shield, shield_lock, star,
+straighten, sun, table_view, tag, text_fields, tune, upload_file, verified_user
+```
+
+Legacy aliases are `box` → `inventory_2`, `sun` → `light_mode`, `moon` → `dark_mode`, `arrow` → `arrow_forward`, and `copy` → `content_copy`.
+
+`BrandMark` accepts optional `size` (24 by default) and `className`. Its four squares use `.brand-mark-primary`, `.brand-mark-muted` (twice), and `.brand-mark-secondary`, styled in `shell.css`. The favicon uses the same geometry with fixed colors readable on light and dark tabs.
+
+Both font packages are exact-pinned at 5.3.0. They expose normal variable-weight CSS but no per-subset CSS entry points, so `wght.css` includes their Unicode-ranged subsets without italic or optical-size variants. Browsers request the subsets needed by the displayed text. Vite's `assetsInlineLimit: 0` ensures even tiny font subsets become same-origin files under `/assets`, never CSP-blocked `data:` URLs. The Node service serves `.woff2` as `font/woff2` and permits same-origin fonts with `font-src 'self'`; `connect-src 'self'` permits consented native PDF requests. There are no icon fonts, CDN imports, or runtime font requests to third parties. OFL 1.1 and Apache 2.0 notices ship alongside the existing dependency notices in `public/third-party-notices.txt`.
+
+### Directory metadata
+
+`src/tools/catalog.ts` retains existing tool identifiers, categories, settings, and behavior, and exports:
+
+- `CATEGORY_META: Record<Category, { label: string; icon: IconName; tone: 'primary' | 'secondary' | 'tertiary'; blurb: string }>` for suite navigation and descriptions.
+- `TOOL_ICONS: Record<ToolId, IconName>` and `TOOL_FORMATS: Record<ToolId, readonly string[]>` for cards and footers.
+- `FEATURED_TOOL_IDS: readonly ToolId[]`: `json`, `csv`, `diff`.
+- `QUICK_LAUNCH_TOOL_IDS: readonly ToolId[]`: `jwt`, `base64`, `regex`, `timestamp`.
+
+All maps cover the 62 real tools: 59 browser tools and 3 native PDF tools. `Native PDF (server)` has separate category metadata and `PDF · SERVER` format labels. New tools reuse the documented official Material Symbols, including `schema`, `http`, `enhanced_encryption`, and `shield_lock`; no additional icon paths are needed. Presentation metadata must not imply unsupported processing, verification, or file formats.
+
+### Shell and Home
+
+- Routes: `/`, `/#`, and `/#home` open Home; `/#<tool-id>` opens a tool; other fragments show "Tool not found". After navigation, focus moves to the page `h1`.
+- Sidebar: search (`/` focuses it, Escape clears it), Home, Favorites (filters to saved favorites), and one disclosure per category suite with its tool count. The active tool's suite starts expanded. A search or the Favorites filter expands every suite with matches; suites stay toggleable.
+- Top bar: Home link and catalog-derived suite breadcrumb, a non-interactive route-aware status chip, and the theme toggle. Home and browser routes show "Browser · Local only"; native PDF routes reuse "Processed on this server" and explain that uploads require fresh consent and the labelled server action.
+- Home: hero, featured tools, quick launch, and an all-tools directory with a text filter, suite chips, A–Z sorting, and favorite toggles. Counts derive from the catalogs. Browser tools keep inputs in this tab; the 3 native PDF tools send files to this Jellybox server only after consent. The hero, sidebar, and workspace footers distinguish those paths instead of promising app-wide zero network activity.
+- Placeholders: Recent, Air-Gap Audit, Shortcuts, Settings, the Smart Paste Router, and the "Most used" sort are disabled and marked "Soon". They read nothing and show no invented metrics.
+- Workspaces: `data-workspace-navigation` routes leaving links through the App-owned navigation-intent provider. ZIP and image work stop and release owned URLs; native PDF work aborts local transport and requests authenticated server cleanup. Unconfirmed cleanup notices remain visible after navigation, including on Home.

@@ -116,7 +116,7 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
           <button className="text-button icon-text" type="button" onClick={() => downloadQr('png')} disabled={!result?.qr || exporting}><Icon name="download" />PNG</button>
           <button className="text-button icon-text" type="button" onClick={() => downloadQr('svg')} disabled={!result?.qr || exporting}><Icon name="download" />SVG</button>
         </> : <>
-          <button className="text-button icon-text" type="button" onClick={copyResult} disabled={!result?.text}><Icon name="copy" />Copy</button>
+          <button className="text-button icon-text" type="button" onClick={copyResult} disabled={!result?.text}><Icon name="content_copy" />Copy</button>
           <button className="text-button icon-text" type="button" onClick={downloadResult} disabled={!result?.text}><Icon name="download" />Download</button>
         </>}
       </div>

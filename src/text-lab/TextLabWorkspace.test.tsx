@@ -76,6 +76,12 @@ function open(tool = 'regex') {
   return render(<App />)
 }
 
+function toolLink(name: string) {
+  screen.getByRole('navigation', { name: 'Tool suites' })
+    .querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]').forEach((button) => fireEvent.click(button))
+  return screen.getByRole<HTMLAnchorElement>('link', { name })
+}
+
 async function complete(user: ReturnType<typeof userEvent.setup>, tool: 'regex' | 'diff' = 'regex', result = tool === 'regex' ? regexResult() : diffResult()) {
   await user.click(screen.getByRole('button', { name: 'Use example' }))
   await user.click(screen.getByRole('button', { name: tool === 'regex' ? 'Test pattern' : 'Compare text' }))
@@ -161,7 +167,7 @@ describe('regex/diff workspaces and export ownership', () => {
     const user = userEvent.setup()
     const runTool = vi.spyOn(catalog, 'runTool')
     open()
-    const links = screen.getAllByRole('link').filter((link) => link.classList.contains('tool-link')).map((link) => link.getAttribute('href'))
+    const links = screen.getAllByRole('link', { hidden: true }).filter((link) => link.classList.contains('tool-link')).map((link) => link.getAttribute('href'))
     expect(links).toEqual(expect.arrayContaining([
       '#json', '#base64', '#url', '#counts', '#case', '#cleanup', '#uuid', '#password', '#hash', '#timestamp',
       '#qr', '#units', '#jwt', '#yaml', '#csv', '#file-inspector', '#file-checksum',
@@ -173,7 +179,7 @@ describe('regex/diff workspaces and export ownership', () => {
     expect(lastWorker().request).toMatchObject({ tool: 'regex', pattern: '(?<word>[A-Za-z]+)', flags: 'g' })
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).toBe(regexResult().text)
     expect(lastWorker().terminate).toHaveBeenCalledOnce()
-    await user.click(screen.getByRole('link', { name: 'Line diff' }))
+    await user.click(toolLink('Line diff'))
     await screen.findByRole('heading', { name: 'Line diff', level: 1 })
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Before text' }).value).toBe('')
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'After text' }).value).toBe('')
@@ -259,7 +265,7 @@ describe('regex/diff workspaces and export ownership', () => {
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Test text' }).value).toBe('current input')
     await complete(user)
     await user.click(screen.getByRole('button', { name: 'Copy' }))
-    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await user.click(toolLink('JSON'))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
     await act(async () => finish?.())
     expect(screen.queryByText('Result copied to your clipboard.')).toBeNull()
@@ -286,7 +292,7 @@ describe('regex/diff workspaces and export ownership', () => {
     act(() => lastWorker().finish(testRegex({ tool: 'regex', pattern: 'x', input: '', flags: '' })))
     expect(screen.getByText(/No matches. The complete search finished/)).toBeTruthy()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download' }).disabled).toBe(false)
-    await user.click(screen.getByRole('link', { name: 'Line diff' }))
+    await user.click(toolLink('Line diff'))
     await screen.findByRole('heading', { name: 'Line diff', level: 1 })
     await user.click(screen.getByRole('button', { name: 'Compare text' }))
     expect(lastWorker().request).toMatchObject({ before: '', after: '' })
@@ -313,7 +319,7 @@ describe('regex/diff workspaces and export ownership', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Test pattern' }))
     const current = lastWorker()
-    await user.click(screen.getByRole('link', { name: 'Line diff' }))
+    await user.click(toolLink('Line diff'))
     await screen.findByRole('heading', { name: 'Line diff', level: 1 })
     expect(current.terminate).toHaveBeenCalledOnce()
   })

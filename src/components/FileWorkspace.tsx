@@ -68,7 +68,7 @@ export function FileWorkspace({ tool }: { tool: FileTool }) {
   }}>
     <section className="options" aria-label="Tool options">
       {tool.id === 'file-checksum' && <label className="field">
-        <span>Algorithm</span>
+        <span className="mono-label">Algorithm</span>
         <select value={algorithm} onChange={(event) => {
           const next = SHA_ALGORITHMS.find((item) => item === event.target.value)
           if (next) {

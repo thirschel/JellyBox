@@ -35,22 +35,21 @@ export function ImageSelectionPreview({ image, rectangle, isCurrentSource, publi
   const { source, preview } = image
   return <figure className="image-preview image-source-preview">
     {currentUrl && <div className="image-preview-surface">
-      <div className="image-selection-image" style={{ width: Math.min(preview.width, preview.width * 320 / preview.height) }}>
+      <div className="image-selection-image">
         <img
           src={currentUrl}
           alt="Validated oriented source thumbnail"
-          width={preview.width}
-          height={preview.height}
+          width={Math.min(preview.width, preview.width * 320 / preview.height)}
+          height={Math.min(preview.height, 320)}
           onError={() => {
             if (isCurrentSource()) setFailure({ image, message: 'The browser could not display the validated source thumbnail. Load the preview again in a current browser.' })
           }}
         />
-        {rectangle && <span className="image-crop-selection" aria-hidden="true" style={{
-          left: `${rectangle.x / source.width * 100}%`,
-          top: `${rectangle.y / source.height * 100}%`,
-          width: `${rectangle.width / source.width * 100}%`,
-          height: `${rectangle.height / source.height * 100}%`,
-        }} />}
+        {rectangle && <svg className="image-crop-selection" aria-hidden="true" viewBox={`0 0 ${source.width} ${source.height}`} preserveAspectRatio="none">
+          <path className="image-crop-shade" fillRule="evenodd" d={`M0 0H${source.width}V${source.height}H0Z M${rectangle.x} ${rectangle.y}H${rectangle.x + rectangle.width}V${rectangle.y + rectangle.height}H${rectangle.x}Z`} />
+          <rect className="image-crop-outline image-crop-contrast" x={rectangle.x} y={rectangle.y} width={rectangle.width} height={rectangle.height} />
+          <rect className="image-crop-outline" x={rectangle.x} y={rectangle.y} width={rectangle.width} height={rectangle.height} />
+        </svg>}
       </div>
     </div>}
     <figcaption>

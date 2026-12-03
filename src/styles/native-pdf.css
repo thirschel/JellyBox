@@ -1,0 +1,60 @@
+@layer components {
+  .native-merge-intake { min-height: 300px; }
+  .native-source-list { width: 100%; margin: 0; padding: 0 0 0 var(--space-lg); }
+  .native-source-list li { padding: var(--space-sm) 0 var(--space-sm) var(--space-xs); border-bottom: 1px solid var(--color-outline-variant); }
+  .native-source-list li::marker { color: var(--color-outline); font-variant-numeric: tabular-nums; }
+  .native-source-name { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+  .native-source-name bdi { font-size: var(--text-body-md); overflow-wrap: anywhere; }
+  .native-source-name span { color: var(--color-on-surface-variant); font-size: var(--text-body-sm); font-variant-numeric: tabular-nums; }
+  .native-order-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); margin-top: var(--space-xs); }
+  .native-order-actions .text-button { min-height: 36px; }
+  .native-page-options { display: grid; gap: var(--space-sm); padding: 0 var(--space-md) var(--space-md); }
+  .native-page-options input { width: 100%; font-family: var(--font-mono); }
+  .native-page-options > p { font-size: var(--text-body-sm); line-height: var(--leading-body-sm); color: var(--color-on-surface-variant); overflow-wrap: anywhere; }
+  .native-result .editor-heading { flex-wrap: wrap; }
+  .native-result .result-placeholder { min-height: 300px; }
+  .native-result-details { display: grid; gap: var(--space-md); padding: var(--space-lg) var(--space-md); }
+  .native-result-details dt {
+    color: var(--color-outline);
+    font: var(--weight-label-sm) var(--text-label-sm)/var(--leading-label-sm) var(--font-mono);
+    letter-spacing: var(--tracking-label-sm);
+    text-transform: uppercase;
+  }
+  .native-result-details dd { margin-top: var(--space-xs); font-size: var(--text-body-md); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .native-disclosure { margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--color-outline-variant); }
+  .native-disclosure h2 { font-size: var(--text-headline-md); line-height: var(--leading-headline-md); font-weight: var(--weight-headline-md); margin-bottom: var(--space-sm); }
+  .native-disclosure p { max-width: 75ch; margin-top: var(--space-sm); color: var(--color-on-surface-variant); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); }
+  .native-disclosure strong { color: var(--color-on-surface); }
+  .native-consent { display: grid; gap: var(--space-sm); padding: var(--space-md) 0; margin-top: var(--space-md); border-top: 1px solid var(--color-outline-variant); }
+  .native-consent .checkbox { align-items: flex-start; font-size: var(--text-body-md); line-height: var(--leading-body-md); }
+  .native-consent input { flex-shrink: 0; margin-top: var(--space-xs); }
+  .native-consent > p { color: var(--color-on-surface-variant); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); }
+  .native-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-md); flex-wrap: wrap; }
+  .native-actions .input-length { margin-right: auto; max-width: 48ch; }
+  .native-actions .button { white-space: normal; text-align: center; }
+  .native-cleanup-notice {
+    margin-bottom: var(--space-lg);
+    padding: var(--space-md);
+    border: 1px solid var(--color-outline-variant);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-container-low);
+    color: var(--color-on-surface);
+    font-size: var(--text-body-sm);
+    line-height: var(--leading-body-sm);
+    overflow-wrap: anywhere;
+  }
+  .native-cleanup-notice[role="alert"] { color: var(--color-on-error-container); border-color: var(--color-error); background: var(--color-error-container); }
+  .native-cleanup-notice p { max-width: 75ch; margin-top: var(--space-sm); }
+  .native-cleanup-notice ul { margin: var(--space-sm) 0 0; padding-left: var(--space-lg); }
+  .native-cleanup-notice li { padding: var(--space-xs) 0; }
+  .native-cleanup-notice li .button, .native-cleanup-notice li .text-button { margin-left: var(--space-sm); }
+}
+
+@layer responsive {
+  @media (max-width: 760px) {
+    .native-order-actions .text-button { min-height: 40px; }
+    .native-actions { align-items: stretch; }
+    .native-actions .input-length { flex-basis: 100%; max-width: none; }
+    .native-actions .button { flex: 1; }
+  }
+}

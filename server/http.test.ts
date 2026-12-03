@@ -34,6 +34,7 @@ async function setup(): Promise<Context> {
   await mkdir(join(assets, 'assets'), { recursive: true })
   await writeFile(join(assets, 'index.html'), '<!doctype html><title>Synthetic Jellybox</title>')
   await writeFile(join(assets, 'assets', 'app.js'), 'export const synthetic = true\n')
+  await writeFile(join(assets, 'assets', 'font.woff2'), 'synthetic font bytes')
   await writeFile(join(assets, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
   const jobs = new NativeJobs(spool, async ({ outputPath }) => {
     await writeFile(outputPath, RESULT, { mode: 0o600, flag: 'wx' })
@@ -111,6 +112,8 @@ describe('same-origin native HTTP boundary', () => {
     expect(page.headers['cache-control']).toBe('no-cache')
     expect(page.headers['content-security-policy']).toContain("connect-src 'self'")
     expect(page.headers['content-security-policy']).toContain("worker-src 'self'")
+    expect(page.headers['content-security-policy']).toContain("font-src 'self'")
+    expect(page.headers['content-security-policy']).toContain("style-src 'self'")
     expect(page.headers['content-security-policy']).not.toMatch(/unsafe-|https:|blob:.*worker-src/)
     expect(page.headers['x-content-type-options']).toBe('nosniff')
     expect(page.headers['referrer-policy']).toBe('no-referrer')
@@ -121,6 +124,11 @@ describe('same-origin native HTTP boundary', () => {
     expect(asset.headers['cache-control']).toBe('max-age=31536000')
     expect((await call(context, 'GET', '/assets/app.js', { headers: { 'If-None-Match': String(asset.headers.etag) } })).status).toBe(304)
     expect((await call(context, 'GET', '/favicon.svg')).headers['content-type']).toBe('image/svg+xml')
+    const font = await call(context, 'GET', '/assets/font.woff2')
+    expect(font.status).toBe(200)
+    expect(font.headers['content-type']).toBe('font/woff2')
+    expect(font.headers['cache-control']).toBe('max-age=31536000')
+    expect(font.bytes.toString()).toBe('synthetic font bytes')
     expect((await call(context, 'GET', '/healthz')).bytes.toString()).toBe('ok\n')
     for (const path of ['/unknown', '/api/jobs', '/api/files', '/assets/missing.js', '/%2e%2e/package.json', '/api/native/v1/jobs?token=forbidden']) {
       expect((await call(context, 'GET', path)).status).toBe(404)

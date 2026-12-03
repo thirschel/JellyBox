@@ -24,7 +24,7 @@ describe('SQLite INSERT text workspace', () => {
     render(<App />)
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'SQL INSERT')
     const link = screen.getByRole('link', { name: 'SQL INSERT generator' })
-    expect(link.closest('.nav-group')?.querySelector('h2')?.textContent).toBe('Data')
+    expect(link.closest('.nav-group')?.querySelector('.suite-button')?.getAttribute('aria-label')).toBe('Data & formats')
     await user.click(link)
     await screen.findByRole('heading', { name: 'SQL INSERT generator', level: 1 })
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Input format' }).value).toBe('csv')

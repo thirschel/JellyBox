@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from './Icon'
 
 export function FileIntake({ file, invalid, select, reject, accept, typeHint = 'Any file type, no folders.' }: {
   file: File | null
@@ -9,6 +10,7 @@ export function FileIntake({ file, invalid, select, reject, accept, typeHint = '
   typeHint?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const [dragOver, setDragOver] = useState(false)
 
   useEffect(() => {
     const input = inputRef.current
@@ -33,7 +35,7 @@ export function FileIntake({ file, invalid, select, reject, accept, typeHint = '
   }
 
   return <div
-    className="file-dropzone"
+    className={`file-dropzone${dragOver ? ' drag-over' : ''}`}
     role="group"
     aria-label="Local file intake"
     aria-describedby="file-intake-hint"
@@ -42,9 +44,14 @@ export function FileIntake({ file, invalid, select, reject, accept, typeHint = '
     onDragOver={(event) => {
       event.preventDefault()
       event.dataTransfer.dropEffect = 'copy'
+      setDragOver(true)
+    }}
+    onDragLeave={(event) => {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragOver(false)
     }}
     onDrop={(event) => {
       event.preventDefault()
+      setDragOver(false)
       acceptTransfer(event.dataTransfer, 'drop')
     }}
     onPaste={(event) => {
@@ -52,6 +59,7 @@ export function FileIntake({ file, invalid, select, reject, accept, typeHint = '
       acceptTransfer(event.clipboardData, 'paste')
     }}
   >
+    <span className="file-dropzone-icon" aria-hidden="true"><Icon name="upload_file" /></span>
     <strong>{file ? 'Selected file' : 'Open, drop, or paste one file here'}</strong>
     {file ? <dl className="file-details">
       <div><dt>Filename</dt><dd><bdi>{file.name || '(unnamed file)'}</bdi></dd></div>
