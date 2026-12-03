@@ -50,6 +50,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Base64 | Choose standard padded Base64 (`+` / `/`) or unpadded RFC4648 Base64URL (`-` / `_`) for UTF-8 text. Decode the chosen alphabet with canonical padding bits; preserve a leading Unicode BOM. |
 | Base32 | RFC4648 `A-Z2-7` for UTF-8 text, with uppercase padded output. Decode either case with correct `=` padding and zero trailing bits; preserve a leading BOM. |
 | ROT13 | Obfuscation, not encryption. One self-inverse operation rotates only ASCII `A-Z` / `a-z` by 13 places; preserves other well-formed Unicode, whitespace, and BOMs. |
+| Morse code | Encode/decode International Morse `A-Z`, `0-9`, and the documented punctuation subset. Spaces separate letter codes; ` / ` separates words. Uppercase decoding and normalized ASCII whitespace lose original case/spacing. |
 | UTF-8 hex | Encode Unicode text as lowercase hexadecimal UTF-8 bytes without separators; decode either hex case as strict UTF-8. Preserves a leading BOM and accepts empty text. |
 | UTF-8 binary | Encode Unicode text as eight binary digits per UTF-8 byte, separated by ASCII spaces; decode adjacent or ASCII-whitespace-separated complete bytes as strict UTF-8. Preserves a leading BOM and accepts empty text. |
 | UTF-8 decimal | Encode Unicode text as individual decimal UTF-8 byte values separated by ASCII spaces; decode ASCII-whitespace-separated decimal integers from 0 to 255 as strict UTF-8. Preserves a leading BOM and accepts empty text. |
@@ -114,6 +115,14 @@ Number base conversion accepts at most **4,096 digits** (including leading zeros
 ASCII reference accepts at most **64 input UTF-16 code units**, including surrounding ASCII whitespace (`U+0009`-`U+000D` and `U+0020`). Empty or ASCII-whitespace-only input returns the fixed 128-row table; otherwise enter one to three decimal digits representing 0-127. Leading zeros are accepted; signs, other bases, fractions, and character input are not. Control characters appear as standard symbolic names, space as `SPACE`, and other printable characters as JSON string notation rather than executable markup or literal control bytes. ASCII codes occupy one UTF-8 byte each; this tool does not inspect arbitrary Unicode. Copy and `.txt` download include the complete result.
 
 YAML/JSON conversion preserves data rather than source formatting, comments, escapes, or number spelling. It requires JSON-style decimal numbers, integer-valued numbers within +/-9,007,199,254,740,991, and decimals whose mathematical decimal value survives JavaScript number serialization. It rejects negative zero, nonfinite values, and precision loss in either direction; quote high-precision identifiers as strings. Empty JSON input is invalid. The separate JSON formatter still preserves large-number spelling, duplicate keys, and negative zero.
+
+### Morse code
+
+The International Morse subset covers **A-Z**, **0-9**, and these punctuation marks: `. , ? ' / ( ) : = + - " @`. No accented letters, substitutions, prosigns, audio, or timing. A literal slash encodes as `-..-.`; a standalone `/` in Morse input separates words.
+
+Encode folds ASCII lowercase to uppercase, trims ASCII whitespace at the edges, and collapses internal whitespace runs to one word boundary. ASCII whitespace means space, tab, LF, VT, FF, and CR. Encoded letters use one ASCII space; words use ` / `. Decode accepts those ASCII whitespace characters between dot/dash codes and around the input, with a standalone `/` only between letter codes. Leading, trailing, consecutive, or attached slashes, unknown codes, Unicode dot/dash substitutes, and unsupported characters fail. Empty or ASCII-whitespace-only input returns empty text. Original case and spacing cannot be recovered.
+
+Inclusive limits: **100,000 UTF-16 text input units** for encode, at most **699,999 encoded output units** (six symbols plus separators per character); **700,000 Morse input units including whitespace** for decode, and **100,000 decoded text units**. Oversized runs fail without truncation. The core loads on run; copy and UTF-8 `.txt` download include the complete plain-text result. Content stays in tab memory, outside storage, routes, logs, and network requests.
 
 ### Unicode normalization
 

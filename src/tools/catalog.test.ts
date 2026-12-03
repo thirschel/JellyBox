@@ -3,6 +3,19 @@ import { DEFAULT_SETTINGS, INPUT_LIMIT, runTool, toolExample } from './catalog'
 import type { ToolSettings } from './catalog'
 
 describe('browser tool result contracts', () => {
+  it('runs both Morse examples through the lazy core and discloses case/spacing loss', async () => {
+    const encoded = await runTool('morse', toolExample('morse', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, morse: { direction: 'decode' } }
+    expect(toolExample('morse', settings)).toBe(encoded.text)
+    expect(encoded.message).toContain('Lossy')
+    expect(encoded.download).toBeUndefined()
+    const decoded = await runTool('morse', encoded.text, settings)
+    expect(decoded.text).toBe('HELLO, JELLYBOX.')
+    expect(decoded.message).toContain('cannot be recovered')
+    await expect(runTool('morse', '. / / .', settings)).rejects.toThrow('between letter codes')
+    expect((await runTool('morse', '', settings)).text).toBe('')
+  })
+
   it('normalizes the literal example with explicit forms and exports text without metrics in the payload', async () => {
     const input = toolExample('unicode-normalization', DEFAULT_SETTINGS)
     const result = await runTool('unicode-normalization', input, DEFAULT_SETTINGS)

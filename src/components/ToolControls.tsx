@@ -87,6 +87,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'rot13':
       return <p className="option-note stand-alone">Obfuscation only, not encryption. Rotates A-Z and a-z by 13 places; keeps all other Unicode, whitespace, and BOMs unchanged. Apply the same operation twice to restore text. Empty text is valid; unpaired surrogates are rejected.</p>
+    case 'morse':
+      return <>
+        <Select label="Operation" value={settings.morse.direction} options={directions} onChange={(direction) => update('morse', { direction })} />
+        <p className="option-note">International Morse: A-Z, 0-9, and {`. , ? ' / ( ) : = + - " @`}. <strong>Case and spacing are lossy:</strong> encode folds ASCII letters to uppercase and trims/collapses ASCII whitespace. Decode separates dot/dash letter codes with ASCII whitespace and words with a standalone "/"; no leading, trailing, or repeated "/". Unsupported text/codes fail. Empty input is valid; no audio or prosigns.</p>
+      </>
     case 'hex':
       return <>
         <Select label="Operation" value={settings.hex.direction} options={directions} onChange={(direction) => update('hex', { direction })} />
