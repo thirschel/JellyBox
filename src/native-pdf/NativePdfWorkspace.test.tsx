@@ -178,6 +178,7 @@ describe('consented native PDF workspaces', () => {
     expect(nativeFetch).not.toHaveBeenCalled()
     process()
     await ready()
+    expect(screen.queryByText(/not uploaded/i)).toBeNull()
     expect(descriptors).toEqual([{ operation: 'merge', inputs: [{ bytes: third.size }, { bytes: second.size }] }])
     expect(requests('PUT').map(([, init]) => init?.body)).toEqual([third, second])
     expect(requests('GET', '/result')).toHaveLength(0)

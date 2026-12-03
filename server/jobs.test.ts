@@ -56,9 +56,10 @@ async function complete(jobs: NativeJobs, id: string) {
 describe('bounded native lifecycle', () => {
   it('reserves both staging slots before upload and never grants another owner status or mutation access', async () => {
     const { jobs } = await setup()
-    const first = await create(jobs, NATIVE_LIMITS.fileBytes)
-    await create(jobs, NATIVE_LIMITS.fileBytes)
-    expect(jobs.accounting).toMatchObject({ slots: 2, reservedBytes: 96 * 1024 * 1024 })
+    const descriptor = { operation: 'merge', inputs: [{ bytes: NATIVE_LIMITS.fileBytes }, { bytes: NATIVE_LIMITS.fileBytes }] }
+    const first = await jobs.create(descriptor, OWNER)
+    await jobs.create(descriptor, OWNER)
+    expect(jobs.accounting).toMatchObject({ slots: 2, reservedBytes: 128 * 1024 * 1024 })
     await expect(create(jobs)).rejects.toMatchObject({ code: 'capacity' })
     await expect(jobs.status(first.job.id, WRONG)).rejects.toMatchObject({ code: 'job_unavailable' })
     await expect(jobs.delete(first.job.id, WRONG)).rejects.toMatchObject({ code: 'job_unavailable' })
@@ -100,12 +101,30 @@ describe('bounded native lifecycle', () => {
     const source = new PassThrough()
     source.write(PDF.subarray(0, 8))
     const writing = jobs.upload(created.job.id, OWNER, created.slots[0]?.id ?? '', source, PDF.length)
-    const rejected = expect(writing).rejects.toBeInstanceOf(NativePdfError)
+    const rejected = expect(writing).rejects.toMatchObject({ code: 'cancelled' })
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(await jobs.delete(created.job.id, OWNER)).toMatchObject({ cleanupConfirmed: true })
     await rejected
     expect(source.destroyed).toBe(true)
     expect(jobs.accounting.reservedBytes).toBe(0)
+  })
+
+  it('preserves the timeout reason when the deadline aborts an incomplete upload', async () => {
+    const { jobs } = await setup()
+    const created = await create(jobs)
+    const source = new PassThrough()
+    source.write(PDF.subarray(0, 8))
+    const writing = jobs.upload(created.job.id, OWNER, created.slots[0]?.id ?? '', source, PDF.length)
+    const rejected = expect(writing).rejects.toMatchObject({ code: 'timeout' })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(now + NATIVE_LIMITS.deadlineMs + 1)
+    try {
+      expect(await jobs.status(created.job.id, OWNER)).toMatchObject({
+        state: 'failed', cleanupConfirmed: true, error: { code: 'timeout' },
+      })
+      await rejected
+    } finally { clock.mockRestore() }
   })
 
   it('closes an active bounded result descriptor before confirming deletion', async () => {
@@ -153,6 +172,50 @@ describe('bounded native lifecycle', () => {
     expect(maximum).toBe(1)
   })
 
+  it('holds queued work and terminal status until cancellation filesystem cleanup confirms', async () => {
+    let starts = 0
+    const { jobs, spool } = await setup(async (request) => {
+      starts += 1
+      if (starts !== 1) return adapter(request)
+      return new Promise<never>((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => reject(new NativePdfError('cancelled')), { once: true })
+      })
+    })
+    const first = await create(jobs)
+    const second = await create(jobs)
+    await upload(jobs, first)
+    await upload(jobs, second)
+    await jobs.run(first.job.id, OWNER)
+    await jobs.run(second.job.id, OWNER)
+    const originalRemove = spool.removeJob.bind(spool)
+    let release!: () => void
+    let entered!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const removing = new Promise<void>((resolve) => { entered = resolve })
+    vi.spyOn(spool, 'removeJob').mockImplementationOnce(async (id) => {
+      entered()
+      await gate
+      await originalRemove(id)
+    })
+    const deleting = jobs.delete(first.job.id, OWNER)
+    let observed: Promise<Awaited<ReturnType<NativeJobs['status']>>> | undefined
+    try {
+      await removing
+      let published = false
+      observed = jobs.status(first.job.id, OWNER).then((status) => { published = true; return status })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(starts).toBe(1)
+      expect(published).toBe(false)
+      release()
+      expect(await deleting).toMatchObject({ state: 'cancelled', cleanupConfirmed: true })
+      expect(await observed).toMatchObject({ state: 'cancelled', cleanupConfirmed: true })
+    } finally {
+      release()
+      await deleting
+      if (observed) await observed
+    }
+  })
+
   it('expires both staging deadlines and completed artifacts using actual elapsed limits', async () => {
     const { jobs } = await setup()
     const staging = await create(jobs)
@@ -192,8 +255,12 @@ describe('bounded native lifecycle', () => {
     expect(await jobs.status(created.job.id, OWNER)).toMatchObject({ cleanupConfirmed: false, error: { code: 'cleanup_failed' } })
     await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
     failure.mockRestore()
-    await jobs.delete(created.job.id, OWNER)
+    expect(await jobs.delete(created.job.id, OWNER)).toMatchObject({
+      state: 'cancelled', cleanupConfirmed: true, error: { code: 'cancelled' },
+    })
     expect(jobs.accounting.reservedBytes).toBe(0)
+    expect(jobs.healthy).toBe(true)
+    await create(jobs)
   })
 
   it('does not release native capacity or files when process-tree reaping is unconfirmed', async () => {
@@ -209,5 +276,79 @@ describe('bounded native lifecycle', () => {
     expect(removing).not.toHaveBeenCalled()
     await expect(jobs.delete(created.job.id, OWNER)).rejects.toMatchObject({ code: 'cleanup_failed' })
     await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
+  })
+
+  it('resumes an already-consented queue only after the last transient cleanup failure recovers', async () => {
+    let starts = 0
+    const { jobs, spool } = await setup(async (request) => {
+      starts += 1
+      if (starts !== 1) return adapter(request)
+      return new Promise<never>((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => reject(new NativePdfError('cancelled')), { once: true })
+      })
+    })
+    const first = await create(jobs)
+    const second = await create(jobs)
+    await upload(jobs, first)
+    await upload(jobs, second)
+    await jobs.run(first.job.id, OWNER)
+    await jobs.run(second.job.id, OWNER)
+    const failure = vi.spyOn(spool, 'removeJob').mockRejectedValueOnce(new Error('synthetic transient filesystem failure'))
+    await expect(jobs.delete(first.job.id, OWNER)).rejects.toMatchObject({ code: 'cleanup_failed' })
+    expect(jobs.healthy).toBe(false)
+    expect(starts).toBe(1)
+    failure.mockRestore()
+    await jobs.delete(first.job.id, OWNER)
+    expect(jobs.healthy).toBe(true)
+    expect((await complete(jobs, second.job.id)).state).toBe('complete')
+    expect(starts).toBe(2)
+  })
+
+  it('does not resume processing while any other filesystem cleanup remains unconfirmed', async () => {
+    const { jobs, spool } = await setup()
+    const first = await create(jobs)
+    const second = await create(jobs)
+    const failure = vi.spyOn(spool, 'removeJob')
+      .mockRejectedValueOnce(new Error('synthetic first cleanup failure'))
+      .mockRejectedValueOnce(new Error('synthetic second cleanup failure'))
+    const attempts = await Promise.allSettled([jobs.delete(first.job.id, OWNER), jobs.delete(second.job.id, OWNER)])
+    expect(attempts.every((attempt) => attempt.status === 'rejected')).toBe(true)
+    failure.mockRestore()
+    await jobs.delete(first.job.id, OWNER)
+    expect(jobs.healthy).toBe(false)
+    await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
+    await jobs.delete(second.job.id, OWNER)
+    expect(jobs.healthy).toBe(true)
+    expect(jobs.accounting.slots).toBe(0)
+  })
+
+  it('never clears a failed create rollback latch when another known job cleans successfully', async () => {
+    const { jobs, spool } = await setup(adapter, true)
+    const existing = await create(jobs)
+    const making = vi.spyOn(spool, 'createJob').mockRejectedValueOnce(new Error('synthetic create failure'))
+    const removing = vi.spyOn(spool, 'removeJob').mockRejectedValueOnce(new Error('synthetic rollback failure'))
+    await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
+    making.mockRestore()
+    removing.mockRestore()
+    await jobs.delete(existing.job.id, OWNER)
+    expect(jobs.healthy).toBe(false)
+    await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
+  })
+
+  it('fails and removes an owner job for an inconsistent upload slot without affecting another owner', async () => {
+    const { jobs } = await setup()
+    const created = await create(jobs)
+    await upload(jobs, created)
+    const slot = created.slots[0]?.id ?? ''
+    const unknown = `${slot[0] === 'a' ? 'b' : 'a'}${slot.slice(1)}`
+    await expect(jobs.upload(created.job.id, WRONG, unknown, Readable.from([PDF]), PDF.length))
+      .rejects.toMatchObject({ code: 'job_unavailable' })
+    expect((await jobs.status(created.job.id, OWNER)).state).toBe('staging')
+    await expect(jobs.upload(created.job.id, OWNER, unknown, Readable.from([PDF]), PDF.length))
+      .rejects.toMatchObject({ code: 'job_unavailable' })
+    expect(await jobs.status(created.job.id, OWNER)).toMatchObject({
+      state: 'failed', cleanupConfirmed: true, error: { code: 'upload_failed' },
+    })
+    expect(jobs.accounting.reservedBytes).toBe(0)
   })
 })
