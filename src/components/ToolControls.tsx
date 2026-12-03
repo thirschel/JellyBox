@@ -301,6 +301,8 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'chmod':
       return <p className="option-note stand-alone">Enter 3/4 octal digits or exactly 9 symbolic positions, without a file-type prefix. s/S sets setuid or setgid in user/group execute positions; t/T sets sticky in the other execute position. Lowercase includes execute; uppercase does not. Surrounding ASCII whitespace is trimmed. No commands, umask calculation, or filesystem access.</p>
+    case 'ipv4-cidr':
+      return <p className="option-note stand-alone">IPv4 only, with /0 through /32; plain IPv4 means /32. No leading zeros or netmask notation. Surrounding ASCII whitespace is trimmed. Host bits normalize to the network. /31 has two RFC 3021 hosts; /32 has one host; neither has a directed broadcast. Counts include reserved addresses. No DNS, scans, or network access.</p>
     case 'number-base':
       return <>
         <NumberField label="Source base" value={settings['number-base'].from} minimum={2} maximum={36} onChange={(from) => update('number-base', { ...settings['number-base'], from })} />

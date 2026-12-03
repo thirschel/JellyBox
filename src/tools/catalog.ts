@@ -78,6 +78,7 @@ export const TEXT_TOOLS = [
   { id: 'mime-http', name: 'MIME / HTTP reference', glyph: 'M/H', category: 'Data', description: 'Look up common MIME types, extension associations, HTTP status codes, and methods in a curated offline reference.', action: 'Look up reference', hasInput: true, inputHint: 'Up to 256 input UTF-16 code units, including surrounding ASCII whitespace; 32,768 complete JSON output code units. Empty input exports the selected bundled table.' },
   { id: 'semver', name: 'SemVer calculator', glyph: '1.2', category: 'Data', description: 'Parse, compare, or increment strict SemVer 2.0.0 versions without rounding large components. No ranges.', action: 'Calculate version', hasInput: true, inputHint: 'Inclusive limits: 4,096 total input code units; 1,024 per version; 128 ASCII characters per component/identifier; 32,768 complete JSON output code units.' },
   { id: 'chmod', name: 'chmod calculator', glyph: 'rwx', category: 'Data', description: 'Convert octal or symbolic Unix permission bits, including setuid, setgid, and sticky bits. No filesystem operations.', action: 'Calculate permissions', hasInput: true, inputHint: 'Enter 3/4 octal digits or exactly 9 permission characters. Inclusive limits: 64 input and 4,096 complete JSON output UTF-16 code units.' },
+  { id: 'ipv4-cidr', name: 'IPv4 / CIDR calculator', glyph: '/24', category: 'Data', description: 'Calculate IPv4 subnet boundaries, masks, and address/host ranges locally, including /31 and /32. No DNS or network access.', action: 'Calculate subnet', hasInput: true, inputHint: 'Four decimal octets with optional /0 through /32; plain IPv4 means /32. Inclusive limits: 64 input and 4,096 complete JSON output UTF-16 code units.' },
 ] as const satisfies readonly {
   id: string
   name: string
@@ -141,6 +142,7 @@ export interface ToolSettings {
   'mime-http': { mode: ReferenceMode }
   semver: { operation: SemverOperation }
   chmod: Record<string, never>
+  'ipv4-cidr': Record<string, never>
 }
 
 export const DEFAULT_SETTINGS: ToolSettings = {
@@ -185,6 +187,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'mime-http': { mode: 'extension' },
   semver: { operation: 'parse' },
   chmod: {},
+  'ipv4-cidr': {},
 }
 
 export interface ToolResult {
@@ -487,6 +490,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         download: { extension: 'json', mimeType: 'application/json' },
       }
     }
+    case 'ipv4-cidr': {
+      const { calculateIpv4Cidr } = await import('./ipv4-cidr')
+      return {
+        text: calculateIpv4Cidr(input),
+        message: 'normalizedCidr clears host bits; hostBitsSet reports that change. /31 counts both RFC 3021 endpoints; /32 counts one host. broadcast is null for /31 and /32. Counts include special-purpose addresses, not a guarantee of availability or routability.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
   }
 }
 
@@ -547,6 +558,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       }
     case 'semver': return settings.semver.operation === 'compare' ? '1.0.0-rc.1\n1.0.0' : '1.2.3-rc.1+build.007'
     case 'chmod': return '4755'
+    case 'ipv4-cidr': return '192.0.2.129/24'
     case 'uuid':
     case 'random-string':
     case 'password': return ''
