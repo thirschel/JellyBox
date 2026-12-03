@@ -1,6 +1,6 @@
 # Jellybox
 
-Seventeen browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
+Twenty browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
 
 ## Run locally
 
@@ -61,6 +61,9 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | CSV workspace | Local UTF-8 CSV/TSV with a required header row, substring filtering, exact-row deduplication, stable text sorting, bounded table previews, and full CSV/JSON Blob downloads. Preserves string values, whitespace, leading zeros, large IDs, and embedded separators/newlines. |
 | File inspector | Metadata, declared MIME, a signature hint, and a hexadecimal/printable-ASCII view of at most the first 256 bytes. Recognizes PNG, JPEG, GIF87a/GIF89a, PDF, ZIP, gzip, WebP, and WAV headers. Reports other or truncated signatures as unknown. A matching signature does not establish a valid complete format or distinguish ZIP-based formats. No decompression or complex format decoding. |
 | File checksum | SHA-256, SHA-384, SHA-512 as lowercase hexadecimal digests of the original file bytes, including binary, non-UTF-8, and empty files. Does not decode or re-encode text. Requires HTTPS or localhost and Web Crypto in the worker. |
+| Image resize | Static PNG, JPEG, or WebP fitted inside explicit maximum width and height, preserving aspect ratio with integer pixel rounding. No enlargement by default; optional enlargement still obeys output limits. Re-encodes to the source format unless another format is explicitly chosen. |
+| Image convert | Explicit PNG, JPEG, or WebP output, preserving oriented dimensions. JPEG flattens transparency onto a labelled white background. PNG / WebP preserve alpha as supported by the browser. |
+| Image compress | Re-encodes at the original oriented dimensions. Quality 1-100 applies to JPEG / WebP only. PNG is a re-encode with no guaranteed saving; converting PNG to JPEG / WebP requires an explicit format choice. Reports actual original and output byte sizes, including larger-output and no-reduction outcomes. Never substitutes the original file as a pretend compression result. |
 
 The password symbol group is `!@#$%^&*()-_=+[]{};:,.?/`. Jellybox includes only the groups you select; generated passwords have no external strength rating.
 
@@ -72,7 +75,7 @@ YAML/JSON conversion preserves data rather than source formatting, comments, esc
 
 ### Local files and browser support
 
-Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. File inspector and File checksum accept any file type; declared MIME and the filename extension do not prove the contents. Jellybox rejects folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid for inspection and checksums; CSV requires a header. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
+Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. File inspector and File checksum accept any file type; declared MIME and the filename extension do not prove the contents. Jellybox rejects folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid for inspection and checksums; CSV requires a header, and image processing requires a supported nonempty image. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
 
 The conservative byte cap applies to these file workspaces. Web Crypto needs a whole-file buffer and can allocate additional internal copies, so even these bounded files use more memory than their byte size. The inspector reads only a 256-byte slice. CSV keeps bounded source text and parsed rows inside its worker. Jellybox does not promise streaming or large-file processing.
 
@@ -84,7 +87,7 @@ The conservative byte cap applies to these file workspaces. Web Crypto needs a w
 | File checksums | HTTPS or localhost with `crypto.subtle.digest` in the browser and worker. Plain HTTP LAN access commonly lacks this capability; use an HTTPS reverse proxy. |
 | File paste | Browser/OS support for files in clipboard paste events. Use Open file or drop if your browser exposes only text. Jellybox does not read the clipboard in the background. |
 
-Each run uses one short-lived worker with a **30-second limit**. Cancel terminates it; selection/algorithm changes and tool navigation also terminate it and discard stale messages. The UI reports read/inspection/digest stages, not invented byte percentages: Web Crypto exposes no digest progress events. Inspector reports have an 8,192-code-unit output cap. Failures stay visible with recovery guidance.
+Each run uses one short-lived worker with a **30-second limit**. Cancel terminates it; selection/options changes and tool navigation also terminate it and discard stale messages. The UI reports named processing stages, not invented byte percentages: Web Crypto exposes no digest progress events. Inspector reports have an 8,192-code-unit output cap. Failures stay visible with recovery guidance.
 
 `src/workers/useLocalWorker.ts` shares this lifecycle without moving processing onto the main thread. Use a stable module-level `LocalWorkerAdapter<Operation, Result, Stage>` with `createWorker()`, throwing `validateRequest(operation)`, and an `isResponse(unknown)` type guard. Requests add an `id` to an operation with a `tool` identifier; replies carry that `id` and `tool` plus a stage, result, or visible error. The hook returns `{ state, run, cancel, reset }` and exports `LocalWorkerRequest`, `LocalWorkerResponse`, `LocalProcessingState`, and `LOCAL_TASK_TIMEOUT_MS`. Progress and ordinary rerenders do not restart its absolute deadline. `useFileWorker`, `FileProcessingState`, and `FILE_TASK_TIMEOUT_MS` remain compatibility APIs. `FileIntake` accepts optional picker-only `accept` and explanatory `typeHint` props; callers must still validate actual file bytes and types.
 
@@ -116,17 +119,39 @@ Downloads contain **all transformed rows and full values**, not just the preview
 
 **Spreadsheet warning:** spreadsheet applications may execute formula-like CSV fields. Jellybox preserves raw values by default. An unchecked-by-default option prefixes headers and cells beginning with `=`, `+`, `-`, `@`, tab, or CR with an apostrophe in CSV downloads only. If prefixing would create duplicate headers, the export fails with guidance to choose raw CSV or JSON. It does not claim complete spreadsheet safety, including for fields with leading whitespace. JSON remains raw data regardless of this option. Open only data you trust.
 
-Image/media editing, archive editors, heavy PDF/Office processing, native engines, and server jobs remain outside this slice.
+### Local image limits and fidelity
+
+The three image workspaces support **static PNG, JPEG, and WebP only**, detected from file bytes. SVG, GIF (including single-frame GIF), AVIF, HEIC, unsupported formats, APNG, and animated WebP are rejected explicitly. Picker filters and MIME / filename hints are not validation. Before any decoding or preview, a metadata probe plus bounded container checks validate dimensions and reject detected animation. Decoded and encoded dimensions are checked again. No raw selected file becomes an image URL.
+
+| Image resource | Inclusive limit |
+| --- | --- |
+| Input file | 16 MiB / 16,777,216 bytes |
+| Coded source, oriented source, decoded image, and output | 16,000,000 pixels total; 8,192 pixels per side |
+| Encoded output | 32 MiB / 33,554,432 bytes |
+| Processed-output thumbnail | Fits within 1,024 x 1,024 pixels; 8 MiB encoded PNG cap |
+| Processing | One active dedicated worker; 30-second absolute deadline, not extended by progress |
+
+These are conservative admission limits, **not a promise of low peak memory**. A 16-million-pixel 8-bit RGBA raster alone needs about 64 MB; decoders, canvases, encoded buffers, thumbnails, and browser-internal copies can use several times that. Small compressed files can still require substantial memory. Lower dimensions or input size if a browser cannot complete the job.
+
+Workers feature-detect `createImageBitmap`, `OffscreenCanvas`, 2D contexts, and `convertToBlob`. Unsupported browsers receive an error; there is no upload, native engine, or main-thread processing fallback. Each output is newly encoded, and its actual Blob MIME and byte signature / dimensions must match the requested format. A browser returning PNG for an unsupported JPEG / WebP encoder is rejected rather than relabelled.
+
+JPEG EXIF orientation is applied intentionally using `createImageBitmap` with `imageOrientation: 'from-image'`; displayed source dimensions include orientation. Canvas outputs are browser-produced 8-bit / sRGB-style re-encodes. Original metadata, EXIF, profiles, wide-gamut fidelity, and original-file losslessness are not promised. JPEG uses an explicit white background for alpha. Output quality and byte size depend on the browser encoder; PNG ignores the lossy-quality control and may grow.
+
+PNG `eXIf` orientation must precede image data. This v1 rejects later PNG EXIF chunks because browsers can ignore their orientation, including mirrors that leave dimensions unchanged. It also rejects PNG XMP / raw-profile metadata and WebP EXIF / XMP metadata rather than guessing orientation. JPEG support covers baseline / extended-sequential / progressive frame markers (SOF C0 / C1 / C2), not zero-height / DNL images. Header checks do not prove CRC or compressed-data validity; the browser must still decode the admitted image.
+
+Only a bounded thumbnail of the **encoded output** is previewed. Full output bytes are available through a local download; originals are not modified. ImageBitmaps are closed and canvas backing stores released on success or failure. Worker termination releases pending work on cancel, changed selection / options, navigation, timeout, or unmount. Preview and download Blob URLs are owned by the current result and revoked when it is cleared or the workspace unmounts. Filenames, image options, bytes, and results are never persisted.
+
+Crop / rotation editors, batch / ZIP exports, metadata editors, other media formats, CSV editing / charts, archive editors, heavy PDF / Office processing, native engines, and server jobs remain outside this slice.
 
 ## Privacy and browser behavior
 
 Jellybox keeps input, selected files, filenames, metadata, bytes, and results in tab/worker memory. It clears file selection and results when you change files or tools; changing the checksum algorithm clears the result. It does not put this data in routes, storage, server requests, logs, or application history. Browser storage contains only theme and favorite tool identifiers. Search terms also stay in memory. There is no file cache, IndexedDB history, or service worker.
 
-Copy writes the result to your clipboard only when you choose Copy. Download, PNG, and SVG actions create local result files only when you choose them. Jellybox releases its download URLs on expiry, result changes, and navigation. Your browser, OS clipboard, downloads, extensions, and a compromised host have their own behavior; Jellybox does not control those systems.
+Copy writes the result to your clipboard only when you choose Copy. Download, PNG, and SVG actions create local result files only when you choose them. Text, QR, and CSV download URLs expire after one second or clear earlier on result changes/navigation; image preview/download URLs live only with the current result. Your browser, OS clipboard, downloads, extensions, and a compromised host have their own behavior; Jellybox does not control those systems.
 
-The production server blocks application network connections through `connect-src 'none'`, permits workers only through `worker-src 'self'`, and loads scripts, styles, fonts, and images only from its own origin. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
+The production server blocks application network connections through `connect-src 'none'` and permits workers only through `worker-src 'self'`. Scripts, styles, and fonts load only from its own origin; `img-src 'self' blob:` additionally allows locally generated validated output thumbnails. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
 
-The browser bundle includes `qrcode` (MIT) for encoding, `yaml` (ISC) for parsing/serialization, and `papaparse` (MIT) inside the CSV worker. They run locally; the QR preview uses inline generated geometry rather than a remote image or QR service.
+The browser bundle includes `qrcode` (MIT) for QR encoding, `yaml` (ISC) for parsing/serialization, `papaparse` (MIT) inside the CSV worker, and `image-size` (MIT) for metadata-only image dimensions/orientation. All run locally. Image decoding/encoding uses browser APIs, not a bundled native codec; the QR preview uses inline generated geometry rather than a remote image or QR service.
 
 Browser dependency notices ship at `/third-party-notices.txt`; their source is `public/third-party-notices.txt`.
 
@@ -136,6 +161,7 @@ Browser dependency notices ship at `/third-party-notices.txt`; their source is `
 - `src/files`: file validation/inspection/checksum core, typed dedicated-worker messages, catalog, and bounded worker lifecycle.
 - `src/csv`: strict UTF-8 CSV/TSV core, bounded transforms/exports, worker protocol/adapter, catalog, and table workspace.
 - `src/workers`: shared short-lived worker lifecycle with absolute deadlines, cancellation, and stale-response protection.
+- `src/images`: predecode format / resource probes, bounded image pipeline, image protocol / worker, and catalog.
 - `src/components`: shared tool controls, text and file workspaces, result handling, and local copy/download actions.
 - `src/App.tsx`: discovery, hash-fragment tool navigation, responsive shell, favorites, and theme.
 - `nginx.conf` and `Dockerfile`: static-only production boundary and health check.

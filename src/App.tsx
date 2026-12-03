@@ -8,6 +8,8 @@ import { FileWorkspace } from './components/FileWorkspace'
 import { isFileTool } from './files/catalog'
 import { CsvWorkspace } from './csv/CsvWorkspace'
 import { isCsvTool } from './csv/catalog'
+import { ImageWorkspace } from './components/ImageWorkspace'
+import { isImageTool } from './images/catalog'
 
 function activeTool() {
   const id = window.location.hash.slice(1) || 'json'
@@ -137,7 +139,10 @@ export default function App() {
             </div>
             <button className={`button favorite-button${isFavorite ? ' is-favorite' : ''}`} type="button" aria-pressed={isFavorite} aria-label={`${isFavorite ? 'Remove' : 'Add'} ${tool.name} ${isFavorite ? 'from' : 'to'} favorites`} onClick={() => toggleFavorite(tool.id)}><Icon name="star" /><span>{isFavorite ? 'Favorited' : 'Favorite'}</span></button>
           </header>
-          {isFileTool(tool) ? <FileWorkspace tool={tool} key={tool.id} /> : isCsvTool(tool) ? <CsvWorkspace tool={tool} key={tool.id} /> : <ToolWorkspace tool={tool} key={tool.id} />}
+          {isFileTool(tool) ? <FileWorkspace tool={tool} key={tool.id} />
+            : isImageTool(tool) ? <ImageWorkspace tool={tool} key={tool.id} />
+              : isCsvTool(tool) ? <CsvWorkspace tool={tool} key={tool.id} />
+                : <ToolWorkspace tool={tool} key={tool.id} />}
           <footer className="workspace-footer">
             <Icon name="shield" />
             <p>Jellybox keeps tool content in this tab&apos;s memory. It does not send it to a server or save it. Only theme and favorites use browser storage. Switching tools clears your input and result.</p>

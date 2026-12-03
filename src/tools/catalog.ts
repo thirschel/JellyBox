@@ -8,6 +8,7 @@ import { convertTimestamp } from './timestamp'
 import type { TimestampSource } from './timestamp'
 import { FILE_TOOLS } from '../files/catalog'
 import { CSV_TOOLS } from '../csv/catalog'
+import { IMAGE_TOOLS } from '../images/catalog'
 import { generateQr } from './qr'
 import type { QrCode, QrDimension } from './qr'
 import { convertUnits, defaultUnitPair, UNIT_CONVERSION_NOTE } from './units'
@@ -16,7 +17,7 @@ import { decodeJwt } from './jwt'
 import { convertYaml } from './yaml'
 import type { YamlDirection } from './yaml'
 
-export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files'] as const
+export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
 
 export const TEXT_TOOLS = [
@@ -45,7 +46,7 @@ export const TEXT_TOOLS = [
   inputHint?: string
 }[]
 
-export const TOOLS = [...TEXT_TOOLS, ...FILE_TOOLS, ...CSV_TOOLS] as const
+export const TOOLS = [...TEXT_TOOLS, ...FILE_TOOLS, ...IMAGE_TOOLS, ...CSV_TOOLS] as const
 export type TextTool = typeof TEXT_TOOLS[number]
 export type TextToolId = TextTool['id']
 export type Tool = typeof TOOLS[number]

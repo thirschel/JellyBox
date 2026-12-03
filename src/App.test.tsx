@@ -73,6 +73,24 @@ describe('workspace interactions and privacy', () => {
     expect((screen.getByRole('textbox', { name: 'Input' }) as HTMLTextAreaElement).value).toBe('')
   })
 
+  it.each([
+    ['Image resize', 'Image input'],
+    ['Image convert', 'Image input'],
+    ['Image compress', 'Image input'],
+    ['CSV workspace', 'CSV file input'],
+  ])('opens %s in its local-file workspace and discards prior text input', async (name, inputRegion) => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), 'discard on file navigation')
+    await user.click(screen.getByRole('link', { name }))
+    await screen.findByRole('heading', { name, level: 1 })
+    expect(screen.getByRole('region', { name: inputRegion }).querySelector('input[type="file"]')).not.toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Input' })).toBeNull()
+    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect((screen.getByRole('textbox', { name: 'Input' }) as HTMLTextAreaElement).value).toBe('')
+  })
+
   it('does not replace blank generation fields with defaults', async () => {
     const user = userEvent.setup()
     window.history.replaceState(null, '', '/#uuid')

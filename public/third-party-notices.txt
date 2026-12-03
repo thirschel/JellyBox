@@ -17,6 +17,9 @@ Copyright (c) 2012 Ryan Day
 PapaParse:
 Copyright (c) 2015 Matthew Holt
 
+image-size:
+Copyright (c) 2013-Present Aditya Yadav, http://netroy.in
+
 dijkstrajs:
 Dijkstra path-finding functions. Adapted from the Dijkstar Python project.
 Copyright (C) 2008 Wyatt Baldwin <self@wyattbaldwin.com>
