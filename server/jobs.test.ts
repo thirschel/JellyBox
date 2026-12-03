@@ -14,24 +14,26 @@ const PDF = Buffer.from('%PDF-1.7\nsynthetic source\n%%EOF\n')
 const OUTPUT = Buffer.from('%PDF-1.7\nsynthetic result\n%%EOF\n')
 const OWNER = randomBytes(32).toString('base64url')
 const WRONG = randomBytes(32).toString('base64url')
-const resources: { root: string; jobs: NativeJobs }[] = []
+const resources: { root: string; jobs: NativeJobs; expectCloseFailure: boolean }[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
-  for (const { root, jobs } of resources.splice(0)) {
-    await jobs.close()
-    await rm(root, { recursive: true, force: true })
+  for (const { root, jobs, expectCloseFailure } of resources.splice(0)) {
+    try {
+      if (expectCloseFailure) await expect(jobs.close()).rejects.toMatchObject({ code: 'cleanup_failed' })
+      else await jobs.close()
+    } finally { await rm(root, { recursive: true, force: true }) }
   }
 })
 const adapter: NativePdfAdapter = async ({ outputPath }) => {
   await writeFile(outputPath, OUTPUT, { mode: 0o600, flag: 'wx' })
   return { bytes: OUTPUT.length, pages: 1, inputPages: [1], engineVersion: 'qpdf 12.2.0', policy: PDF_POLICY }
 }
-async function setup(run: NativePdfAdapter = adapter) {
+async function setup(run: NativePdfAdapter = adapter, expectCloseFailure = false) {
   const root = await mkdtemp(join(tmpdir(), 'jellybox-jobs-test-'))
   const spool = new PrivateSpool(root)
   await spool.initialize()
   const jobs = new NativeJobs(spool, run)
-  resources.push({ root, jobs })
+  resources.push({ root, jobs, expectCloseFailure })
   return { root, spool, jobs }
 }
 function create(jobs: NativeJobs, bytes = PDF.length) {
@@ -192,5 +194,20 @@ describe('bounded native lifecycle', () => {
     failure.mockRestore()
     await jobs.delete(created.job.id, OWNER)
     expect(jobs.accounting.reservedBytes).toBe(0)
+  })
+
+  it('does not release native capacity or files when process-tree reaping is unconfirmed', async () => {
+    const { jobs, spool } = await setup(async () => { throw new NativePdfError('cleanup_failed') }, true)
+    const removing = vi.spyOn(spool, 'removeJob')
+    const created = await create(jobs)
+    await upload(jobs, created)
+    await jobs.run(created.job.id, OWNER)
+    const state = await complete(jobs, created.job.id)
+    expect(jobs.healthy).toBe(false)
+    expect(state).toMatchObject({ state: 'failed', cleanupConfirmed: false, error: { code: 'cleanup_failed' } })
+    expect(jobs.accounting.slots).toBe(1)
+    expect(removing).not.toHaveBeenCalled()
+    await expect(jobs.delete(created.job.id, OWNER)).rejects.toMatchObject({ code: 'cleanup_failed' })
+    await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
   })
 })

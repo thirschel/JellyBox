@@ -1,17 +1,17 @@
 # Jellybox
 
-Browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
+Jellybox has 24 browser-local workspaces and three consent-gated native PDF tools in one React/TypeScript application. A small Node.js 24 service serves the assets and a same-origin PDF API. Browser tools keep their inputs local; native PDF tools upload selected PDFs to this server after an explicit action and fresh consent. Jellybox has no accounts, database, or telemetry.
 
-## Run locally
+## Browser-only development
 
-Use Node.js 22.12+ or 24+. Node.js 24 LTS matches the container build.
+Use Node.js 24 to match the production runtime. The existing browser development path also supports the Node.js versions in `package.json`.
 
 ```powershell
 npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the localhost URL that Vite prints. For a production build:
+Open the localhost URL that Vite prints. Vite development and preview serve the browser tools; they do not start or proxy the native API.
 
 ```powershell
 npm test
@@ -19,30 +19,65 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
+## Native service development
+
+Use Linux, Node.js 24, qpdf 12.2.0 at `/usr/bin/qpdf`, and util-linux `prlimit` at `/usr/bin/prlimit`. Run from the repository root so the service can read `dist`. Build before starting Node:
+
+```sh
+npm run build
+install -d -m 0700 "$HOME/.local/state/jellybox-dev/jobs"
+JELLYBOX_SPOOL="$HOME/.local/state/jellybox-dev/jobs" \
+  node --max-old-space-size=96 build/server/index.js
+```
+
+Standalone Node defaults to `JELLYBOX_BIND=127.0.0.1`, `PORT=8080`, and `JELLYBOX_SPOOL=/var/lib/jellybox/jobs`. The example overrides the spool with a private directory you own. That development directory uses disk, not bounded tmpfs, and the standalone command does not apply the container resource/isolation controls. Use synthetic PDFs for development; use Compose to exercise the shipped Linux environment. Windows/macOS users can run the native service through Docker.
+
+`npm run build` checks both TypeScript projects and produces `dist`, `build/server/index.js`, and compiled shared code under `build/shared`. No production npm install or HTTP framework is needed by the server.
+
 ## Run in Docker
 
-Run these commands from this directory. The runtime serves static files on port 8080 as UID/GID 101, with no application backend.
+Use the supplied Compose file as the canonical hardened recipe. Run these PowerShell commands from this directory:
 
 ```powershell
-docker build -t jellybox:local .
-docker run --name jellybox --detach --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m --cap-drop=ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 jellybox:local
-curl.exe --fail http://localhost:8080/healthz
+$env:JELLYBOX_HOST_PORT = "8080"
+docker compose -p jellybox-native up --build --detach --wait
+curl.exe --fail "http://localhost:$env:JELLYBOX_HOST_PORT/healthz"
 ```
 
-This example publishes only to the local machine. Open `http://localhost:8080`. `GET /healthz` returns `ok`; other routes serve static assets only. Tools use URL fragments such as `/#json`, so unknown paths and `/api/*` return 404 rather than a pretend API response. The Docker health check probes `/healthz`.
+Open `http://localhost:8080`, or choose another unused host port through `JELLYBOX_HOST_PORT`. Compose binds the published port to **127.0.0.1 only**; Node listens on port **8080 inside** the container. Host validation accepts `localhost`, `127.0.0.1`, or `[::1]` with a valid external port, and mutations must match that external origin. Changing the host port does not require changing the internal `PORT`.
 
-To stop and remove only this named container:
+| Runtime control | Compose/image setting |
+| --- | --- |
+| Identity and filesystem | UID/GID 1000:1000, read-only root filesystem, restrictive `0077` umask |
+| Writable job storage | Dedicated private **160 MiB tmpfs** at `/var/lib/jellybox/jobs`, mode 0700, UID/GID 1000:1000, `noexec,nosuid,nodev`; no persistent job volume |
+| Privileges and processes | All capabilities dropped, `no-new-privileges`, **64 PIDs**, image-provided `tini` as PID 1 for signal forwarding and orphan reaping |
+| CPU and memory | **1 CPU**, **768 MiB** memory, equal memory-plus-swap limit so no additional swap, Node old-space heap cap **96 MiB** |
+
+These are ceilings, not measured low-memory guarantees. Node's old-space cap does not bound total RSS, native allocations, subprocesses, or tmpfs usage. The image contains qpdf as its only PDF engine, with its linked distribution libraries. It installs no Office suite, Poppler, fonts, or browser tooling.
+
+The service and qpdf share a UID/container trust domain. These controls are **not an Internet-facing or multi-tenant native-code sandbox**. Do not publish a LAN/wildcard interface or expose an unauthenticated reverse proxy. Adding authenticated HTTPS alone would not establish native-code isolation; broader exposure needs a separate design. `localhost` supplies the browser secure context needed by Web Crypto and clipboard features. Jellybox reports missing browser capabilities instead of using weaker randomness.
+
+To stop and remove only this Compose project's containers and network:
 
 ```powershell
-docker stop jellybox
-docker rm jellybox
+docker compose -p jellybox-native down
 ```
 
-Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually withhold Web Crypto hashing and clipboard access on plain HTTP LAN addresses. `localhost` counts as a secure context in current browsers. UUID and password generation require `crypto.getRandomValues`; Jellybox reports missing browser capabilities instead of using a weaker random source. The container does not create certificates or change host settings.
+Stopping/restarting invalidates in-memory jobs; tmpfs does not provide persistent artifact storage. File removal and tmpfs teardown do not promise secure erasure.
+
+### Same-origin static and API boundary
+
+One Node listener replaces the previous Nginx runtime. `nginx.conf` remains as static-parity reference material; the image does not copy or run it. Static assets keep their MIME types, GET/HEAD support, security headers, one-year asset caching, and uncached HTML. `/healthz` returns status 200, `text/plain`, and the exact body `ok\n`; the Docker health check verifies it.
+
+Tools use URL fragments such as `/#json` and `/#pdf-merge`. Unknown static paths return a real 404, without an SPA fallback. Only `/api/native/v1` contains native routes. `/api/jobs`, `/api/files`, and unrelated `/api/*` return 404. Unknown native routes return 404 after the API request guards pass; rejected native requests can fail those guards before routing.
+
+The native API supports bounded create/upload/run/status/cancel/result operations, not arbitrary commands, filenames, or filesystem paths. Each action uses a fresh bearer capability kept in tab memory, not URLs, cookies, or browser storage; the server keeps its digest. Host/Origin checks and the `X-Jellybox-Native: 1` header restrict browser requests to the intended loopback origin; mutations require an exact matching Origin. The service sends no CORS allowances and does not trust forwarded headers.
 
 ## Workspaces and boundaries
 
-| Workspace | Supported behavior |
+The following 24 workspaces process inputs in the browser. Their worker and local-download APIs remain unchanged.
+
+| Browser workspace | Supported behavior |
 | --- | --- |
 | JSON | Format with 2 spaces, 4 spaces, or tabs; minify; validate syntax. Preserves number spelling, string escapes, and duplicate keys instead of parsing and reserializing values. |
 | Base64 | Standard padded Base64 for UTF-8 text. Decoding ignores ASCII spaces, tabs, CR, and LF; rejects noncanonical padding, invalid UTF-8, and the URL-safe alphabet. Preserves a leading Unicode BOM. |
@@ -127,7 +162,7 @@ There is no extract-all, server filesystem write, archive editing, password reco
 
 ### Local files and browser support
 
-Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. The separate ZIP creator intake is the only multi-file exception: explicit selection/drop of up to 50 individual files and 16 MiB in total, without folders or paste. File inspector and File checksum accept any file type; declared MIME and the filename extension do not prove the contents. Single-file workspaces reject folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid for inspection and checksums; CSV requires a header, and image processing requires a supported nonempty image. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
+These intake rules apply to the browser file tools. Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. The browser ZIP creator has a separate multi-file intake: explicit selection/drop of up to 50 individual files and 16 MiB in total, without folders or paste. Native PDF intake has its own rules below. File inspector and File checksum accept any file type; declared MIME and the filename extension do not prove the contents. Single-file browser workspaces reject folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid for inspection and checksums; CSV requires a header, and image processing requires a supported nonempty image. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
 
 The conservative byte cap applies to these file workspaces. Web Crypto needs a whole-file buffer and can allocate additional internal copies, so even these bounded files use more memory than their byte size. The inspector reads only a 256-byte slice. CSV keeps bounded source text and parsed rows inside its worker. Jellybox does not promise streaming or large-file processing.
 
@@ -135,8 +170,8 @@ The conservative byte cap applies to these file workspaces. Web Crypto needs a w
 | --- | --- |
 | File selection and reading | Current browser with File, Blob, and `Blob.arrayBuffer()`. File-picker access does not require the File System Access API or folder permissions. |
 | Dedicated processing | Same-origin dedicated module workers. The app bundles the worker as a static asset; ordinary workers do not need COOP/COEP or cross-origin isolation. If workers fail or are unavailable, Jellybox shows an error with no main-thread or upload fallback. |
-| File inspection | Works without Web Crypto, including on plain HTTP LAN origins when the browser permits local file reading and workers. |
-| File checksums | HTTPS or localhost with `crypto.subtle.digest` in the browser and worker. Plain HTTP LAN access commonly lacks this capability; use an HTTPS reverse proxy. |
+| File inspection | Works without Web Crypto when the browser permits local file reading and workers. |
+| File checksums | Localhost with `crypto.subtle.digest` in the browser and worker. Insecure non-localhost origins commonly lack this capability; the native service is loopback-only. |
 | File paste | Browser/OS support for files in clipboard paste events. Use Open file or drop if your browser exposes only text. Jellybox does not read the clipboard in the background. |
 
 Each run uses one short-lived worker with a **30-second limit**. Cancel terminates it; selection/options changes and tool navigation also terminate it and discard stale messages. The UI reports named processing stages, not invented byte percentages: Web Crypto exposes no digest progress events. Inspector reports have an 8,192-code-unit output cap. Failures stay visible with recovery guidance.
@@ -195,19 +230,88 @@ For crop and rotate, choose **Load image preview** to validate and re-encode a b
 
 The result preview shows a bounded thumbnail of the **encoded output**. Full output bytes are available through a local download; originals are not modified. ImageBitmaps are closed and canvas backing stores released on success or failure. Worker termination releases pending work on cancel, changed selection / options, navigation, timeout, or unmount. Source-preview URLs belong to the current validated source; output-preview and download URLs belong to the current result. Each URL stays live while displayed and is revoked when its owner clears or the workspace unmounts. Filenames, image options, bytes, and results are never persisted.
 
-Freehand / arbitrary-angle editors, image batch / ZIP exports, metadata editors, other media formats, CSV editing / charts, archive editors, heavy PDF / Office processing, native engines, and server jobs remain outside this slice.
+Freehand / arbitrary-angle editors, image batch / ZIP exports, metadata editors, other media formats, CSV editing / charts, archive editors, and Office conversion remain outside this slice. Native PDF page assembly is separate from the browser image tools.
+
+## Native PDF tools: processed on this server
+
+These tools use qpdf 12.2.0 on the same server that serves Jellybox:
+
+| Native workspace | Supported behavior |
+| --- | --- |
+| PDF merge (`pdf-merge`) | Concatenate 2-8 complete PDFs in the displayed order. Use the move-up/down controls to set that order. |
+| PDF extract (`pdf-extract`) | Select pages from one PDF with positive 1-based numbers and forward inclusive ranges, such as `1,3-5`. Preserve entered term order; reject duplicate/overlapping pages, reversed ranges, and missing pages. |
+| PDF reorder (`pdf-reorder`) | Supply a comma-separated permutation containing every page of one PDF exactly once. No duplicates, omissions, ranges, or extended qpdf syntax. |
+
+Selecting files or changing options makes no processing request. Before **each processing action**, check the fresh, unchecked consent explaining upload, temporary server storage, expiry/deletion limits, and PDF fidelity. Starting an attempt consumes that consent; changes require consent again. The explicit action creates the job, uploads the selected bytes, and queues processing. Download fetches result bytes only after a separate explicit action.
+
+The service rejects encrypted PDFs, AcroForm/XFA/widget inputs, and detected signature/certification structures. It also rejects structural checks or assembly that require qpdf repair or produce warnings, including qpdf exit 3. It does not preserve form interactivity or signature validity.
+
+**Fidelity policy:** the service assembles pages into an empty primary document and removes page labels. Document-level Info/XMP, bookmarks, page labels, document attachments, and tagging/accessibility structure do not carry over as document features. Pages, resources, and annotations can retain metadata, links, actions, or page-associated embedded content. These tools do **not** sanitize PDFs, remove all hidden data, remove active content, redact, or establish that a PDF is safe.
+
+Results remain untrusted. Jellybox offers them as PDF **attachments only**, under a fixed output filename, with `nosniff` and `no-store`; it does not preview them. Before publication, the service checks a new nonempty bounded output, warning-free structure, expected page count, and output policy. Open a downloaded PDF only if you trust it.
+
+| Native job resource | Inclusive limit |
+| --- | --- |
+| Each input / aggregate input / result | **16 MiB / 32 MiB / 32 MiB** |
+| Admitted source pages / output pages | **1,000 / 1,000** |
+| Global retained/staging job slots / native processes | **2 / 1**, shared across tabs and browser profiles |
+| Processing deadline | **30 seconds from job creation**, including uploads and queue wait; progress does not extend it |
+| Completed artifact retention | **5 minutes after completion**, unless confirmed cancellation/removal happens first |
+| Payload reservation / dedicated writable spool | At most **128 MiB globally / 160 MiB tmpfs** |
+
+The service reserves input plus the full output allowance before accepting bytes. It removes inputs after processing, removes failed partial output, and expires successful artifacts. Cancel, Clear, input/options changes, and navigation abort local work and attempt authenticated server cleanup. The service confirms deletion only after it confirms file removal. If a connection failure prevents confirmation, the UI says cleanup is unconfirmed and explains expiry; it does not claim deletion or secure erasure. A service restart invalidates jobs and cleans only recognized owned leftovers before admitting new work.
+
+There are no PDF previews, batch ZIP exports, passwords, optimization, Office/media conversion, or generic native-command endpoints.
 
 ## Privacy and browser behavior
 
-Jellybox keeps input, selected files, filenames, metadata, bytes, and results in tab/worker memory. It clears file selection and results when you change files or tools; changing the checksum algorithm clears the result. It does not put this data in routes, storage, server requests, logs, or application history. Browser storage contains only theme and favorite tool identifiers. Search terms also stay in memory. There is no file cache, IndexedDB history, or service worker.
+Browser tools keep input, selected files, filenames, metadata, bytes, and results in tab/worker memory. They clear file selection and results when you change files or tools; changing the checksum algorithm clears the result. They do not put this data in routes, storage, server requests, logs, or application history. Their existing worker/download behavior does not use a server-processing fallback.
+
+The three native PDF tools upload document bytes and bounded operation/page descriptors only after consent and an explicit action. They do not send client filenames or paths. The server temporarily holds private job files and in-memory state under the retention and cleanup rules above. Browser storage still contains only theme and favorite tool identifiers; native capabilities, inputs, and results do not enter it. Search terms stay in memory. There is no file cache, IndexedDB history, or service worker.
 
 Copy writes the result to your clipboard only when you choose Copy. Download, PNG, and SVG actions create local result files only when you choose them. Text, QR, CSV, and ZIP download URLs expire after one second or clear earlier on result changes/navigation; image preview/download URLs live only with the current result. Your browser, OS clipboard, downloads, extensions, and a compromised host have their own behavior; Jellybox does not control those systems.
 
-The production server blocks application network connections through `connect-src 'none'` and permits workers only through `worker-src 'self'`. Scripts, styles, and fonts load only from its own origin; `img-src 'self' blob:` additionally allows locally generated validated output thumbnails. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
+The production CSP uses **`connect-src 'self'` only for intentional same-origin API traffic**, replacing the static-only server's `connect-src 'none'`. Workers remain restricted to `worker-src 'self'`; other CSP restrictions stay tight, including same-origin scripts/styles/fonts, `object-src 'none'`, `form-action 'none'`, and `frame-ancestors 'none'`. `img-src 'self' blob:` permits local validated output thumbnails. Assets ship with the application; there are no external fonts, CDNs, analytics, or external processing APIs. Browser-tool processing still makes no API requests.
 
 The browser bundle includes `qrcode` (MIT) for QR encoding, `yaml` (ISC) for parsing/serialization, `papaparse` (MIT) inside the CSV worker, `diff` 9.0.0 (BSD-3-Clause) inside the text worker, `fflate` 0.8.3 (MIT) inside the ZIP worker, and `image-size` (MIT) for metadata-only image dimensions. Jellybox validates EXIF orientation separately. All run locally. Image decoding/encoding uses browser APIs, not a bundled native codec; the QR preview uses inline generated geometry rather than a remote image or QR service.
 
 Browser dependency notices ship at `/third-party-notices.txt`; their source is `public/third-party-notices.txt`.
+
+## Native runtime versions and notices
+
+`Dockerfile` pins the official `node:24-trixie-slim` multi-platform index to:
+
+```text
+sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
+```
+
+The measured Linux/amd64 manifest is `sha256:efb444a6c8b45a1ebdd70974912147dc2be917714174f52334e236aa23c0e3a6`, from the [official image recipe at revision 124c150](https://github.com/nodejs/docker-node/tree/124c15078a1583bc7507428f416af056abb0ee2b/24/trixie-slim). It contains Node **24.23.0** and Debian **13 (trixie)**. The runtime pins qpdf/libqpdf30 **12.2.0-1**, util-linux **2.41.5-0+deb13u1** (`prlimit`), and tini **0.19.0-3+b8**, with no recommended packages.
+
+The measured package set adds ten packages to the pinned base:
+
+| Added binary package | Version |
+| --- | --- |
+| qpdf / libqpdf30 | 12.2.0-1 |
+| tini | 0.19.0-3+b8 |
+| libgnutls30t64 | 3.8.9-3+deb13u4 |
+| libjpeg62-turbo | 1:2.1.5-4 |
+| libp11-kit0 | 0.25.5-3 |
+| libffi8 | 3.4.8-2 |
+| libidn2-0 | 2.3.8-2 |
+| libtasn1-6 | 4.20.0-2+deb13u1 |
+| libunistring5 | 1.3-2 |
+
+The container publishes separate `/native-notices.txt` and `/native-runtime-inventory.txt` files. Build-time generation preserves the browser notices byte-for-byte, concatenates **exact installed notice/license bytes** with path/hash delimiters, and retains the originals under `/usr/share/doc`, `/usr/share/common-licenses`, and `/usr/local/LICENSE`. The inventory records all installed Debian binary/source versions and versioned source references, inherited Node tooling packages, Node's bundled component versions, `ldd` output for Node/qpdf/prlimit/tini, file-owning packages, and SHA-256 hashes of the included notice files. It bounds notices to 8 MiB and the inventory to 256 KiB.
+
+qpdf's Apache-2.0 label does **not** describe the whole runtime. Its actual dependency closure includes GnuTLS, libjpeg-turbo, p11-kit, libidn2, libunistring, libtasn1, nettle/hogweed, GMP, libffi, zlib, glibc, and GCC runtime libraries; `prlimit` also links libsmartcols. The installed copyrights include LGPL/GPL terms and exceptions, IJG/BSD-style terms, and other component licenses. Node uses MIT plus its bundled-component notices, and tini uses MIT/Expat. Read the exact files and their per-file scopes rather than assigning one license to the image.
+
+Source references include the matching [Node source release](https://nodejs.org/download/release/v24.23.0/node-v24.23.0.tar.xz), the image recipe above, and each Debian source version in the generated inventory, such as [qpdf 12.2.0-1](https://snapshot.debian.org/package/qpdf/12.2.0-1/). References and notices are **not legal approval or a complete corresponding-source distribution**. Before redistributing an image, assess each applicable license, retain notices, and supply corresponding source, Debian patches, build/relinking material, or valid offers where required. A link alone does not establish compliance with those obligations.
+
+Rebuilds can resolve changed transitive Debian dependencies even with pinned principal packages. Use the inventory from the image you distribute, refresh the base/pins deliberately for security updates, and measure that image rather than reusing another experiment's size or dependency list. You can validate the native packaging without application compilation:
+
+```powershell
+docker build --target native-base -t jellybox-native-base:local .
+```
 
 ## Structure
 
@@ -219,11 +323,15 @@ Browser dependency notices ship at `/third-party-notices.txt`; their source is `
 - `src/text-lab`: bounded ECMAScript regex JSON and unified line patches, dedicated-worker protocol/adapter, catalog, and text inputs.
 - `src/workers`: shared short-lived worker lifecycle with absolute deadlines, cancellation, and stale-response protection.
 - `src/images`: predecode format / resource probes, bounded image pipeline, image protocol / worker, and catalog.
+- `src/native-pdf`: consent-gated native PDF intake, page plans, same-origin client lifecycle, and workspaces.
 - `src/components`: shared tool controls, text and file workspaces, result handling, and local copy/download actions.
 - `src/App.tsx`: discovery, hash-fragment tool navigation, responsive shell, favorites, and theme.
-- `nginx.conf` and `Dockerfile`: static-only production boundary and health check.
+- `shared`: DOM-free native PDF protocol and validation shared by client and server.
+- `server`: same-origin static/API boundary, bounded job lifecycle, and qpdf adapter.
+- `runtime`, `Dockerfile`, and `compose.yaml`: native notices, startup/health checks, pinned runtime, and loopback-only container controls.
+- `nginx.conf`: retained static-only parity reference, unused by the runtime.
 
-Run `npm test` for transformations, edge cases, and workspace/privacy regressions. `npm run build` performs strict TypeScript checking and produces `dist`.
+Run `npm test` for transformations, edge cases, and workspace/privacy regressions. `npm run build` performs strict frontend/server TypeScript checking and produces `dist` plus `build`.
 
 ### Workspace navigation lifecycle
 
