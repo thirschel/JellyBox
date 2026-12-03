@@ -76,7 +76,9 @@ async function bytes(response: Response, limit: number, signal: AbortSignal, exa
     return length === buffer.length ? buffer : buffer.slice(0, length)
   } catch (failure) {
     cancel()
-    throw failure
+    if (failure instanceof PdfClientError) throw failure
+    aborted(signal)
+    throw new PdfClientError('connection')
   } finally {
     signal.removeEventListener('abort', cancel)
     reader.releaseLock()
@@ -150,11 +152,16 @@ export async function createPdfJob(
   const salvage = new AbortController()
   const timer = setTimeout(() => salvage.abort(new PdfClientError('invalid_response')), 5000)
   try {
-    const value = await json(response, salvage.signal)
+    let value: unknown
+    try { value = await json(response, salvage.signal) }
+    catch (failure) {
+      aborted(signal)
+      throw failure
+    }
     if (isRecord(value) && isRecord(value.job) && isOpaqueId(value.job.id)) onKnownId(value.job.id)
     if (!response.ok && isRecord(value) && isNativeProblem(value.error)) {
       const failure = new PdfClientError(value.error.code)
-      failure.creationRejected = true
+      failure.creationRejected = value.error.code !== 'cleanup_failed' && (response.status < 500 || value.error.code === 'capacity')
       throw failure
     }
     success(response, value, 201)
@@ -162,6 +169,7 @@ export async function createPdfJob(
       || value.job.cleanupConfirmed === true
       || value.slots.length !== descriptor.inputs.length
       || value.slots.some((slot, index) => slot.bytes !== descriptor.inputs[index]?.bytes)) invalid()
+    aborted(signal)
     return value
   } finally { clearTimeout(timer) }
 }
