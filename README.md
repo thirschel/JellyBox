@@ -51,6 +51,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | URL components | `encodeURIComponent` / `decodeURIComponent` semantics. Encodes one component, not a whole URL. Does not interpret `+` as a space. |
 | URL parser | Inspect an absolute HTTP(S) URL as JSON: normalized URL, protocol, origin, credentials, host/hostname, port, path, query, and fragment. Includes the original raw query and ordered decoded query entries with duplicate keys. Does not open or fetch URLs. |
 | Query string | Parses query text to an ordered JSON array of two-string `[key, value]` pairs, or builds URL form query text from that array. Preserves duplicate keys, empty keys/values, order, and Unicode. Strict percent/UTF-8 decoding; `+` means space and `%2B` means literal plus. |
+| HTML entities | Encode ampersands, angle brackets, and both quotes; decode HTML5 named and numeric character references in text context. One pass, plain-text results and UTF-8 `.txt` downloads. Does not parse or render markup. |
 | Text counts | Whitespace-separated words, Unicode code points, UTF-8 bytes, and CR/LF/CRLF-delimited lines. Empty text has zero lines; a final line break adds an empty line. Code points are not visual graphemes. |
 | Case conversion | Lowercase, uppercase, title case, camelCase, snake_case, and kebab-case. Identifier modes split punctuation, acronym boundaries, and camel-case boundaries. Case conversion uses JavaScript's locale-independent Unicode rules. |
 | Text cleanup | Explicit trim, space/tab collapse, blank-line removal, case-sensitive deduplication, and sorting options. Applies that order; normalizes line endings to LF. Sorts by Unicode UTF-16 code-unit order, not locale collation. |
@@ -76,7 +77,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 
 The password symbol group is `!@#$%^&*()-_=+[]{};:,.?/`. Jellybox includes only the groups you select; generated passwords have no external strength rating.
 
-Most workspaces accept up to 2,000,000 UTF-16 code units per run. JSON formatting also limits expanded output to 8,000,000 code units. QR uses the byte limit above; JWT accepts up to 65,536 code units and 64 container levels. YAML/JSON conversion accepts up to 100,000 code units, 40 nesting levels, 10,000 values and keys, and 500,000 output code units. Query strings accept up to 100,000 input code units, 500,000 output code units, 1,000 pairs, and two JSON container levels (outer array and pair arrays). These small text transformations run on the browser main thread; regex, line diff, and file tools use dedicated workers with their own limits.
+Most workspaces accept up to 2,000,000 UTF-16 code units per run. JSON formatting and HTML entity encoding also limit expanded output to 8,000,000 code units. QR uses the byte limit above; JWT accepts up to 65,536 code units and 64 container levels. YAML/JSON conversion accepts up to 100,000 code units, 40 nesting levels, 10,000 values and keys, and 500,000 output code units. Query strings accept up to 100,000 input code units, 500,000 output code units, 1,000 pairs, and two JSON container levels (outer array and pair arrays). These small text transformations run on the browser main thread; regex, line diff, and file tools use dedicated workers with their own limits.
 
 UTF-8 hex encoding accepts at most **1,000,000 UTF-8 bytes** and returns at most **2,000,000 lowercase hex digits**. Decoding accepts at most **2,000,000 UTF-16 code units including whitespace** and returns at most **1,000,000 UTF-16 code units** (at most 1,000,000 decoded bytes). These inclusive limits reject oversized runs without truncation.
 
@@ -105,6 +106,16 @@ The parser uses browser WHATWG `URL` semantics: it normalizes scheme/hostname ca
 ### Query string
 
 Query string parsing removes at most one leading `?`, splits on `&` and the first `=` in each segment, and skips empty segments. Empty input, `?`, and `&&` produce `[]`; a key-only parameter becomes `["key", ""]`, while `=` becomes `["", ""]`. Whitespace stays data, and `#` stays literal rather than starting a fragment. Full URLs and URL-like leading prefixes (`scheme:` or `//`, including after leading whitespace) produce an error; copy just the query, or percent-encode an intentional URL-like leading key. URLs inside values remain data and are not fetched. Builder input must contain two strings per pair, with no coercion or nested values. Building uses `URLSearchParams` form escaping, emits no leading `?`, and turns `[]` into an empty query. Parsing then building normalizes escapes and key-only syntax; it preserves pairs rather than source spelling. Both directions reject unpaired Unicode surrogates.
+
+### HTML entity encoding and decoding
+
+Encoding replaces `&`, `<`, `>`, `"`, and `'` with `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&#39;`. It also escapes existing references, so `&amp;` becomes `&amp;amp;`; other Unicode stays unchanged. Empty text is valid in both directions. Both operations accept up to **2,000,000 UTF-16 input code units inclusive**. Encoding checks the complete expanded size before replacement and rejects output above **8,000,000 code units**, without truncation. Decoding cannot expand beyond the input length.
+
+The pinned **entities 9.0.0 (BSD-2-Clause)** character-reference parser supplies the complete HTML5 named table. Decoding uses HTML5 **text-context** rules across the entire input, including markup-shaped strings; it does not apply attribute-context rules or strict XML decoding. Names are case-sensitive. Legacy names can omit semicolons (`&copy` becomes U+00A9); longest matching legacy prefixes also count (`&notit;` becomes U+00AC followed by `it;`). Other unknown or unterminated names stay unchanged. Decimal and hexadecimal numeric references can omit semicolons and consume only valid digits; digitless references such as `&#x;` stay text.
+
+Numeric NUL, surrogate values, and values above U+10FFFF become U+FFFD. HTML5 Windows-1252 replacements apply to designated C1 values, such as `&#128;` becoming U+20AC; other controls and noncharacters remain their referenced code points. Literal unpaired UTF-16 input surrogates fail with an error; decoded output must also contain valid Unicode for UTF-8 export. Decoding runs once, so `&amp;lt;` becomes `&lt;`, not `<`.
+
+Jellybox keeps literal and decoded markup in the result textarea and exports it as `text/plain`. It does not parse a DOM, execute scripts, or fetch referenced resources. Input and output stay in tab memory until you choose Copy or Download, outside storage, routes, network requests, and logs. This tool converts character references; it is not an HTML sanitizer.
 
 ### Regex tester and line diff
 

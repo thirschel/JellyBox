@@ -94,6 +94,13 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
           ? 'Query text only, not a full URL. Removes one leading "?"; skips empty "&" segments. Key-only parameters have empty values. "+" means space; "#" is literal. Invalid percent escapes or UTF-8 fail.'
           : 'Enter a JSON array of [key, value] string pairs. Keeps order and duplicates. Spaces become "+"; literal "+" becomes "%2B". Output has no leading "?"; [] builds an empty query.'}</p>
       </>
+    case 'html-entities':
+      return <>
+        <Select label="Operation" value={settings['html-entities'].direction} options={directions} onChange={(direction) => update('html-entities', { direction })} />
+        <p className="option-note">{settings['html-entities'].direction === 'encode'
+          ? 'Escapes ampersands, angle brackets, and both quotes. Existing references are encoded again; other Unicode is unchanged.'
+          : 'HTML5 text rules: legacy names and numeric references may omit semicolons. Unknown names stay text; invalid numeric values use HTML5 replacements.'} One pass only. Markup stays plain text, never rendered.</p>
+      </>
     case 'counts':
       return <p className="option-note stand-alone">A character is one Unicode code point, not a visual grapheme. Words split on whitespace. A final line break adds an empty line.</p>
     case 'case':

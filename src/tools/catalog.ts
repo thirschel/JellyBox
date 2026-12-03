@@ -24,6 +24,7 @@ import { decodeHex, encodeHex } from './hex'
 import { convertQueryString } from './query-string'
 import type { QueryStringMode } from './query-string'
 import { convertNumberBase } from './number-base'
+import { transformHtmlEntities } from './html-entities'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -36,6 +37,7 @@ export const TEXT_TOOLS = [
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
   { id: 'url-parser', name: 'URL parser', glyph: '://', category: 'Data', description: 'Inspect an absolute HTTP(S) URL as JSON without opening or fetching it.', action: 'Parse URL', hasInput: true, inputHint: 'Up to 65,536 code units; complete JSON output up to 500,000 code units.' },
   { id: 'query-string', name: 'Query string', glyph: '?&', category: 'Data', description: 'Parse query text into ordered JSON pairs, or build a query while keeping repeated keys and empty values.', action: 'Convert query', hasInput: true, inputHint: 'Up to 100,000 code units, 1,000 pairs, and 2 JSON container levels. Query text or JSON pairs only.' },
+  { id: 'html-entities', name: 'HTML entities', glyph: '&;', category: 'Data', description: 'Escape HTML characters or decode HTML5 named and numeric references to plain text.', action: 'Convert entities', hasInput: true, inputHint: 'Up to 2,000,000 input and 8,000,000 output UTF-16 code units; no truncation.' },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
   { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
@@ -77,6 +79,7 @@ export interface ToolSettings {
   url: { direction: Direction }
   'url-parser': Record<string, never>
   'query-string': { mode: QueryStringMode }
+  'html-entities': { direction: Direction }
   counts: Record<string, never>
   case: { mode: CaseMode }
   cleanup: CleanupOptions
@@ -99,6 +102,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   url: { direction: 'encode' },
   'url-parser': {},
   'query-string': { mode: 'parse' },
+  'html-entities': { direction: 'encode' },
   counts: {},
   case: { mode: 'lower' },
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
@@ -160,6 +164,13 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         download: parse ? { extension: 'json', mimeType: 'application/json' } : undefined,
       }
     }
+    case 'html-entities':
+      return {
+        text: transformHtmlEntities(input, settings['html-entities'].direction),
+        message: settings['html-entities'].direction === 'encode'
+          ? 'Escaped ampersands, angle brackets, and both quotes. Other Unicode is unchanged; existing references are encoded again.'
+          : 'Decoded one pass using HTML5 text-context rules. Markup remains plain text; Jellybox does not render or fetch it.',
+      }
     case 'counts': {
       const counts = countText(input)
       const metrics = [
@@ -234,6 +245,9 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
     case 'url-parser': return 'https://example.com:443/a/../tools?tag=data&tag=url&query=tea+time#details'
     case 'query-string': return settings['query-string'].mode === 'parse' ? '?tag=tea+%26+coffee&tag=Jellybox&empty=' : '[["tag","tea & coffee"],["tag","Jellybox"],["empty",""]]'
+    case 'html-entities': return settings['html-entities'].direction === 'encode'
+      ? `<strong title="Jellybox's tools">Tea & coffee</strong>`
+      : '&lt;strong&gt;Tea &amp; coffee&lt;/strong&gt; &copy; &#x1F34A;'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
     case 'case': return 'make UsefulThings'
     case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '
