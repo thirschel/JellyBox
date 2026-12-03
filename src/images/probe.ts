@@ -69,15 +69,7 @@ function readSize(bytes: Uint8Array, format: string): ReturnType<typeof imageSiz
   }
 }
 
-function orientation(value: number | undefined, format: string): number {
-  if (value === undefined) return 1
-  if (!Number.isInteger(value) || value < 1 || value > 8) {
-    return invalid(format, 'EXIF orientation must be between 1 and 8')
-  }
-  return value
-}
-
-function assertExifStructure(bytes: Uint8Array, format: string): void {
+function assertExifStructure(bytes: Uint8Array, format: string): number {
   const littleEndian = hasText(bytes, 0, 'II')
   if (bytes.length < 14 || (!littleEndian && !hasText(bytes, 0, 'MM'))) {
     invalid(format, 'malformed EXIF TIFF header')
@@ -91,13 +83,27 @@ function assertExifStructure(bytes: Uint8Array, format: string): void {
   if (offset + 2 + entries * 12 + 4 > bytes.length) {
     invalid(format, 'truncated EXIF directory')
   }
+  let orientationEntry: number | undefined
+  for (let index = 0; index < entries; index += 1) {
+    const entry = offset + 2 + index * 12
+    if (view.getUint16(entry, littleEndian) !== 0x0112) continue
+    if (orientationEntry !== undefined) invalid(format, 'duplicate EXIF orientation tags')
+    orientationEntry = entry
+  }
+  if (orientationEntry === undefined) return 1
+  if (view.getUint16(orientationEntry + 2, littleEndian) !== 3 || view.getUint32(orientationEntry + 4, littleEndian) !== 1) {
+    invalid(format, 'EXIF orientation must be a single SHORT value (type 3, count 1)')
+  }
+  const value = view.getUint16(orientationEntry + 8, littleEndian)
+  if (value < 1 || value > 8) invalid(format, 'EXIF orientation must be between 1 and 8')
+  return value
 }
 
 function probePng(bytes: Uint8Array): ImageProbe {
   const view = dataView(bytes)
   let offset = 8
   let size: Dimensions | undefined
-  let exifChunk: Uint8Array | undefined
+  let exifOrientation: number | undefined
   let seenIdat = false
   let endedIdat = false
   let seenIend = false
@@ -150,9 +156,8 @@ function probePng(bytes: Uint8Array): ImageProbe {
       if (seenIdat) {
         throw new Error('PNG EXIF metadata must precede image data (IDAT). Choose another image or re-export as JPEG.')
       }
-      if (exifChunk) invalid('PNG', 'duplicate EXIF metadata')
-      assertExifStructure(bytes.subarray(start, start + length), 'PNG')
-      exifChunk = bytes.subarray(offset, end)
+      if (exifOrientation !== undefined) invalid('PNG', 'duplicate EXIF metadata')
+      exifOrientation = assertExifStructure(bytes.subarray(start, start + length), 'PNG')
     } else if (type === 'iTXt' || type === 'tEXt' || type === 'zTXt') {
       const payload = bytes.subarray(start, start + length)
       if (['XML:com.adobe.xmp', 'Raw profile type exif', 'Raw profile type xmp'].some((keyword) => hasText(payload, 0, `${keyword}\0`))) {
@@ -165,15 +170,7 @@ function probePng(bytes: Uint8Array): ImageProbe {
   }
 
   if (!size || !seenIend) invalid('PNG', 'missing IHDR, image data, or IEND')
-  let exifOrientation = 1
-  if (exifChunk) {
-    // Only pass the validated IHDR and pre-IDAT EXIF to the metadata probe.
-    const header = new Uint8Array(33 + exifChunk.length)
-    header.set(bytes.subarray(0, 33))
-    header.set(exifChunk, 33)
-    exifOrientation = orientation(readSize(header, 'PNG EXIF').orientation, 'PNG')
-  }
-  return { format: 'png', width: size.width, height: size.height, orientation: exifOrientation }
+  return { format: 'png', width: size.width, height: size.height, orientation: exifOrientation ?? 1 }
 }
 
 function probeWebpRaster(bytes: Uint8Array, start: number, length: number, type: string): Dimensions {
@@ -265,9 +262,8 @@ function probeJpeg(bytes: Uint8Array): ImageProbe {
   let seenScan = false
   let seenEoi = false
   let size: Dimensions | undefined
-  let frameHeader: Uint8Array | undefined
   let frameComponents = 0
-  let exifSegment: Uint8Array | undefined
+  let exifOrientation: number | undefined
 
   while (offset < bytes.length) {
     if (inScan) {
@@ -311,7 +307,7 @@ function probeJpeg(bytes: Uint8Array): ImageProbe {
       if (frameComponents === 0 || length !== 8 + 3 * frameComponents) invalid('JPEG', 'malformed SOF component length')
       const precision = view.getUint8(start)
       if (precision !== 8 && (marker === 0xc0 || precision !== 12)) invalid('JPEG', 'unsupported SOF sample precision')
-      frameHeader = new Uint8Array(4 + length)
+      const frameHeader = new Uint8Array(4 + length)
       frameHeader.set([0xff, 0xd8, 0xff, marker])
       frameHeader.set(bytes.subarray(offset, end), 4)
       size = readSize(frameHeader, 'JPEG')
@@ -320,10 +316,12 @@ function probeJpeg(bytes: Uint8Array): ImageProbe {
       }
       assertImageDimensions(size.width, size.height, 'Source JPEG')
     } else if (marker === 0xe1 && hasText(bytes.subarray(start, end), 0, 'Exif')) {
-      if (exifSegment) invalid('JPEG', 'duplicate EXIF metadata')
+      if (seenScan) {
+        throw new Error('JPEG EXIF must precede image scan data (SOS). Choose another image or re-export with EXIF before the first scan.')
+      }
+      if (exifOrientation !== undefined) invalid('JPEG', 'duplicate EXIF metadata')
       if (!hasText(bytes.subarray(start, end), 0, 'Exif\0\0')) invalid('JPEG', 'malformed EXIF signature')
-      assertExifStructure(bytes.subarray(start + 6, end), 'JPEG')
-      exifSegment = bytes.subarray(markerOffset - 1, end)
+      exifOrientation = assertExifStructure(bytes.subarray(start + 6, end), 'JPEG')
     } else if (marker === 0xda) {
       if (!size) invalid('JPEG', 'scan data precedes the SOF dimensions')
       if (length < 6) invalid('JPEG', 'truncated SOS header')
@@ -337,17 +335,8 @@ function probeJpeg(bytes: Uint8Array): ImageProbe {
     offset = end
   }
 
-  if (!size || !frameHeader || !seenEoi) invalid('JPEG', 'missing frame, scan, or final EOI marker')
-  let exifOrientation = 1
-  if (exifSegment) {
-    // Keep EXIF adjacent to the frame for the library, including APP1 found after SOF.
-    const header = new Uint8Array(exifSegment.length + frameHeader.length)
-    header.set([0xff, 0xd8])
-    header.set(exifSegment, 2)
-    header.set(frameHeader.subarray(2), 2 + exifSegment.length)
-    exifOrientation = orientation(readSize(header, 'JPEG EXIF').orientation, 'JPEG')
-  }
-  return { format: 'jpeg', width: size.width, height: size.height, orientation: exifOrientation }
+  if (!size || !seenEoi) invalid('JPEG', 'missing frame, scan, or final EOI marker')
+  return { format: 'jpeg', width: size.width, height: size.height, orientation: exifOrientation ?? 1 }
 }
 
 /** Predecode container/resource gate only; CRCs and compressed image data still need decoder validation. */

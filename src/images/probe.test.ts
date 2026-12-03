@@ -45,19 +45,21 @@ function png(width = 320, height = 180, ...extra: Uint8Array[]): Uint8Array {
   return join(pngSignature, pngHeader(width, height), ...extra, pngData, pngEnd)
 }
 
-function exif(value: number | null = 6, littleEndian = true, long = false, offset = 8): Uint8Array {
-  const result = new Uint8Array(offset + 2 + (value === null ? 0 : 12) + 4)
+function exif(value: number | readonly number[] | null = 6, littleEndian = true, long = false, offset = 8): Uint8Array {
+  const values = value === null ? [] : typeof value === 'number' ? [value] : value
+  const result = new Uint8Array(offset + 2 + values.length * 12 + 4)
   result.set(text(littleEndian ? 'II' : 'MM'))
   const data = view(result)
   data.setUint16(2, 42, littleEndian)
   data.setUint32(4, offset, littleEndian)
-  data.setUint16(offset, value === null ? 0 : 1, littleEndian)
-  if (value !== null) {
-    data.setUint16(offset + 2, 0x0112, littleEndian)
-    data.setUint16(offset + 4, long ? 4 : 3, littleEndian)
-    data.setUint32(offset + 6, 1, littleEndian)
-    if (long) data.setUint32(offset + 10, value, littleEndian)
-    else data.setUint16(offset + 10, value, littleEndian)
+  data.setUint16(offset, values.length, littleEndian)
+  for (const [index, orientation] of values.entries()) {
+    const entry = offset + 2 + index * 12
+    data.setUint16(entry, 0x0112, littleEndian)
+    data.setUint16(entry + 2, long ? 4 : 3, littleEndian)
+    data.setUint32(entry + 4, 1, littleEndian)
+    if (long) data.setUint32(entry + 8, orientation, littleEndian)
+    else data.setUint16(entry + 8, orientation, littleEndian)
   }
   return result
 }
@@ -429,23 +431,36 @@ describe('JPEG segment and scan gate', () => {
     expect(probeImage(bytes)).toMatchObject({ width: 320, height: 180, orientation: 1 })
   })
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])('preserves raw dimensions and EXIF orientation %s in either byte order and APP1 location', (value) => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('preserves raw dimensions and pre-SOS EXIF orientation %s in either byte order and APP1 location', (value) => {
     for (const littleEndian of [true, false]) {
       const metadata = jpegExif(exif(value, littleEndian))
       for (const bytes of [
         jpeg(320, 180, metadata),
         join(jpegStart, jpegFrame(), metadata, jpegScan, jpegEntropy, jpegEnd),
-        join(jpegStart, jpegFrame(), jpegScan, jpegEntropy, metadata, jpegEnd),
       ]) {
         expect(probeImage(bytes)).toEqual({ format: 'jpeg', width: 320, height: 180, orientation: value })
       }
     }
   })
 
-  it('supports LONG EXIF orientation and a non-default directory offset', () => {
-    expect(probeImage(jpeg(320, 180, jpegExif(exif(6, false, true, 16))))).toMatchObject({
-      width: 320, height: 180, orientation: 6,
-    })
+  it.each([2, 3, 4, 6])('rejects post-SOS EXIF orientation %s in either byte order', (value) => {
+    for (const littleEndian of [true, false]) {
+      const metadata = jpegExif(exif(value, littleEndian))
+      for (const bytes of [
+        join(jpegStart, jpegFrame(), jpegScan, jpegEntropy, metadata, jpegEnd),
+        join(jpegStart, jpegFrame(320, 180, 0xc2), jpegScan, jpegEntropy, metadata, jpegScan, jpegEntropy, jpegEnd),
+      ]) {
+        expect(() => probeImage(bytes)).toThrow('JPEG EXIF must precede image scan data (SOS). Choose another image or re-export with EXIF before the first scan.')
+      }
+    }
+  })
+
+  it('supports SHORT EXIF orientation and a non-default directory offset', () => {
+    for (const littleEndian of [true, false]) {
+      expect(probeImage(jpeg(320, 180, jpegExif(exif(6, littleEndian, false, 16))))).toMatchObject({
+        width: 320, height: 180, orientation: 6,
+      })
+    }
   })
 
   it('defaults to orientation 1 when EXIF has no orientation tag', () => {
@@ -524,6 +539,34 @@ describe('JPEG segment and scan gate', () => {
     if (field === 'TIFF magic') metadata[12] = 0
     if (field === 'directory offset') view(metadata).setUint32(14, 0xffffffff, true)
     expect(() => probeImage(jpeg(320, 180, metadata))).toThrow(/Invalid JPEG: malformed EXIF/)
+  })
+})
+
+describe.each([
+  ['PNG', (metadata: Uint8Array) => png(320, 180, pngChunk('eXIf', metadata))],
+  ['JPEG', (metadata: Uint8Array) => jpeg(320, 180, jpegExif(metadata))],
+] as const)('%s EXIF orientation fidelity', (_format, withExif) => {
+  it.each([
+    ['LONG 3', [3], 4, 1, 'single SHORT value'],
+    ['LONG 6', [6], 4, 1, 'single SHORT value'],
+    ['BYTE', [6], 1, 1, 'single SHORT value'],
+    ['ASCII', [6], 2, 1, 'single SHORT value'],
+    ['zero count', [6], 3, 0, 'single SHORT value'],
+    ['multiple values', [6], 3, 2, 'single SHORT value'],
+    ['hostile count', [6], 3, 0xffffffff, 'single SHORT value'],
+    ['zero value', [0], 3, 1, 'orientation must be between 1 and 8'],
+    ['out-of-range value', [9], 3, 1, 'orientation must be between 1 and 8'],
+    ['duplicates [3, 1]', [3, 1], 3, 1, 'duplicate EXIF orientation tags'],
+    ['duplicates [1, 3]', [1, 3], 3, 1, 'duplicate EXIF orientation tags'],
+    ['duplicates [99, 1]', [99, 1], 3, 1, 'duplicate EXIF orientation tags'],
+    ['identical duplicates', [3, 3], 3, 1, 'duplicate EXIF orientation tags'],
+  ] as const)('rejects %s in either byte order', (_name, values, type, count, message) => {
+    for (const littleEndian of [true, false]) {
+      const metadata = exif(values, littleEndian, type === 4)
+      view(metadata).setUint16(12, type, littleEndian)
+      view(metadata).setUint32(14, count, littleEndian)
+      expect(() => probeImage(withExif(metadata))).toThrow(message)
+    }
   })
 })
 
