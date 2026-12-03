@@ -1,0 +1,127 @@
+import { SHA_ALGORITHMS } from '../tools/generate'
+import type { ToolId, ToolSettings } from '../tools/catalog'
+
+interface Choice<T extends string> {
+  value: T
+  label: string
+}
+
+function Select<T extends string>({ label, value, options, onChange, disabled = false }: {
+  label: string
+  value: T
+  options: readonly Choice<T>[]
+  onChange: (value: T) => void
+  disabled?: boolean
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <select value={value} disabled={disabled} onChange={(event) => {
+        const choice = options.find((option) => option.value === event.target.value)
+        if (choice) onChange(choice.value)
+      }}>
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  )
+}
+
+function NumberField({ label, value, minimum, maximum, onChange }: {
+  label: string; value: string; minimum: number; maximum: number; onChange: (value: string) => void
+}) {
+  return (
+    <label className="field number-field">
+      <span>{label}</span>
+      <input type="number" inputMode="numeric" min={minimum} max={maximum} step="1" value={value} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  )
+}
+
+function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="checkbox">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <span>{label}</span>
+    </label>
+  )
+}
+
+type UpdateSettings = <K extends ToolId>(id: K, value: ToolSettings[K]) => void
+
+export function ToolControls({ id, settings, update }: { id: ToolId; settings: ToolSettings; update: UpdateSettings }) {
+  const directions = [{ value: 'encode', label: 'Encode' }, { value: 'decode', label: 'Decode' }] as const
+  switch (id) {
+    case 'json':
+      return <>
+        <Select label="Operation" value={settings.json.mode} options={[
+          { value: 'format', label: 'Format' }, { value: 'minify', label: 'Minify' }, { value: 'validate', label: 'Validate only' },
+        ]} onChange={(mode) => update('json', { ...settings.json, mode })} />
+        <Select label="Indentation" value={settings.json.indent} disabled={settings.json.mode !== 'format'} options={[
+          { value: '2', label: '2 spaces' }, { value: '4', label: '4 spaces' }, { value: 'tab', label: 'Tabs' },
+        ]} onChange={(indent) => update('json', { ...settings.json, indent })} />
+        <p className="option-note">Validates JSON syntax. Keeps large numbers and duplicate keys intact.</p>
+      </>
+    case 'base64':
+      return <>
+        <Select label="Operation" value={settings.base64.direction} options={directions} onChange={(direction) => update('base64', { direction })} />
+        <p className="option-note">Standard Base64, with padding. Decoding ignores spaces, tabs, and line breaks. UTF-8 text only.</p>
+      </>
+    case 'url':
+      return <>
+        <Select label="Operation" value={settings.url.direction} options={directions} onChange={(direction) => update('url', { direction })} />
+        <p className="option-note">Uses encodeURIComponent / decodeURIComponent. This is not a whole-URL or form-data encoder; "+" stays "+".</p>
+      </>
+    case 'counts':
+      return <p className="option-note stand-alone">A character is one Unicode code point, not a visual grapheme. Words split on whitespace. A final line break adds an empty line.</p>
+    case 'case':
+      return <Select label="Convert to" value={settings.case.mode} options={[
+        { value: 'lower', label: 'lowercase' }, { value: 'upper', label: 'UPPERCASE' },
+        { value: 'title', label: 'Title Case' }, { value: 'camel', label: 'camelCase' },
+        { value: 'snake', label: 'snake_case' }, { value: 'kebab', label: 'kebab-case' },
+      ]} onChange={(mode) => update('case', { mode })} />
+    case 'cleanup':
+      return <>
+        <fieldset className="checkbox-group">
+          <legend>Cleanup steps</legend>
+          <Checkbox label="Trim each line" checked={settings.cleanup.trimLines} onChange={(trimLines) => update('cleanup', { ...settings.cleanup, trimLines })} />
+          <Checkbox label="Collapse spaces and tabs" checked={settings.cleanup.collapseSpaces} onChange={(collapseSpaces) => update('cleanup', { ...settings.cleanup, collapseSpaces })} />
+          <Checkbox label="Remove blank lines" checked={settings.cleanup.removeBlankLines} onChange={(removeBlankLines) => update('cleanup', { ...settings.cleanup, removeBlankLines })} />
+          <Checkbox label="Remove duplicate lines" checked={settings.cleanup.deduplicate} onChange={(deduplicate) => update('cleanup', { ...settings.cleanup, deduplicate })} />
+        </fieldset>
+        <Select label="Sort lines" value={settings.cleanup.sort} options={[
+          { value: 'none', label: 'Keep order' }, { value: 'ascending', label: 'Ascending (A before a)' }, { value: 'descending', label: 'Descending (a before A)' },
+        ]} onChange={(sort) => update('cleanup', { ...settings.cleanup, sort })} />
+        <p className="option-note full-width">Runs the steps above from left to right, then sorts. Comparisons are case-sensitive; line endings normalize to LF.</p>
+      </>
+    case 'uuid':
+      return <>
+        <NumberField label="Quantity" value={settings.uuid.count} minimum={1} maximum={1000} onChange={(count) => update('uuid', { count })} />
+        <p className="option-note">1-1,000 UUIDs per run. Uses crypto.getRandomValues; no pseudo-random fallback.</p>
+      </>
+    case 'password':
+      return <>
+        <NumberField label="Length" value={settings.password.length} minimum={1} maximum={1024} onChange={(length) => update('password', { ...settings.password, length })} />
+        <NumberField label="Quantity" value={settings.password.count} minimum={1} maximum={100} onChange={(count) => update('password', { ...settings.password, count })} />
+        <fieldset className="checkbox-group">
+          <legend>Include characters</legend>
+          <Checkbox label="a-z" checked={settings.password.lowercase} onChange={(lowercase) => update('password', { ...settings.password, lowercase })} />
+          <Checkbox label="A-Z" checked={settings.password.uppercase} onChange={(uppercase) => update('password', { ...settings.password, uppercase })} />
+          <Checkbox label="0-9" checked={settings.password.digits} onChange={(digits) => update('password', { ...settings.password, digits })} />
+          <Checkbox label="Symbols" checked={settings.password.symbols} onChange={(symbols) => update('password', { ...settings.password, symbols })} />
+        </fieldset>
+        <p className="option-note full-width">Includes at least one character from each selected group. Uses browser cryptography. Use HTTPS when accessing Jellybox over your LAN.</p>
+      </>
+    case 'hash':
+      return <>
+        <Select label="Algorithm" value={settings.hash.algorithm} options={SHA_ALGORITHMS.map((algorithm) => ({ value: algorithm, label: algorithm }))} onChange={(algorithm) => update('hash', { algorithm })} />
+        <p className="option-note">Requires HTTPS or localhost and Web Crypto. Empty text is valid. Hashing is not encryption or password storage.</p>
+      </>
+    case 'timestamp':
+      return <>
+        <Select label="Input format" value={settings.timestamp.source} options={[
+          { value: 'seconds', label: 'Unix seconds' }, { value: 'milliseconds', label: 'Unix milliseconds' }, { value: 'iso', label: 'ISO timestamp' },
+        ]} onChange={(source) => update('timestamp', { source })} />
+        <p className="option-note">Choose the unit; Jellybox does not guess. ISO input needs seconds and a timezone. Unix seconds allow up to 3 decimal places.</p>
+      </>
+  }
+}

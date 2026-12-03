@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { ToolWorkspace } from './components/ToolWorkspace'
+import * as catalog from './tools/catalog'
+import { loadPreferences, PREFERENCES_KEY, savePreferences } from './preferences'
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/')
+  window.localStorage.clear()
+})
+afterEach(() => cleanup())
+
+describe('workspace interactions and privacy', () => {
+  it('runs a tool and clears stale output on input or option changes', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Use example' }))
+    await user.click(screen.getByRole('button', { name: 'Run JSON' }))
+    expect((await screen.findByRole('textbox', { name: 'Result text' }) as HTMLTextAreaElement).value).toContain('"project": "Jellybox"')
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), ' ')
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Run JSON' }))
+    await screen.findByRole('textbox', { name: 'Result text' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Operation' }), 'minify')
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+  })
+
+  it('reports invalid input, focuses the error, and does not show success output', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), 'not JSON')
+    await user.click(screen.getByRole('button', { name: 'Run JSON' }))
+    const error = await screen.findByRole('alert')
+    expect(error.textContent).toContain('Invalid JSON')
+    expect(document.activeElement).toBe(error)
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+  })
+
+  it('persists favorites and theme but never tool content or search terms', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const secret = 'private-input-4739'
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), secret)
+    await user.click(screen.getByRole('button', { name: 'Add JSON to favorites' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'JSON')
+    await user.click(screen.getByRole('button', { name: /Switch to .* theme/ }))
+    const saved = window.localStorage.getItem(PREFERENCES_KEY)
+    expect(saved).not.toContain(secret)
+    expect(saved).not.toContain('JSON')
+    expect(Object.keys(JSON.parse(saved ?? '{}'))).toEqual(['theme', 'favorites'])
+    expect(JSON.parse(saved ?? '{}').favorites).toEqual(['json'])
+    expect(window.localStorage.length).toBe(1)
+  })
+
+  it('discovers real tools and discards input when navigating away and back', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), 'discard me')
+    await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'timestamp')
+    expect(screen.getAllByRole('link').filter((link) => link.classList.contains('tool-link'))).toHaveLength(1)
+    await user.click(screen.getByRole('link', { name: 'Timestamp converter' }))
+    await screen.findByRole('heading', { name: 'Timestamp converter', level: 1 })
+    expect((screen.getByRole('textbox', { name: 'Input' }) as HTMLTextAreaElement).value).toBe('')
+    await user.clear(screen.getByRole('searchbox', { name: 'Find a tool' }))
+    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect((screen.getByRole('textbox', { name: 'Input' }) as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('does not replace blank generation fields with defaults', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#uuid')
+    render(<App />)
+    await user.clear(screen.getByRole('spinbutton', { name: 'Quantity' }))
+    await user.click(screen.getByRole('button', { name: 'Generate UUIDs' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('whole number')
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+  })
+
+  it('keeps the result available and explains manual copying when clipboard permission fails', async () => {
+    const user = userEvent.setup()
+    const clipboard = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('Permission denied.', 'NotAllowedError'))
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Use example' }))
+    await user.click(screen.getByRole('button', { name: 'Run JSON' }))
+    const output = await screen.findByRole('textbox', { name: 'Result text' })
+    await user.click(screen.getByRole('button', { name: 'Copy' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('copy it with your keyboard')
+    expect(screen.getByRole('textbox', { name: 'Result text' })).toBe(output)
+    clipboard.mockResolvedValue()
+    await user.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(clipboard).toHaveBeenLastCalledWith((output as HTMLTextAreaElement).value)
+    expect(await screen.findByText('Result copied to your clipboard.')).toBeTruthy()
+  })
+
+  it('does not publish an async hash result for input that has changed', async () => {
+    const user = userEvent.setup()
+    let finish: ((result: catalog.ToolResult) => void) | undefined
+    vi.spyOn(catalog, 'runTool').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const hashTool = catalog.TOOLS.find((tool) => tool.id === 'hash')
+    if (!hashTool) throw new Error('Hash workspace is missing')
+    render(<ToolWorkspace tool={hashTool} />)
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), 'old input')
+    await user.click(screen.getByRole('button', { name: 'Calculate hash' }))
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), ' changed')
+    await act(async () => { finish?.({ text: 'stale hash', message: 'Old result' }) })
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    expect(screen.getByText('No result yet')).toBeTruthy()
+  })
+
+  it('recovers explicitly from unavailable or corrupt preference storage', async () => {
+    window.localStorage.setItem(PREFERENCES_KEY, 'broken')
+    expect(loadPreferences().notice).toContain('could not be read')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Denied', 'SecurityError') })
+    expect(savePreferences({ theme: 'light', favorites: [] })).toContain('could not save')
+    render(<App />)
+    await waitFor(() => expect(screen.getByText(/This browser could not save preferences/)).toBeTruthy())
+  })
+})

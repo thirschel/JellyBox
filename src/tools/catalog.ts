@@ -1,0 +1,133 @@
+import {
+  cleanupText, convertCase, countText, decodeBase64, encodeBase64, transformJson, transformUrl,
+} from './text'
+import type { CaseMode, CleanupOptions, Direction, JsonIndent, JsonMode } from './text'
+import { boundedInteger, generatePasswords, generateUuids, hashText } from './generate'
+import type { ShaAlgorithm } from './generate'
+import { convertTimestamp } from './timestamp'
+import type { TimestampSource } from './timestamp'
+
+export const CATEGORIES = ['Data', 'Text', 'Generators', 'Time'] as const
+export type Category = typeof CATEGORIES[number]
+
+export const TOOLS = [
+  { id: 'json', name: 'JSON', glyph: '{}', category: 'Data', description: 'Format, validate, or minify JSON without changing number values or removing duplicate keys.', action: 'Run JSON', hasInput: true },
+  { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64, or decode Base64 back to UTF-8 text.', action: 'Convert text', hasInput: true },
+  { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
+  { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
+  { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
+  { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
+  { id: 'uuid', name: 'UUID generator', glyph: 'ID', category: 'Generators', description: 'Generate version 4 UUIDs with your browser cryptographic random source.', action: 'Generate UUIDs', hasInput: false },
+  { id: 'password', name: 'Password generator', glyph: '**', category: 'Generators', description: 'Generate random passwords with the length and character groups you choose.', action: 'Generate passwords', hasInput: false },
+  { id: 'hash', name: 'Text hashing', glyph: '#', category: 'Data', description: 'Calculate a SHA-256, SHA-384, or SHA-512 digest of UTF-8 text in your browser.', action: 'Calculate hash', hasInput: true },
+  { id: 'timestamp', name: 'Timestamp converter', glyph: 's', category: 'Time', description: 'Convert Unix seconds, Unix milliseconds, and timezone-qualified ISO timestamps.', action: 'Convert timestamp', hasInput: true },
+] as const satisfies readonly {
+  id: string
+  name: string
+  glyph: string
+  category: Category
+  description: string
+  action: string
+  hasInput: boolean
+}[]
+
+export type Tool = typeof TOOLS[number]
+export type ToolId = Tool['id']
+
+export function isToolId(value: unknown): value is ToolId {
+  return typeof value === 'string' && TOOLS.some((tool) => tool.id === value)
+}
+
+export interface ToolSettings {
+  json: { mode: JsonMode; indent: JsonIndent }
+  base64: { direction: Direction }
+  url: { direction: Direction }
+  counts: Record<string, never>
+  case: { mode: CaseMode }
+  cleanup: CleanupOptions
+  uuid: { count: string }
+  password: { length: string; count: string; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean }
+  hash: { algorithm: ShaAlgorithm }
+  timestamp: { source: TimestampSource }
+}
+
+export const DEFAULT_SETTINGS: ToolSettings = {
+  json: { mode: 'format', indent: '2' },
+  base64: { direction: 'encode' },
+  url: { direction: 'encode' },
+  counts: {},
+  case: { mode: 'lower' },
+  cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
+  uuid: { count: '5' },
+  password: { length: '20', count: '1', lowercase: true, uppercase: true, digits: true, symbols: true },
+  hash: { algorithm: 'SHA-256' },
+  timestamp: { source: 'seconds' },
+}
+
+export interface ToolResult {
+  text: string
+  message: string
+  metrics?: { label: string; value: number }[]
+}
+
+export const INPUT_LIMIT = 2_000_000
+
+export async function runTool(id: ToolId, input: string, settings: ToolSettings): Promise<ToolResult> {
+  if (input.length > INPUT_LIMIT) {
+    throw new Error('This workspace accepts at most 2,000,000 UTF-16 code units per run. Use a smaller input.')
+  }
+  switch (id) {
+    case 'json':
+      return { text: transformJson(input, settings.json.mode, settings.json.indent), message: 'Valid JSON. Number spelling, string escapes, and duplicate keys are preserved.' }
+    case 'base64':
+      return { text: settings.base64.direction === 'encode' ? encodeBase64(input) : decodeBase64(input), message: settings.base64.direction === 'encode' ? 'Encoded UTF-8 text as standard Base64.' : 'Decoded standard Base64 as UTF-8 text.' }
+    case 'url':
+      return { text: transformUrl(input, settings.url.direction), message: 'Converted one URL component. A "+" remains a "+" when decoding.' }
+    case 'counts': {
+      const counts = countText(input)
+      const metrics = [
+        { label: 'Words', value: counts.words },
+        { label: 'Characters', value: counts.characters },
+        { label: 'UTF-8 bytes', value: counts.bytes },
+        { label: 'Lines', value: counts.lines },
+      ]
+      return { text: metrics.map(({ label, value }) => `${label}: ${value}`).join('\n'), message: 'Characters are Unicode code points; words are whitespace-separated groups.', metrics }
+    }
+    case 'case':
+      return { text: convertCase(input, settings.case.mode), message: 'Converted text. Identifier modes split punctuation and camel-case boundaries.' }
+    case 'cleanup':
+      return { text: cleanupText(input, settings.cleanup), message: 'Applied only your selected cleanup steps; line endings use LF.' }
+    case 'uuid':
+      return { text: generateUuids(boundedInteger(settings.uuid.count, 'UUID quantity', 1, 1000)).join('\n'), message: 'Generated UUID v4 values with cryptographic randomness.' }
+    case 'password':
+      return {
+        text: generatePasswords({
+          ...settings.password,
+          length: boundedInteger(settings.password.length, 'Password length', 1, 1024),
+          count: boundedInteger(settings.password.count, 'Password quantity', 1, 100),
+        }).join('\n'),
+        message: 'Each password includes every selected group. Jellybox does not save generated passwords.',
+      }
+    case 'hash':
+      return { text: await hashText(input, settings.hash.algorithm), message: `${settings.hash.algorithm} digest of UTF-8 text, including any spaces or line endings.` }
+    case 'timestamp': {
+      const result = convertTimestamp(input, settings.timestamp.source)
+      return { text: `ISO (UTC): ${result.iso}\nUnix seconds: ${result.seconds}\nUnix milliseconds: ${result.milliseconds}`, message: 'Timezone offsets are converted to UTC. Fractional seconds preserve milliseconds.' }
+    }
+  }
+}
+
+export function toolExample(id: ToolId, settings: ToolSettings): string {
+  switch (id) {
+    case 'json': return '{"project":"Jellybox","local":true,"tools":10}'
+    case 'base64': return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
+    case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
+    case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
+    case 'case': return 'make UsefulThings'
+    case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '
+    case 'hash': return 'Hello, Jellybox!'
+    case 'timestamp': return settings.timestamp.source === 'iso' ? '2026-01-01T00:00:00Z' : settings.timestamp.source === 'seconds' ? '1767225600' : '1767225600000'
+    case 'uuid':
+    case 'password': return ''
+  }
+}
