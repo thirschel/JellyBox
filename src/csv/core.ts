@@ -15,6 +15,27 @@ function quoted(value: string): string {
   return `"${value.replaceAll('"', '""')}"`
 }
 
+function recordLinebreak(source: string): '\r\n' | '\n' | '\r' {
+  const maximum = MAX_CSV_COLUMNS * (MAX_CSV_HEADER_UNITS * 2 + 3) + 2
+  let insideQuotes = false
+  // Detect only the bounded header terminator. PapaParse's 1 MiB heuristic can
+  // otherwise choose a newline from a quoted data field cut by its sample.
+  for (let index = 0; index < Math.min(source.length, maximum); index += 1) {
+    const character = source[index]
+    if (character === '"') {
+      if (insideQuotes && source[index + 1] === '"') index += 1
+      else insideQuotes = !insideQuotes
+    } else if (!insideQuotes) {
+      if (character === '\r') return source[index + 1] === '\n' ? '\r\n' : '\r'
+      if (character === '\n') return '\n'
+    }
+  }
+  if (source.length > maximum) {
+    throw rowError(1, 1, 'header record is too long or has an unclosed quote. Use at most 200 names of up to 256 UTF-16 code units.')
+  }
+  return '\n'
+}
+
 // PapaParse accepts bare quotes and discards spaces after closing quotes. Check its
 // parsed fields against their lossless source spelling rather than accepting either.
 function validateRecordSpelling(fields: string[], raw: string, delimiter: CsvDelimiter, row: number) {
@@ -22,7 +43,10 @@ function validateRecordSpelling(fields: string[], raw: string, delimiter: CsvDel
   for (let column = 0; column < fields.length; column += 1) {
     const value = fields[column]!
     const isQuoted = raw[offset] === '"'
-    if (!isQuoted && (value.includes('"') || value.includes('\r') || value.includes('\n') || value.includes(delimiter))) {
+    if (!isQuoted && (value.includes('\r') || value.includes('\n'))) {
+      throw rowError(row, column + 1, 'mixed record endings are not supported. Use consistent CRLF, LF, or CR row endings; quote embedded newlines.')
+    }
+    if (!isQuoted && (value.includes('"') || value.includes(delimiter))) {
       throw rowError(row, column + 1, 'quote this entire field and double any quotes inside it.')
     }
     const spelling = isQuoted ? quoted(value) : value
@@ -58,19 +82,23 @@ export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter): CsvData {
   const input = decoded.replace(/(?:\r\n|\n|\r)$/, '')
   const source = input.startsWith('\uFEFF') ? input.slice(1) : input
   if (source.length === 0) throw new Error('The file is empty. Add a first row of nonempty, unique column headers.')
-  const data: CsvData = { headers: [], rows: [] }
-  let record = 0
-  let start = 0
-  let failure: Error | null = null
-
-  Papa.parse<string[]>(input, {
+  const parseOptions = {
     delimiter,
+    newline: recordLinebreak(source),
     header: false,
     dynamicTyping: false,
     skipEmptyLines: false,
     fastMode: false,
     worker: false,
     download: false,
+  } as const
+  const data: CsvData = { headers: [], rows: [] }
+  let record = 0
+  let start = 0
+  let failure: Error | null = null
+
+  Papa.parse<string[]>(input, {
+    ...parseOptions,
     step(result, parser) {
       record += 1
       try {
@@ -78,11 +106,13 @@ export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter): CsvData {
         if (fields.length > MAX_CSV_COLUMNS) {
           throw rowError(record, MAX_CSV_COLUMNS + 1, 'at most 200 columns are supported. Check the separator or use fewer columns.')
         }
-        if (record > 1) {
-          if (data.rows.length >= MAX_CSV_ROWS) throw rowError(record, 1, 'at most 100,000 data rows are supported. Split the input file.')
-          if ((data.rows.length + 1) * fields.length > MAX_CSV_CELLS) {
-            throw rowError(record, 1, 'at most 1,000,000 data cells are supported. Use fewer rows or columns.')
-          }
+        if (record > 1 && data.rows.length >= MAX_CSV_ROWS) throw rowError(record, 1, 'at most 100,000 data rows are supported. Split the input file.')
+        if (result.errors.length) {
+          const index = result.errors[0]?.index
+          const prefix = index === undefined ? null
+            : Papa.parse<string[]>(source.slice(start, index), { ...parseOptions, preview: 1 })
+          const column = prefix?.data[0]?.length ?? Math.max(1, fields.length)
+          throw rowError(record, column, 'malformed quoted field. Close the field with a double quote; double quotes inside the value.')
         }
         const names = new Map<string, number>()
         fields.forEach((value, column) => {
@@ -100,10 +130,12 @@ export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter): CsvData {
         let raw = source.slice(start, result.meta.cursor)
         if (raw.endsWith(result.meta.linebreak)) raw = raw.slice(0, -result.meta.linebreak.length)
         validateRecordSpelling(fields, raw, delimiter, record)
-        if (result.errors.length) throw rowError(record, Math.max(1, fields.length), 'malformed quotes. Quote the whole field and double quotes inside it.')
         if (record > 1 && fields.length !== data.headers.length) {
           throw rowError(record, Math.min(fields.length, data.headers.length) + 1,
             `found ${fields.length} fields; the header has ${data.headers.length}. Check the separator and missing or extra cells. Blank rows are not skipped.`)
+        }
+        if (record > 1 && (data.rows.length + 1) * data.headers.length > MAX_CSV_CELLS) {
+          throw rowError(record, 1, 'at most 1,000,000 data cells are supported. Use fewer rows or columns.')
         }
         start = result.meta.cursor
         if (record === 1) data.headers = fields

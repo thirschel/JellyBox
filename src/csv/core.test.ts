@@ -58,6 +58,44 @@ describe('strict, string-preserving CSV and TSV parsing', () => {
     expect(parse('a,b\n,\n').rows).toEqual([['', '']])
   })
 
+  it.each(['\r\n', '\n', '\r'])('detects %j record endings while ignoring quoted header newlines and escaped quotes', (newline) => {
+    expect(parse(`"head\n""quoted""",other${newline}"value\r\nwith\nlines",ok${newline}`)).toEqual({
+      headers: ['head\n"quoted"', 'other'], rows: [['value\r\nwith\nlines', 'ok']],
+    })
+  })
+
+  it('preserves CRLF files with quoted fields across the 1 MiB line-ending sample boundary', () => {
+    const pad = 'x'.repeat(15_000)
+    const rows = Array.from({ length: 69 }, () => `"${pad}",ok`).join('\r\n')
+    const last = `${'y'.repeat(13_000)}${'\r'.repeat(80)}${'tail'.repeat(100)}`
+    const result = parse(`a,b\r\n${rows}\r\n"${last}",ok`)
+    expect(result.headers).toEqual(['a', 'b'])
+    expect(result.rows).toHaveLength(70)
+    expect(result.rows.at(-1)).toEqual([last, 'ok'])
+    expect(result.rows[0]).toEqual([pad, 'ok'])
+  })
+
+  it.each(['id\r\n1\n2\r\n', 'id\n1\r2\n', 'id\r1\n2\r', 'id\n1\r\n2\n'])(
+    'rejects mixed record endings in one-column input %j instead of exporting merged values',
+    async (input) => {
+      await expect(processCsv({
+        tool: 'csv', file: new File([input], 'mixed.csv'), action: 'export-json', settings: settings(),
+      }, vi.fn())).rejects.toThrow(/Row \d+, column 1.*mixed record endings.*consistent CRLF, LF, or CR/)
+    },
+  )
+
+  it.each([
+    ['header', `"id,value\n${'a,b\n'.repeat(70)}`, /Row 1, column 1.*malformed quoted/],
+    ['cell', `a,b\r\nx,"${'v'.repeat(MAX_CSV_CELL_UNITS + 1)}\r\r\r`, /Row 2, column 2.*malformed quoted/],
+  ])('reports %s quote syntax errors before misleading field-length errors', (_kind, input, message) => {
+    expect(() => parse(input)).toThrow(message)
+  })
+
+  it('reports ragged width errors without counting previous rows as if they had the extra columns', () => {
+    const input = `a,b\n${'1,2\n'.repeat(10_000)}${Array(100).fill('x').join(',')}`
+    expect(() => parse(input)).toThrow(/Row 10002, column 3.*found 100 fields.*header has 2/)
+  })
+
   it.each([
     ['a,\nx,y', /Row 1, column 2.*empty/],
     ['a," \t "\nx,y', /Row 1, column 2.*whitespace-only/],
@@ -117,6 +155,12 @@ describe('parse-time bounds', () => {
     expect(parse(`${header}\n${cell}`)).toEqual({ headers: [header], rows: [[cell]] })
     expect(() => parse(`${header}x\nvalue`)).toThrow(/Row 1, column 1.*256 UTF-16/)
     expect(() => parse(`id\n${cell}x`)).toThrow(/Row 2, column 1.*16,384 UTF-16/)
+  })
+
+  it('accepts a maximum-width header record with maximum-length heavily escaped names', () => {
+    const headers = Array.from({ length: MAX_CSV_COLUMNS }, (_, index) => `${'"'.repeat(253)}${String(index).padStart(3, '0')}`)
+    const source = headers.map((header) => `"${header.replaceAll('"', '""')}"`).join(',')
+    expect(parse(`${source}\r\n`)).toEqual({ headers, rows: [] })
   })
 })
 
