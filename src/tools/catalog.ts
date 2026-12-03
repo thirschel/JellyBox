@@ -7,6 +7,7 @@ import type { ShaAlgorithm } from './generate'
 import { convertTimestamp } from './timestamp'
 import type { TimestampSource } from './timestamp'
 import { FILE_TOOLS } from '../files/catalog'
+import { CSV_TOOLS } from '../csv/catalog'
 import { generateQr } from './qr'
 import type { QrCode, QrDimension } from './qr'
 import { convertUnits, defaultUnitPair, UNIT_CONVERSION_NOTE } from './units'
@@ -44,7 +45,7 @@ export const TEXT_TOOLS = [
   inputHint?: string
 }[]
 
-export const TOOLS = [...TEXT_TOOLS, ...FILE_TOOLS] as const
+export const TOOLS = [...TEXT_TOOLS, ...FILE_TOOLS, ...CSV_TOOLS] as const
 export type TextTool = typeof TEXT_TOOLS[number]
 export type TextToolId = TextTool['id']
 export type Tool = typeof TOOLS[number]

@@ -1,0 +1,278 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MAX_FILE_BYTES } from '../files/core'
+import { exportCsv, exportJson, parseCsv, previewCsv, processCsv, transformCsv } from './core'
+import {
+  DEFAULT_CSV_SETTINGS, MAX_CSV_CELLS, MAX_CSV_CELL_UNITS, MAX_CSV_COLUMNS, MAX_CSV_HEADER_UNITS,
+  MAX_CSV_ROWS, MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
+  validateCsvOperation, validateCsvSettings,
+} from './model'
+import type { CsvData, CsvDelimiter, CsvSettings, CsvStage } from './model'
+
+const encode = (text: string) => new TextEncoder().encode(text)
+const parse = (text: string, delimiter: CsvDelimiter = ',') => parseCsv(encode(text), delimiter)
+const settings = (overrides: Partial<CsvSettings> = {}): CsvSettings => ({ ...DEFAULT_CSV_SETTINGS, ...overrides })
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('strict, string-preserving CSV and TSV parsing', () => {
+  it('preserves quotes, embedded separators/newlines, whitespace, Unicode, leading zeros and large IDs', () => {
+    const text = '\uFEFF id ,name,note\r\n00001,"Zo\u00eb, \u6771\u4eac","line 1\r\nline 2 ""quoted"""\r\n900719925474099312345, TRUE , \t \r\n'
+    expect(parse(text)).toEqual({
+      headers: [' id ', 'name', 'note'],
+      rows: [
+        ['00001', 'Zo\u00eb, \u6771\u4eac', 'line 1\r\nline 2 "quoted"'],
+        ['900719925474099312345', ' TRUE ', ' \t '],
+      ],
+    })
+    expect(parse('a\tb\r"one\ttwo"\t"line\rbreak"\r', '\t')).toEqual({
+      headers: ['a', 'b'], rows: [['one\ttwo', 'line\rbreak']],
+    })
+  })
+
+  it('removes exactly one leading BOM and preserves BOM characters elsewhere', () => {
+    expect(parse('\uFEFF\uFEFFid,value\n\uFEFF001,a\uFEFFb')).toEqual({
+      headers: ['\uFEFFid', 'value'], rows: [['\uFEFF001', 'a\uFEFFb']],
+    })
+  })
+
+  it.each([
+    [0xff], [0xc0, 0x80], [0xe2, 0x82], [0xed, 0xa0, 0x80], [0xff, 0xfe, 0x61, 0],
+  ])('rejects invalid UTF-8 bytes %j instead of replacing them', (...bytes) => {
+    expect(() => parseCsv(Uint8Array.from(bytes), ',')).toThrow('not valid UTF-8')
+  })
+
+  it.each(['', '\uFEFF', '\n', '\r\n'])('rejects empty or BOM-only input %j with header guidance', (input) => {
+    expect(() => parse(input)).toThrow('first row')
+  })
+
+  it('supports header-only files without manufacturing an empty data row', async () => {
+    const data = parse('id,value\r\n')
+    expect(data).toEqual({ headers: ['id', 'value'], rows: [] })
+    expect(await exportCsv(data, false).text()).toBe('"id","value"\r\n')
+    expect(await exportJson(data).text()).toBe('[]')
+  })
+
+  it('does not skip blank or whitespace-only records; a final terminator adds no row', () => {
+    expect(parse('value\n""\n \n\n').rows).toEqual([[''], [' '], ['']])
+    expect(() => parse('a,b\n\n')).toThrow(/Row 2, column 2.*Blank rows are not skipped/)
+    expect(parse('a,b\n,\n').rows).toEqual([['', '']])
+  })
+
+  it.each([
+    ['a,\nx,y', /Row 1, column 2.*empty/],
+    ['a," \t "\nx,y', /Row 1, column 2.*whitespace-only/],
+    ['a,a\nx,y', /Row 1, column 2.*duplicate.*column 1/],
+    ['a,b\nx', /Row 2, column 2.*found 1 fields.*header has 2/],
+    ['a,b\nx,y,z', /Row 2, column 3.*found 3 fields.*header has 2/],
+    ['a,b\nx,"unterminated', /Row 2, column 2.*malformed quoted/],
+    ['a,b,c\nx,"bad"tail,z', /Row 2, column 2.*malformed quoted/],
+    ['a,b,c\nx,b"ad,z', /Row 2, column 2.*quote this entire/],
+    ['a,b\n"x" ,y', /Row 2, column 1.*closing quote/],
+    ['a,b\nx,"y" ', /Row 2, column 2.*malformed quoted/],
+    ['a,b\nok,row\n"bad', /Row 3, column 1.*malformed quoted/],
+  ])('rejects malformed or ambiguous input %j with row/column guidance', (input, message) => {
+    expect(() => parse(input)).toThrow(message)
+  })
+
+  it('keeps distinct header strings, including case/whitespace and prototype-looking keys', async () => {
+    const data = parse('__proto__,constructor,toString,A,a, a \nx,y,z,1,2,3')
+    const json: unknown = JSON.parse(await exportJson(data).text())
+    expect(json).toEqual([JSON.parse('{"__proto__":"x","constructor":"y","toString":"z","A":"1","a":"2"," a ":"3"}')])
+    if (!Array.isArray(json)) throw new Error('Expected JSON records')
+    expect(Object.hasOwn(json[0], '__proto__')).toBe(true)
+    expect(Object.getPrototypeOf(json[0])).toBe(Object.prototype)
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype)
+  })
+})
+
+describe('parse-time bounds', () => {
+  it('rejects oversized byte input before decoding', () => {
+    expect(() => parseCsv(new Uint8Array(MAX_FILE_BYTES + 1), ',')).toThrow('16 MiB')
+  })
+
+  it('accepts 100,000 rows and aborts on the next row before inspecting the remaining malformed input', () => {
+    const input = `id\n${'001\n'.repeat(MAX_CSV_ROWS)}`
+    expect(parse(input).rows).toHaveLength(MAX_CSV_ROWS)
+    expect(() => parse(`${input}overflow\n"unterminated`)).toThrow(/Row 100002.*100,000 data rows/)
+  })
+
+  it('accepts 200 columns and rejects an extra header before retaining data', () => {
+    const headers = Array.from({ length: MAX_CSV_COLUMNS }, (_, i) => `c${i}`).join(',')
+    expect(parse(`${headers}\n${Array(MAX_CSV_COLUMNS).fill('v').join(',')}`).rows[0]).toHaveLength(MAX_CSV_COLUMNS)
+    expect(() => parse(`${headers},extra\nbad`)).toThrow(/Row 1, column 201.*200 columns/)
+  })
+
+  it('accepts 1,000,000 data cells and aborts before storing an additional row', () => {
+    const columns = 100
+    const header = Array.from({ length: columns }, (_, i) => `c${i}`).join(',')
+    const row = Array(columns).fill('v').join(',')
+    const input = `${header}\n${`${row}\n`.repeat(MAX_CSV_CELLS / columns)}`
+    expect(parse(input).rows).toHaveLength(10_000)
+    expect(() => parse(`${input}${row}\n"unterminated`)).toThrow(/Row 10002.*1,000,000 data cells/)
+  })
+
+  it('bounds headers and cells by UTF-16 code units, inclusively', () => {
+    const header = '\u{1f34a}'.repeat(MAX_CSV_HEADER_UNITS / 2)
+    const cell = '\u{1f34a}'.repeat(MAX_CSV_CELL_UNITS / 2)
+    expect(parse(`${header}\n${cell}`)).toEqual({ headers: [header], rows: [[cell]] })
+    expect(() => parse(`${header}x\nvalue`)).toThrow(/Row 1, column 1.*256 UTF-16/)
+    expect(() => parse(`id\n${cell}x`)).toThrow(/Row 2, column 1.*16,384 UTF-16/)
+  })
+})
+
+describe('deterministic text transformations', () => {
+  const data = parse('id,value\n01,Beta\n02,alpha\n03,ALPHA\n04,alpha\n02,alpha\n05,  alpha  ')
+
+  it('filters globally or by explicit column, with labelled case-sensitive/insensitive semantics', () => {
+    expect(transformCsv(data, settings({ filter: { column: null, query: '02', caseSensitive: true } })).data.rows)
+      .toEqual([['02', 'alpha'], ['02', 'alpha']])
+    expect(transformCsv(data, settings({ filter: { column: 1, query: 'ALPHA', caseSensitive: true } })).data.rows)
+      .toEqual([['03', 'ALPHA']])
+    expect(transformCsv(data, settings({ filter: { column: 1, query: 'ALPHA', caseSensitive: false } })).counts.matchedRows).toBe(5)
+    expect(transformCsv(data, settings({ filter: { column: null, query: '  ', caseSensitive: false } })).data.rows)
+      .toEqual([['05', '  alpha  ']])
+  })
+
+  it('applies filter, exact-row deduplication (keep first), then stable lexical sort without coercion', () => {
+    const transformed = transformCsv(data, settings({
+      filter: { column: 1, query: 'alpha', caseSensitive: false },
+      deduplicate: true,
+      sort: { column: 1, direction: 'asc' },
+    }))
+    expect(transformed).toEqual({
+      data: { headers: ['id', 'value'], rows: [['05', '  alpha  '], ['03', 'ALPHA'], ['02', 'alpha'], ['04', 'alpha']] },
+      counts: { sourceRows: 6, matchedRows: 5, duplicatesRemoved: 1, outputRows: 4 },
+    })
+    expect(transformCsv(parse('key,order\n2,first\n10,second\n2,third'), settings({ sort: { column: 0, direction: 'asc' } })).data.rows)
+      .toEqual([['10', 'second'], ['2', 'first'], ['2', 'third']])
+    expect(transformCsv(parse('key,order\n2,first\n10,second\n2,third'), settings({ sort: { column: 0, direction: 'desc' } })).data.rows)
+      .toEqual([['2', 'first'], ['2', 'third'], ['10', 'second']])
+    expect(data.rows[0]).toEqual(['01', 'Beta'])
+  })
+
+  it('uses collision-free exact row keys and never deduplicates merely by the sort/filter column', () => {
+    const input = parse('a,b\n"a,b",c\na,"b,c"\n"a,b",c')
+    expect(transformCsv(input, settings({ deduplicate: true })).data.rows).toEqual([['a,b', 'c'], ['a', 'b,c']])
+  })
+
+  it('supports no matches while retaining the header and exact counts', () => {
+    const result = transformCsv(data, settings({ filter: { column: null, query: 'missing', caseSensitive: true }, deduplicate: true }))
+    expect(result.counts).toEqual({ sourceRows: 6, matchedRows: 0, duplicatesRemoved: 0, outputRows: 0 })
+    expect(result.data).toEqual({ headers: data.headers, rows: [] })
+  })
+
+  it('rejects stale columns rather than quietly filtering/sorting on missing data', () => {
+    expect(() => transformCsv(data, settings({ filter: { column: 2, query: '', caseSensitive: false } }))).toThrow('selected column is not in this file')
+    expect(() => transformCsv(data, settings({ sort: { column: 2, direction: 'asc' } }))).toThrow('selected column is not in this file')
+  })
+})
+
+describe('bounded previews and complete local exports', () => {
+  it('limits rows and all rendered cells including headers, clipping only preview values without splitting surrogate pairs', () => {
+    const data: CsvData = {
+      headers: Array.from({ length: 20 }, (_, i) => `h${i}`),
+      rows: Array.from({ length: 150 }, () => Array<string>(20).fill('value')),
+    }
+    data.rows[0]![0] = `${'a'.repeat(254)}\u{1f34a}${'z'.repeat(100)}`
+    const preview = previewCsv(data)
+    expect(preview.rows).toHaveLength(99)
+    expect(preview.renderedCells).toBe(MAX_PREVIEW_CELLS)
+    expect(preview.rows[0]![0]).toBe(`${'a'.repeat(254)}\u2026`)
+    expect(preview.rows[0]![0]!.length).toBeLessThanOrEqual(MAX_PREVIEW_UNITS)
+    expect(preview.truncatedCells).toBe(1)
+    expect(data.rows).toHaveLength(150)
+    expect(data.rows[0]![0]).toContain('\u{1f34a}')
+    expect(previewCsv({ headers: ['a'], rows: Array.from({ length: 200 }, () => ['x']) }).rows).toHaveLength(MAX_PREVIEW_ROWS)
+    expect(previewCsv({ headers: Array<string>(200).fill('h'), rows: Array.from({ length: 15 }, () => Array<string>(200).fill('x')) }).rows).toHaveLength(9)
+  })
+
+  it('exports every transformed row, including values after preview row 100 and full-length clipped cells', async () => {
+    const records = Array.from({ length: 150 }, (_, i) => ({ id: String(i).padStart(5, '0'), value: i === 149 ? 'z'.repeat(500) : `value-${i}` }))
+    const file = new File([`id,value\n${records.map(({ id, value }) => `${id},${value}`).join('\n')}`], 'synthetic.csv')
+    const operation = { tool: 'csv', file, settings: settings() } as const
+    const csv = await processCsv({ ...operation, action: 'export-csv' }, vi.fn())
+    const json = await processCsv({ ...operation, action: 'export-json' }, vi.fn())
+    if (csv.kind !== 'export' || json.kind !== 'export') throw new Error('Expected full export Blobs')
+    expect(csv.preview.rows).toHaveLength(100)
+    expect(csv.counts.outputRows).toBe(150)
+    expect(csv.filename).toBe('jellybox-csv.csv')
+    expect(csv.blob.type).toBe('text/csv;charset=utf-8')
+    expect(await csv.blob.text()).toBe(`"id","value"\r\n${records.map(({ id, value }) => `"${id}","${value}"\r\n`).join('')}`)
+    expect(json.filename).toBe('jellybox-csv.json')
+    expect(json.blob.type).toBe('application/json;charset=utf-8')
+    expect(JSON.parse(await json.blob.text())).toEqual(records)
+  })
+
+  it('quotes CSV headers/values correctly, uses CRLF, and preserves empty cells and embedded newlines', async () => {
+    const data = parse('"a""b",value\n"line\nbreak","comma, and ""quote"""\n,')
+    expect(await exportCsv(data, false).text()).toBe('"a""b","value"\r\n"line\nbreak","comma, and ""quote"""\r\n"",""\r\n')
+    expect(JSON.parse(await exportJson(data).text())).toEqual([{ 'a"b': 'line\nbreak', value: 'comma, and "quote"' }, { 'a"b': '', value: '' }])
+    expect(parse(await exportCsv(data, false).text())).toEqual(data)
+  })
+
+  it('keeps formula-like headers and cells raw by default and changes only explicitly escaped CSV exports', async () => {
+    const data = parse('"=header",value\n=1+1,+2\n-3,@name\n"\tformula","\rformula"\n  =spaced,plain')
+    const raw = await exportCsv(data, false).text()
+    const escaped = await exportCsv(data, true).text()
+    expect(raw).toBe('"=header","value"\r\n"=1+1","+2"\r\n"-3","@name"\r\n"\tformula","\rformula"\r\n"  =spaced","plain"\r\n')
+    expect(escaped).toBe('"\'=header","value"\r\n"\'=1+1","\'+2"\r\n"\'-3","\'@name"\r\n"\'\tformula","\'\rformula"\r\n"  =spaced","plain"\r\n')
+    expect(JSON.parse(await exportJson(data).text())[0]).toEqual({ '=header': '=1+1', value: '+2' })
+    expect(data.headers[0]).toBe('=header')
+  })
+
+  it('accounts UTF-8 bytes incrementally, allowing exactly 32 MiB and rejecting one more without a partial Blob', () => {
+    const headers = Array.from({ length: 10 }, (_, i) => `${'h'.repeat(253)}${String(i).padStart(3, '0')}`)
+    const emptyRow = Array<string>(headers.length).fill('')
+    const rowBytes = encode(JSON.stringify(Object.fromEntries(headers.map((header) => [header, ''])))).byteLength
+    const rowCount = Math.floor((MAX_EXPORT_BYTES - 1) / (rowBytes + 1))
+    const rows = Array.from({ length: rowCount }, () => [...emptyRow])
+    const padding = MAX_EXPORT_BYTES - (1 + rowCount * (rowBytes + 1))
+    rows[0]![0] = `${'\u00e9'.repeat(Math.floor(padding / 2))}${'a'.repeat(padding % 2)}`
+    expect(exportJson({ headers, rows }).size).toBe(MAX_EXPORT_BYTES)
+    rows[0]![0] += 'x'
+    expect(() => exportJson({ headers, rows })).toThrow('full export exceeds 32 MiB')
+  }, 15_000)
+
+  it('rejects opt-in formula prefixing that would make distinct CSV headers ambiguous', async () => {
+    const data = parse('"=id",\'=id\n001,002')
+    expect(await exportCsv(data, false).text()).toBe('"=id","\'=id"\r\n"001","002"\r\n')
+    expect(() => exportCsv(data, true)).toThrow('prefixing would create duplicate headers')
+    expect(JSON.parse(await exportJson(data).text())).toEqual([{ '=id': '001', "'=id": '002' }])
+  })
+})
+
+describe('CSV operation boundaries and stages', () => {
+  it('reports real read/parse/transform/export stages and returns only bounded metadata for preview', async () => {
+    const stages: CsvStage[] = []
+    const result = await processCsv({ tool: 'csv', file: new File(['id\n001'], 'local.csv'), action: 'preview', settings: settings() }, (stage) => stages.push(stage))
+    expect(stages).toEqual(['reading', 'parsing', 'transforming'])
+    expect(result).toEqual({
+      kind: 'preview', counts: { sourceRows: 1, matchedRows: 1, duplicatesRemoved: 0, outputRows: 1 },
+      preview: { headers: ['id'], rows: [['001']], renderedCells: 2, truncatedCells: 0 },
+    })
+    stages.length = 0
+    await processCsv({ tool: 'csv', file: new File(['id\n001'], 'local.csv'), action: 'export-json', settings: settings({ escapeFormulas: true }) }, (stage) => stages.push(stage))
+    expect(stages).toEqual(['reading', 'parsing', 'transforming', 'exporting'])
+  })
+
+  it.each([
+    null, {}, { delimiter: ';' },
+    settings({ filter: { column: -1, query: '', caseSensitive: false } }),
+    settings({ filter: { column: 0, query: 'x'.repeat(MAX_CSV_CELL_UNITS + 1), caseSensitive: false } }),
+    settings({ sort: { column: 200, direction: 'asc' } }),
+    { ...settings(), deduplicate: 'true' },
+  ])('rejects malformed settings %j instead of filling silent defaults', (value) => {
+    expect(() => validateCsvSettings(value)).toThrow()
+  })
+
+  it('revalidates the file and action before reading and sanitizes file read failures', async () => {
+    expect(() => validateCsvOperation({ tool: 'csv', file: {}, action: 'preview', settings: settings() })).toThrow('actual local file')
+    expect(() => validateCsvOperation({ tool: 'csv', file: new File([], 'empty'), action: 'other', settings: settings() })).toThrow('Choose Preview')
+    const file = new File([], 'local.csv')
+    vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error('private-path'))
+    await expect(processCsv({ tool: 'csv', file, action: 'preview', settings: settings() }, vi.fn())).rejects.toThrow('Unable to read this file')
+    const changed = new File(['id'], 'local.csv')
+    vi.spyOn(changed, 'arrayBuffer').mockResolvedValue(new ArrayBuffer(0))
+    await expect(processCsv({ tool: 'csv', file: changed, action: 'preview', settings: settings() }, vi.fn())).rejects.toThrow('byte count changed')
+  })
+})

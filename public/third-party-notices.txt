@@ -14,6 +14,9 @@ Copyright (c) Meta Platforms, Inc. and affiliates.
 qrcode:
 Copyright (c) 2012 Ryan Day
 
+PapaParse:
+Copyright (c) 2015 Matthew Holt
+
 dijkstrajs:
 Dijkstra path-finding functions. Adapted from the Dijkstar Python project.
 Copyright (C) 2008 Wyatt Baldwin <self@wyattbaldwin.com>

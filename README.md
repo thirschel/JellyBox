@@ -1,6 +1,6 @@
 # Jellybox
 
-Sixteen browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
+Seventeen browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
 
 ## Run locally
 
@@ -58,6 +58,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Unit converter | Length, mass, temperature, time, speed, and digital storage. Labels decimal KB/MB/GB/TB versus binary KiB/MiB/GiB/TiB. Accepts finite decimal/scientific-notation values, including zero and negatives; rejects invalid units, overflow, and underflow to zero. Applies no physical-range checks. |
 | JWT decoder | Inspects three-segment compact JWS headers and claims as UTF-8 JSON objects. Labels decoded and downloaded content unverified. Preserves JSON number spelling and string escapes. Rejects JWE, malformed/noncanonical Base64URL, duplicate keys, invalid UTF-8/BOM, detached payloads, and unencoded payloads. Performs no signature, issuer, audience, expiration, or authorization checks. |
 | YAML / JSON | Converts JSON-compatible YAML 1.2 core data and JSON in either direction. Supports Unicode, multiline strings, scalar roots, and empty YAML as JSON null. Rejects anchors/aliases (including cycles), explicit/custom tags, duplicate or non-string/complex mapping keys, multiple documents, YAML 1.1 directives, and numbers that would lose supported precision. |
+| CSV workspace | Local UTF-8 CSV/TSV with a required header row, substring filtering, exact-row deduplication, stable text sorting, bounded table previews, and full CSV/JSON Blob downloads. Preserves string values, whitespace, leading zeros, large IDs, and embedded separators/newlines. |
 | File inspector | Metadata, declared MIME, a signature hint, and a hexadecimal/printable-ASCII view of at most the first 256 bytes. Recognizes PNG, JPEG, GIF87a/GIF89a, PDF, ZIP, gzip, WebP, and WAV headers. Reports other or truncated signatures as unknown. A matching signature does not establish a valid complete format or distinguish ZIP-based formats. No decompression or complex format decoding. |
 | File checksum | SHA-256, SHA-384, SHA-512 as lowercase hexadecimal digests of the original file bytes, including binary, non-UTF-8, and empty files. Does not decode or re-encode text. Requires HTTPS or localhost and Web Crypto in the worker. |
 
@@ -71,9 +72,9 @@ YAML/JSON conversion preserves data rather than source formatting, comments, esc
 
 ### Local files and browser support
 
-Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. Jellybox accepts any file type; declared MIME and the filename extension do not prove the contents. It rejects folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
+Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. File inspector and File checksum accept any file type; declared MIME and the filename extension do not prove the contents. Jellybox rejects folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid for inspection and checksums; CSV requires a header. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
 
-The conservative byte cap applies to both file tools. Web Crypto needs a whole-file buffer and can allocate additional internal copies, so even these bounded files use more memory than their byte size. The inspector reads only a 256-byte slice. Jellybox does not promise streaming or large-file processing.
+The conservative byte cap applies to these file workspaces. Web Crypto needs a whole-file buffer and can allocate additional internal copies, so even these bounded files use more memory than their byte size. The inspector reads only a 256-byte slice. CSV keeps bounded source text and parsed rows inside its worker. Jellybox does not promise streaming or large-file processing.
 
 | Capability | Requirement and behavior |
 | --- | --- |
@@ -87,7 +88,35 @@ Each run uses one short-lived worker with a **30-second limit**. Cancel terminat
 
 `src/workers/useLocalWorker.ts` shares this lifecycle without moving processing onto the main thread. Use a stable module-level `LocalWorkerAdapter<Operation, Result, Stage>` with `createWorker()`, throwing `validateRequest(operation)`, and an `isResponse(unknown)` type guard. Requests add an `id` to an operation with a `tool` identifier; replies carry that `id` and `tool` plus a stage, result, or visible error. The hook returns `{ state, run, cancel, reset }` and exports `LocalWorkerRequest`, `LocalWorkerResponse`, `LocalProcessingState`, and `LOCAL_TASK_TIMEOUT_MS`. Progress and ordinary rerenders do not restart its absolute deadline. `useFileWorker`, `FileProcessingState`, and `FILE_TASK_TIMEOUT_MS` remain compatibility APIs. `FileIntake` accepts optional picker-only `accept` and explanatory `typeHint` props; callers must still validate actual file bytes and types.
 
-Image/media editing, CSV workflows, archive editors, heavy PDF/Office processing, native engines, and server jobs remain outside this slice.
+### CSV workspace v1
+
+Select **Comma (CSV)** or **Tab (TSV)**; Jellybox does not guess the separator from the contents, MIME, or filename. PapaParse runs inside the same-origin CSV module worker with dynamic typing off. The worker decodes bytes as strict UTF-8, removes exactly one leading UTF-8 BOM, and rejects invalid encoding rather than inserting replacement characters. It preserves any further BOM characters as data.
+
+The first record contains headers. Headers must be distinct, nonempty strings with non-whitespace content; comparison is exact and case-sensitive. Headers such as `__proto__`, `constructor`, numeric-looking strings, and strings containing spaces remain valid. Jellybox rejects malformed quotes and ragged rows with record/column guidance instead of renaming headers or discarding cells. Quote the whole field when it contains a separator, quote, CR, or LF, and double quotes inside quoted fields. A closing quote must touch the separator or row ending.
+
+Blank records are **not skipped**. One final CRLF, LF, or CR ends the last record without creating another row. Extra blank records contain one empty cell, so they fail the width check in multi-column files. Quoted empty strings and whitespace-only data values remain data. Error row numbers count CSV records, including the header, rather than physical lines within quoted cells. Empty/BOM-only files fail; header-only files are valid.
+
+| Boundary | Inclusive limit |
+| --- | --- |
+| Source file | 16 MiB (16,777,216 bytes) |
+| Data rows / columns / data cells | 100,000 / 200 / 1,000,000 |
+| Header / cell / filter substring | 256 / 16,384 / 16,384 UTF-16 code units |
+| Preview | 100 data rows and 2,000 rendered cells **including headers**; wide files show fewer rows |
+| Individual preview value | 256 UTF-16 code units, without splitting surrogate pairs |
+| Full CSV or JSON download | 32 MiB (33,554,432 UTF-8 bytes) |
+| Each worker run | 30 seconds, including reads and export generation |
+
+The parser checks row/cell limits as it reads records, aborts on the first failure, and discards partial data. Preview truncation affects only the table; Jellybox shows exact preview/total counts and the number of shortened values. Headers, previews, options, and selected files stay in tab memory.
+
+Transforms run in this order: **substring filter, optional exact-row deduplication, stable lexical sort**. Global filtering matches a substring in any single cell; a column filter checks only that column. The case-sensitive checkbox controls whether comparison uses unchanged strings or JavaScript's locale-independent Unicode lowercase mapping. Jellybox does not trim or normalize strings. Deduplication compares the full row and retains the first occurrence. Sorting compares UTF-16 code units, with explicit ascending/descending direction and source order for ties; `10` sorts before `2`. Counts show source rows, matched rows, duplicate rows removed, and output rows.
+
+Preview once to populate the column selectors. Each explicit preview or download reparses the source in a short-lived worker. Changing files, separators, or options cancels pending work and clears stale results and download URLs; navigation also terminates the worker. New files reset transformations and column selections while keeping the input separator. Separator changes reset selected columns. Late worker replies and pending downloads cannot replace current results.
+
+Downloads contain **all transformed rows and full values**, not just the preview. CSV uses comma separators, quoted fields, doubled internal quotes, and CRLF record endings. JSON contains an array of objects with string values and safe own keys, including prototype-looking names; a header-only file produces `[]`. The worker writes bounded chunks and checks encoded byte counts before accepting each chunk. It never stringifies a whole dataset before checking the export cap or inserts a full export into a textarea.
+
+**Spreadsheet warning:** spreadsheet applications may execute formula-like CSV fields. Jellybox preserves raw values by default. An unchecked-by-default option prefixes headers and cells beginning with `=`, `+`, `-`, `@`, tab, or CR with an apostrophe in CSV downloads only. If prefixing would create duplicate headers, the export fails with guidance to choose raw CSV or JSON. It does not claim complete spreadsheet safety, including for fields with leading whitespace. JSON remains raw data regardless of this option. Open only data you trust.
+
+Image/media editing, archive editors, heavy PDF/Office processing, native engines, and server jobs remain outside this slice.
 
 ## Privacy and browser behavior
 
@@ -97,7 +126,7 @@ Copy writes the result to your clipboard only when you choose Copy. Download, PN
 
 The production server blocks application network connections through `connect-src 'none'`, permits workers only through `worker-src 'self'`, and loads scripts, styles, fonts, and images only from its own origin. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
 
-The browser bundle includes `qrcode` (MIT) for encoding and `yaml` (ISC) for parsing/serialization. Both run locally; the QR preview uses inline generated geometry rather than a remote image or QR service.
+The browser bundle includes `qrcode` (MIT) for encoding, `yaml` (ISC) for parsing/serialization, and `papaparse` (MIT) inside the CSV worker. They run locally; the QR preview uses inline generated geometry rather than a remote image or QR service.
 
 Browser dependency notices ship at `/third-party-notices.txt`; their source is `public/third-party-notices.txt`.
 
@@ -105,6 +134,8 @@ Browser dependency notices ship at `/third-party-notices.txt`; their source is `
 
 - `src/tools`: pure transformations, cryptographic wrappers, tool catalog, settings, and focused tests.
 - `src/files`: file validation/inspection/checksum core, typed dedicated-worker messages, catalog, and bounded worker lifecycle.
+- `src/csv`: strict UTF-8 CSV/TSV core, bounded transforms/exports, worker protocol/adapter, catalog, and table workspace.
+- `src/workers`: shared short-lived worker lifecycle with absolute deadlines, cancellation, and stale-response protection.
 - `src/components`: shared tool controls, text and file workspaces, result handling, and local copy/download actions.
 - `src/App.tsx`: discovery, hash-fragment tool navigation, responsive shell, favorites, and theme.
 - `nginx.conf` and `Dockerfile`: static-only production boundary and health check.

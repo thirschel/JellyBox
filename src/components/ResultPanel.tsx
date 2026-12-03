@@ -3,6 +3,7 @@ import type { ToolResult } from '../tools/catalog'
 import { qrPngBlob, qrSvgBlob } from '../tools/qr'
 import { Icon } from './Icon'
 import { QrPreview } from './QrPreview'
+import { useLocalDownload } from './useLocalDownload'
 
 export function ResultPanel({ result, busy, glyph, placeholder, status = 'Working in your browser...', downloadName, contentType = 'text/plain;charset=utf-8', outputKind = 'text', isCurrentResult = () => true }: {
   result: ToolResult | null
@@ -18,20 +19,16 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const [exporting, setExporting] = useState(false)
   const revision = useRef(0)
-  const downloads = useRef(new Map<string, number>())
+  const { requestDownload, clearDownloads } = useLocalDownload()
 
   useEffect(() => {
     setNotice(null)
     setExporting(false)
     return () => {
       revision.current += 1
-      for (const [url, timer] of downloads.current) {
-        window.clearTimeout(timer)
-        URL.revokeObjectURL(url)
-      }
-      downloads.current.clear()
+      clearDownloads()
     }
-  }, [result])
+  }, [result, clearDownloads])
 
   async function copyResult() {
     if (!result?.text || !isCurrentResult()) return
@@ -45,24 +42,6 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
         const detail = failure instanceof Error ? failure.message : 'Clipboard access failed.'
         setNotice({ text: `${detail} Select the result and copy it with your keyboard.`, error: true })
       }
-    }
-  }
-
-  function requestDownload(blob: Blob, filename: string) {
-    const url = URL.createObjectURL(blob)
-    const timer = window.setTimeout(() => {
-      URL.revokeObjectURL(url)
-      downloads.current.delete(url)
-    }, 1000)
-    downloads.current.set(url, timer)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    document.body.append(link)
-    try {
-      link.click()
-    } finally {
-      link.remove()
     }
   }
 

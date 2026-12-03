@@ -1,0 +1,239 @@
+import { useEffect, useRef, useState } from 'react'
+import { FileIntake } from '../components/FileIntake'
+import { Icon } from '../components/Icon'
+import { useLocalDownload } from '../components/useLocalDownload'
+import { validateFileSelection } from '../files/core'
+import type { CsvTool } from './catalog'
+import { DEFAULT_CSV_SETTINGS, MAX_CSV_CELL_UNITS } from './model'
+import type { CsvAction, CsvSettings } from './model'
+import { csvCapabilityError, useCsvWorker } from './useCsvWorker'
+import type { CsvProcessingState } from './useCsvWorker'
+
+function stageLabel(state: CsvProcessingState): string {
+  if (state.status !== 'running') return ''
+  switch (state.stage) {
+    case 'starting': return 'Starting local CSV worker...'
+    case 'reading': return 'Reading file bytes...'
+    case 'parsing': return 'Checking UTF-8, headers, rows, and cell limits...'
+    case 'transforming': return 'Filtering, deduplicating, and sorting rows...'
+    case 'exporting': return 'Building the complete local download...'
+  }
+}
+
+export function CsvWorkspace({ tool }: { tool: CsvTool }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [settings, setSettings] = useState<CsvSettings>(DEFAULT_CSV_SETTINGS)
+  const [headers, setHeaders] = useState<string[]>([])
+  const [selectionError, setSelectionError] = useState('')
+  const [notice, setNotice] = useState('')
+  const pendingExport = useRef<{ format: 'csv' | 'json'; revision: number } | null>(null)
+  const revision = useRef(0)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  const { state, run, cancel, reset } = useCsvWorker()
+  const { requestDownload, clearDownloads } = useLocalDownload()
+  const capabilityError = csvCapabilityError()
+  const error = selectionError || (state.status === 'error' ? state.message : '') || capabilityError
+  const busy = state.status === 'running'
+  const result = state.status === 'complete' ? state.result : null
+  const renderedRevision = revision.current
+
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  useEffect(() => {
+    if (!result || revision.current !== renderedRevision) return
+    setHeaders(result.preview.headers)
+    const pending = pendingExport.current
+    pendingExport.current = null
+    if (!pending || pending.revision !== renderedRevision) return
+    if (result.kind !== 'export' || result.format !== pending.format) {
+      setSelectionError('The CSV worker returned the wrong download format. Reload Jellybox and try again.')
+      return
+    }
+    try {
+      requestDownload(result.blob, result.filename)
+      setNotice(`Download requested for all ${result.counts.outputRows.toLocaleString()} output rows. Check your browser downloads.`)
+    } catch (failure) {
+      setSelectionError(`Download failed: ${failure instanceof Error ? failure.message : 'Use a current browser that permits local downloads.'}`)
+    }
+  }, [result, requestDownload])
+
+  function invalidate() {
+    revision.current += 1
+    pendingExport.current = null
+    clearDownloads()
+    reset()
+    setSelectionError('')
+    setNotice('')
+  }
+
+  function clear() {
+    invalidate()
+    setFile(null)
+    setHeaders([])
+    setSettings((previous) => ({ ...DEFAULT_CSV_SETTINGS, delimiter: previous.delimiter }))
+  }
+
+  function reject(message: string) {
+    clear()
+    setSelectionError(message)
+  }
+
+  function select(files: readonly File[] | FileList) {
+    clear()
+    try {
+      setFile(validateFileSelection(files))
+    } catch (failure) {
+      setSelectionError(failure instanceof Error ? failure.message : 'Choose one local CSV or TSV file in a current browser.')
+    }
+  }
+
+  function update(next: CsvSettings) {
+    invalidate()
+    setSettings(next)
+  }
+
+  function perform(action: CsvAction) {
+    if (busy) return
+    if (!file) {
+      reject('Choose one UTF-8 CSV or TSV file before running this tool.')
+      return
+    }
+    invalidate()
+    const format = action === 'export-csv' ? 'csv' : action === 'export-json' ? 'json' : null
+    pendingExport.current = format ? { format, revision: revision.current } : null
+    run({ tool: 'csv', file, action, settings })
+  }
+
+  return <form className="tool-form csv-workspace" autoComplete="off" noValidate onSubmit={(event) => {
+    event.preventDefault()
+    perform('preview')
+  }}>
+    <section className="options" aria-label="CSV input options">
+      <label className="field">
+        <span>Input separator</span>
+        <select value={settings.delimiter} onChange={(event) => {
+          const delimiter = event.target.value
+          if (delimiter !== ',' && delimiter !== '\t') return
+          setHeaders([])
+          update({ ...settings, delimiter, filter: { ...settings.filter, column: null }, sort: { ...settings.sort, column: null } })
+        }}>
+          <option value=",">Comma (CSV)</option>
+          <option value={'\t'}>Tab (TSV)</option>
+        </select>
+      </label>
+      <p className="option-note">UTF-8 only, with an optional leading BOM. The first row must contain unique, nonblank headers. Headers and values remain strings; no numeric or date conversion.</p>
+    </section>
+
+    {error && <p className="error-message" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
+
+    <div className="workspace-grid file-workspace">
+      <section className="editor-panel" aria-label="CSV file input">
+        <div className="editor-heading">
+          <span className="editor-label">Local CSV / TSV</span>
+          <button className="text-button" type="button" onClick={clear} disabled={!file && !selectionError}>Clear</button>
+        </div>
+        <FileIntake file={file} invalid={Boolean(selectionError)} select={select} reject={reject}
+          accept=".csv,.tsv,text/csv,text/tab-separated-values"
+          typeHint="UTF-8 CSV or TSV with a header row; no folders. The selected separator controls parsing, not the filename." />
+        <div className="editor-footer">
+          <span className="input-length">Memory only. No upload.</span>
+          {busy && <button className="button" type="button" onClick={() => { pendingExport.current = null; cancel() }}>Cancel</button>}
+          <button className="button primary" type="submit" disabled={!file || busy || Boolean(capabilityError)}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
+        </div>
+      </section>
+
+      <section className="editor-panel" aria-label="CSV transformations">
+        <div className="editor-heading"><span className="editor-label">Transform rows</span></div>
+        <div className="csv-controls">
+          <label className="field csv-wide">
+            <span>Contains substring</span>
+            <input type="text" value={settings.filter.query} maxLength={MAX_CSV_CELL_UNITS} spellCheck={false}
+              placeholder="Leave empty to match all rows"
+              onChange={(event) => update({ ...settings, filter: { ...settings.filter, query: event.target.value } })} />
+          </label>
+          <label className="field csv-wide">
+            <span>Filter column</span>
+            <select value={settings.filter.column ?? ''} disabled={!headers.length} onChange={(event) => update({
+              ...settings, filter: { ...settings.filter, column: event.target.value === '' ? null : Number(event.target.value) },
+            })}>
+              <option value="">All columns</option>
+              {headers.map((header, index) => <option value={index} key={index}>{index + 1}: {header}</option>)}
+            </select>
+          </label>
+          <label className="checkbox csv-wide"><input type="checkbox" checked={settings.filter.caseSensitive} onChange={(event) => update({
+            ...settings, filter: { ...settings.filter, caseSensitive: event.target.checked },
+          })} />Case-sensitive match (off: Unicode lowercase comparison)</label>
+          <label className="field">
+            <span>Sort column</span>
+            <select value={settings.sort.column ?? ''} disabled={!headers.length} onChange={(event) => update({
+              ...settings, sort: { ...settings.sort, column: event.target.value === '' ? null : Number(event.target.value) },
+            })}>
+              <option value="">Keep source order</option>
+              {headers.map((header, index) => <option value={index} key={index}>{index + 1}: {header}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>Text order</span>
+            <select value={settings.sort.direction} disabled={settings.sort.column === null} onChange={(event) => {
+              const direction = event.target.value
+              if (direction === 'asc' || direction === 'desc') update({ ...settings, sort: { ...settings.sort, direction } })
+            }}>
+              <option value="asc">Ascending</option>
+              <option value="desc">Descending</option>
+            </select>
+          </label>
+          <label className="checkbox csv-wide"><input type="checkbox" checked={settings.deduplicate} onChange={(event) => update({
+            ...settings, deduplicate: event.target.checked,
+          })} />Remove exact duplicate rows (keep first)</label>
+          <p className="csv-help csv-wide">Order: filter, remove exact duplicates, then sort. Sort compares UTF-16 text, not numbers or locale rules; ties keep source order. Preview once to choose columns. Changing options clears the old preview.</p>
+        </div>
+      </section>
+    </div>
+
+    <section className="editor-panel csv-preview" aria-label="CSV preview" aria-busy={busy}>
+      <div className="editor-heading">
+        <span className="editor-label">Preview</span>
+        <div className="compact-actions">
+          <button className="text-button icon-text" type="button" disabled={!result || busy || Boolean(capabilityError)} onClick={() => perform('export-csv')}><Icon name="download" />Download CSV</button>
+          <button className="text-button icon-text" type="button" disabled={!result || busy || Boolean(capabilityError)} onClick={() => perform('export-json')}><Icon name="download" />Download JSON</button>
+        </div>
+      </div>
+      {result ? <>
+        <dl className="csv-counts">
+          <div><dt>Source rows</dt><dd>{result.counts.sourceRows.toLocaleString()}</dd></div>
+          <div><dt>Matched rows</dt><dd>{result.counts.matchedRows.toLocaleString()}</dd></div>
+          <div><dt>Duplicates removed</dt><dd>{result.counts.duplicatesRemoved.toLocaleString()}</dd></div>
+          <div><dt>Output rows</dt><dd>{result.counts.outputRows.toLocaleString()}</dd></div>
+        </dl>
+        <p className="result-message" role="status">Showing {result.preview.rows.length.toLocaleString()} of {result.counts.outputRows.toLocaleString()} output rows, {result.preview.headers.length} columns; {result.preview.renderedCells.toLocaleString()} rendered cells including headers. Preview values use up to 256 code units ({result.preview.truncatedCells.toLocaleString()} shortened). Downloads include all full-length output rows.</p>
+        <div className="csv-table-scroll" tabIndex={0} role="region" aria-label="Scrollable CSV preview">
+          <table className="csv-table" aria-label="Transformed CSV preview">
+            <thead><tr>{result.preview.headers.map((header, index) => <th scope="col" key={index}><bdi>{header}</bdi></th>)}</tr></thead>
+            <tbody>{result.preview.rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column}><bdi>{cell}</bdi></td>)}</tr>)}</tbody>
+          </table>
+        </div>
+        {result.counts.outputRows === 0 && <p className="result-message">No output rows. CSV downloads contain the header; JSON downloads contain an empty array.</p>}
+      </> : <div className="result-placeholder" role="status">
+        <span className="placeholder-glyph" aria-hidden="true">{tool.glyph}</span>
+        <strong>{busy ? stageLabel(state) : 'No preview yet'}</strong>
+        <p>{busy ? 'Work stays in this tab. Cancel stops the worker.' : 'Choose one CSV or TSV file, set the separator, then select Preview.'}</p>
+      </div>}
+      {state.status === 'cancelled' && <p className="action-notice" role="status">Cancelled. The worker stopped and discarded its result. Select Preview to run again.</p>}
+      {notice && <p className="action-notice" role="status">{notice}</p>}
+      <div className="csv-export-options">
+        <p className="csv-help">Spreadsheet apps may run CSV values as formulas. Downloads preserve raw values by default; open only data you trust.</p>
+        <label className="checkbox"><input type="checkbox" checked={settings.escapeFormulas} onChange={(event) => update({
+          ...settings, escapeFormulas: event.target.checked,
+        })} />Prefix formula-like fields with an apostrophe in CSV downloads</label>
+        <p className="csv-help">Opt-in prefixing covers headers and cells starting with =, +, -, @, tab, or CR; header collisions fail the export. It does not guarantee spreadsheet safety. JSON values stay unchanged.</p>
+      </div>
+    </section>
+
+    <details className="csv-limits">
+      <summary>CSV limits and format rules</summary>
+      <p>One file up to 16 MiB. At most 100,000 data rows, 200 columns, and 1,000,000 data cells. Headers: up to 256 UTF-16 code units; cells and filter substring: up to 16,384. Each run has a 30-second limit. Full downloads: up to 32 MiB.</p>
+      <p>Preview: up to 100 data rows and 2,000 rendered cells including headers. Only preview values shorten to 256 code units. CSV downloads use comma separators, quoted fields, and CRLF row endings. JSON downloads contain objects with string values.</p>
+      <p>Blank records are not skipped. One final CRLF, LF, or CR ends the last row; extra blank records contain one empty cell and must match the header width. Row numbers in errors count CSV records, including the header, rather than physical lines inside quoted cells. New files reset transforms and selected columns; separator changes reset selected columns.</p>
+    </details>
+  </form>
+}
