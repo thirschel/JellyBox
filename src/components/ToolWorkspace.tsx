@@ -10,19 +10,24 @@ import { ResultPanel } from './ResultPanel'
 export function ToolWorkspace({ tool }: { tool: TextTool }) {
   const [input, setInput] = useState('')
   const [settings, setSettings] = useState<ToolSettings>(DEFAULT_SETTINGS)
-  const [result, setResult] = useState<ToolResult | null>(null)
+  const [completed, setCompleted] = useState<{ result: ToolResult; revision: number } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const revision = useRef(0)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
+  const result = completed?.result ?? null
+  const format = result?.download ?? {
+    extension: tool.id === 'json' ? 'json' : 'txt',
+    mimeType: tool.id === 'json' ? 'application/json' : 'text/plain',
+  }
 
   useEffect(() => () => { revision.current += 1 }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   function invalidate() {
     revision.current += 1
-    setResult(null)
+    setCompleted(null)
     setError('')
     setBusy(false)
   }
@@ -41,12 +46,12 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
     event.preventDefault()
     if (busy) return
     const currentRevision = ++revision.current
-    setResult(null)
+    setCompleted(null)
     setError('')
     setBusy(true)
     try {
       const next = await runTool(tool.id, input, settings)
-      if (revision.current === currentRevision) setResult(next)
+      if (revision.current === currentRevision) setCompleted({ result: next, revision: currentRevision })
     } catch (failure) {
       if (revision.current === currentRevision) {
         setError(failure instanceof Error ? failure.message : 'The browser could not complete this operation. Try again in a current browser.')
@@ -107,7 +112,7 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
             {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
             <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
           </div>
-          <p className="input-hint" id="input-hint">Up to 2 million code units. Ctrl / Cmd + Enter to run.</p>
+          <p className="input-hint" id="input-hint">{'inputHint' in tool ? tool.inputHint : 'Up to 2 million code units.'} Ctrl / Cmd + Enter to run.</p>
         </section>}
 
         <ResultPanel
@@ -115,8 +120,10 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
           busy={busy}
           glyph={tool.glyph}
           placeholder={tool.hasInput ? `Enter your input, then choose "${tool.action}".` : 'Choose your options, then generate.'}
-          downloadName={`jellybox-${tool.id}.${tool.id === 'json' ? 'json' : 'txt'}`}
-          contentType={tool.id === 'json' ? 'application/json;charset=utf-8' : undefined}
+          downloadName={`jellybox-${tool.id}.${format.extension}`}
+          contentType={`${format.mimeType};charset=utf-8`}
+          outputKind={tool.id === 'qr' ? 'qr' : 'text'}
+          isCurrentResult={() => completed !== null && revision.current === completed.revision}
         />
       </div>
     </form>

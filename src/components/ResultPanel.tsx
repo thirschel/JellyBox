@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ToolResult } from '../tools/catalog'
+import { qrPngBlob, qrSvgBlob } from '../tools/qr'
 import { Icon } from './Icon'
+import { QrPreview } from './QrPreview'
 
-export function ResultPanel({ result, busy, glyph, placeholder, status = 'Working in your browser...', downloadName, contentType = 'text/plain;charset=utf-8' }: {
+export function ResultPanel({ result, busy, glyph, placeholder, status = 'Working in your browser...', downloadName, contentType = 'text/plain;charset=utf-8', outputKind = 'text', isCurrentResult = () => true }: {
   result: ToolResult | null
   busy: boolean
   glyph: string
@@ -10,13 +12,17 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   status?: string
   downloadName: string
   contentType?: string
+  outputKind?: 'text' | 'qr'
+  isCurrentResult?: () => boolean
 }) {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
+  const [exporting, setExporting] = useState(false)
   const revision = useRef(0)
   const downloads = useRef(new Map<string, number>())
 
   useEffect(() => {
     setNotice(null)
+    setExporting(false)
     return () => {
       revision.current += 1
       for (const [url, timer] of downloads.current) {
@@ -28,41 +34,63 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   }, [result])
 
   async function copyResult() {
-    if (!result?.text) return
+    if (!result?.text || !isCurrentResult()) return
     const currentRevision = revision.current
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access needs HTTPS or localhost in a current browser.')
       await navigator.clipboard.writeText(result.text)
-      if (revision.current === currentRevision) setNotice({ text: 'Result copied to your clipboard.', error: false })
+      if (revision.current === currentRevision && isCurrentResult()) setNotice({ text: 'Result copied to your clipboard.', error: false })
     } catch (failure) {
-      if (revision.current === currentRevision) {
+      if (revision.current === currentRevision && isCurrentResult()) {
         const detail = failure instanceof Error ? failure.message : 'Clipboard access failed.'
         setNotice({ text: `${detail} Select the result and copy it with your keyboard.`, error: true })
       }
     }
   }
 
-  function downloadResult() {
-    if (!result?.text) return
+  function requestDownload(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob)
+    const timer = window.setTimeout(() => {
+      URL.revokeObjectURL(url)
+      downloads.current.delete(url)
+    }, 1000)
+    downloads.current.set(url, timer)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.append(link)
     try {
-      const url = URL.createObjectURL(new Blob([result.text], { type: contentType }))
-      const timer = window.setTimeout(() => {
-        URL.revokeObjectURL(url)
-        downloads.current.delete(url)
-      }, 1000)
-      downloads.current.set(url, timer)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = downloadName
-      document.body.append(link)
-      try {
-        link.click()
-      } finally {
-        link.remove()
-      }
+      link.click()
+    } finally {
+      link.remove()
+    }
+  }
+
+  function downloadResult() {
+    if (!result?.text || !isCurrentResult()) return
+    try {
+      requestDownload(new Blob([result.text], { type: contentType }), downloadName)
       setNotice({ text: 'Download requested. Check your browser downloads.', error: false })
     } catch (failure) {
       setNotice({ text: `Download failed: ${failure instanceof Error ? failure.message : 'This browser does not support local downloads.'}`, error: true })
+    }
+  }
+
+  async function downloadQr(format: 'png' | 'svg') {
+    if (!result?.qr || exporting || !isCurrentResult()) return
+    const currentRevision = revision.current
+    setExporting(true)
+    try {
+      const blob = format === 'png' ? await qrPngBlob(result.qr) : qrSvgBlob(result.qr)
+      if (revision.current !== currentRevision || !isCurrentResult()) return
+      requestDownload(blob, `jellybox-qr.${format}`)
+      setNotice({ text: 'Download requested. Check your browser downloads.', error: false })
+    } catch (failure) {
+      if (revision.current === currentRevision && isCurrentResult()) {
+        setNotice({ text: `Download failed: ${failure instanceof Error ? failure.message : 'This browser does not support local downloads.'}`, error: true })
+      }
+    } finally {
+      if (revision.current === currentRevision && isCurrentResult()) setExporting(false)
     }
   }
 
@@ -70,13 +98,18 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
     <div className="editor-heading">
       <span className="editor-label">Result</span>
       <div className="compact-actions">
-        <button className="text-button icon-text" type="button" onClick={copyResult} disabled={!result?.text}><Icon name="copy" />Copy</button>
-        <button className="text-button icon-text" type="button" onClick={downloadResult} disabled={!result?.text}><Icon name="download" />Download</button>
+        {outputKind === 'qr' ? <>
+          <button className="text-button icon-text" type="button" onClick={() => downloadQr('png')} disabled={!result?.qr || exporting}><Icon name="download" />PNG</button>
+          <button className="text-button icon-text" type="button" onClick={() => downloadQr('svg')} disabled={!result?.qr || exporting}><Icon name="download" />SVG</button>
+        </> : <>
+          <button className="text-button icon-text" type="button" onClick={copyResult} disabled={!result?.text}><Icon name="copy" />Copy</button>
+          <button className="text-button icon-text" type="button" onClick={downloadResult} disabled={!result?.text}><Icon name="download" />Download</button>
+        </>}
       </div>
     </div>
     {result ? <div className="result-content">
       {result.metrics && <dl className="metrics">{result.metrics.map((metric) => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value.toLocaleString()}</dd></div>)}</dl>}
-      {result.text.length ? <textarea id="tool-output" className={`code-editor output-editor${result.metrics ? ' with-metrics' : ''}`} value={result.text} readOnly spellCheck={false} autoComplete="off" aria-label="Result text" /> : <div className="empty-result" id="tool-output">The result is empty.</div>}
+      {outputKind === 'qr' && result.qr ? <QrPreview qr={result.qr} /> : result.text.length ? <textarea id="tool-output" className={`code-editor output-editor${result.metrics ? ' with-metrics' : ''}`} value={result.text} readOnly spellCheck={false} autoComplete="off" aria-label="Result text" /> : <div className="empty-result" id="tool-output">The result is empty.</div>}
       <p className="result-message" role="status">{result.message}</p>
     </div> : <div className="result-placeholder" id="tool-output" role="status">
       <span className="placeholder-glyph" aria-hidden="true">{glyph}</span>

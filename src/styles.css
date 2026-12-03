@@ -172,6 +172,9 @@
   .file-details dd { font: 12px/1.7 var(--mono); overflow-wrap: anywhere; }
   .file-workspace .editor-footer { justify-content: flex-end; }
   .file-workspace .input-length { margin-right: auto; }
+  .qr-preview { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 24px 17px; min-height: 343px; }
+  .qr-preview svg { display: block; width: min(100%, 320px); height: auto; }
+  .qr-preview p { max-width: 42ch; color: var(--muted); font-size: 12px; text-align: center; }
   .metrics { display: grid; grid-template-columns: 1fr 1fr; padding: 8px 17px; border-bottom: 1px solid var(--border); gap: 18px; }
   .metrics > div { display: flex; flex-direction: column-reverse; gap: 2px; padding: 12px 0; }
   .metrics dt { color: var(--muted); font-size: 11px; }

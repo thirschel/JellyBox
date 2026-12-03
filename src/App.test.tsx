@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { ResultPanel } from './components/ResultPanel'
 import { ToolWorkspace } from './components/ToolWorkspace'
 import * as catalog from './tools/catalog'
+import * as qrTools from './tools/qr'
+import { encodeBase64 } from './tools/text'
 import { loadPreferences, PREFERENCES_KEY, savePreferences } from './preferences'
 
 beforeEach(() => {
@@ -109,6 +112,170 @@ describe('workspace interactions and privacy', () => {
     await act(async () => { finish?.({ text: 'stale hash', message: 'Old result' }) })
     expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
     expect(screen.getByText('No result yet')).toBeTruthy()
+  })
+
+  it('shows a real QR preview, explains export failures, and clears it when the payload changes', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#qr')
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Use example' }))
+    await user.click(screen.getByRole('button', { name: 'Generate QR code' }))
+    expect(await screen.findByRole('img', { name: 'Generated QR code' })).toBeTruthy()
+    vi.spyOn(qrTools, 'qrPngBlob').mockRejectedValueOnce(new Error('PNG canvas unavailable. Download SVG instead.'))
+    await user.click(screen.getByRole('button', { name: 'PNG' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Download SVG instead')
+    expect(screen.getByRole('img', { name: 'Generated QR code' })).toBeTruthy()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Export size' }), '256')
+    expect(screen.queryByRole('img', { name: 'Generated QR code' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect((screen.getByRole('button', { name: 'SVG' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Generate QR code' }))
+    await screen.findByRole('img', { name: 'Generated QR code' })
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), 'changed')
+    expect(screen.queryByRole('img', { name: 'Generated QR code' })).toBeNull()
+  })
+
+  it('resets units when switching measurements and preserves an explicit zero input', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#units')
+    render(<App />)
+    const from = screen.getByRole('combobox', { name: 'From unit' }) as HTMLSelectElement
+    const lengthUnit = from.value
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Measurement' }), 'mass')
+    expect(from.value).not.toBe(lengthUnit)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'To unit' }), from.value)
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), '0')
+    await user.click(screen.getByRole('button', { name: 'Convert units' }))
+    expect((await screen.findByRole('textbox', { name: 'Result text' }) as HTMLTextAreaElement).value).toMatch(/^0 /)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Measurement' }), 'temperature')
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+  })
+
+  it('does not download a pending QR export after the payload has changed', async () => {
+    const user = userEvent.setup()
+    let finish: ((blob: Blob) => void) | undefined
+    vi.spyOn(qrTools, 'qrPngBlob').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const original = URL.createObjectURL
+    const createUrl = vi.fn(() => 'blob:stale-export')
+    URL.createObjectURL = createUrl
+    try {
+      window.history.replaceState(null, '', '/#qr')
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'Use example' }))
+      await user.click(screen.getByRole('button', { name: 'Generate QR code' }))
+      await screen.findByRole('img', { name: 'Generated QR code' })
+      await user.click(screen.getByRole('button', { name: 'PNG' }))
+      await user.type(screen.getByRole('textbox', { name: 'Input' }), 'changed')
+      await act(async () => { finish?.(new Blob(['png'], { type: 'image/png' })) })
+      expect(createUrl).not.toHaveBeenCalled()
+      expect(screen.queryByText('Download requested. Check your browser downloads.')).toBeNull()
+      expect(screen.queryByRole('img', { name: 'Generated QR code' })).toBeNull()
+    } finally {
+      if (original) URL.createObjectURL = original
+      else Reflect.deleteProperty(URL, 'createObjectURL')
+    }
+  })
+
+  it('respects input invalidation before the shared result panel rerenders', async () => {
+    const user = userEvent.setup()
+    let finish: ((blob: Blob) => void) | undefined
+    let current = true
+    vi.spyOn(qrTools, 'qrPngBlob').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const original = URL.createObjectURL
+    const createUrl = vi.fn(() => 'blob:invalidated-export')
+    URL.createObjectURL = createUrl
+    try {
+      render(<ResultPanel
+        result={{ text: '', message: 'Generated locally.', qr: qrTools.generateQr('pending result', 256) }}
+        busy={false}
+        glyph="QR"
+        placeholder="Generate a QR code."
+        downloadName="jellybox-qr.svg"
+        outputKind="qr"
+        isCurrentResult={() => current}
+      />)
+      await user.click(screen.getByRole('button', { name: 'PNG' }))
+      expect(finish).toBeTypeOf('function')
+      current = false
+      await act(async () => { finish?.(new Blob(['png'], { type: 'image/png' })) })
+      expect(createUrl).not.toHaveBeenCalled()
+      expect(screen.queryByText('Download requested. Check your browser downloads.')).toBeNull()
+    } finally {
+      if (original) URL.createObjectURL = original
+      else Reflect.deleteProperty(URL, 'createObjectURL')
+    }
+  })
+
+  it('releases completed QR download URLs when the shared result panel unmounts', async () => {
+    vi.spyOn(qrTools, 'qrPngBlob').mockResolvedValueOnce(new Blob(['png'], { type: 'image/png' }))
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const originalCreate = URL.createObjectURL
+    const originalRevoke = URL.revokeObjectURL
+    const createUrl = vi.fn(() => 'blob:owned-qr-export')
+    const revokeUrl = vi.fn()
+    URL.createObjectURL = createUrl
+    URL.revokeObjectURL = revokeUrl
+    try {
+      const view = render(<ResultPanel
+        result={{ text: '', message: 'Generated locally.', qr: qrTools.generateQr('owned download', 256) }}
+        busy={false}
+        glyph="QR"
+        placeholder="Generate a QR code."
+        downloadName="jellybox-qr.svg"
+        outputKind="qr"
+      />)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'PNG' })) })
+      expect(createUrl).toHaveBeenCalledOnce()
+      expect(revokeUrl).not.toHaveBeenCalled()
+      view.unmount()
+      expect(revokeUrl).toHaveBeenCalledWith('blob:owned-qr-export')
+    } finally {
+      cleanup()
+      if (originalCreate) URL.createObjectURL = originalCreate
+      else Reflect.deleteProperty(URL, 'createObjectURL')
+      if (originalRevoke) URL.revokeObjectURL = originalRevoke
+      else Reflect.deleteProperty(URL, 'revokeObjectURL')
+    }
+  })
+
+  it('labels JWT output unverified, preserves numeric spelling, and keeps token content inert and out of storage/routes', async () => {
+    const user = userEvent.setup()
+    const base64url = (text: string) => encodeBase64(text).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+    const token = `${base64url('{"alg":"none"}')}.${base64url('{"sub":"caf\u00e9","n":9007199254740993,"picture":"https://example.test/never-fetch","markup":"<img src=x onerror=alert(1)>"}')}.`
+    window.history.replaceState(null, '', '/#jwt')
+    render(<App />)
+    await user.click(screen.getByRole('textbox', { name: 'Input' }))
+    await user.paste(token)
+    await user.click(screen.getByRole('button', { name: 'Decode JWT' }))
+    const output = (await screen.findByRole('textbox', { name: 'Result text' }) as HTMLTextAreaElement).value
+    expect(output).toContain('"unverified": true')
+    expect(output).toContain('9007199254740993')
+    expect(output).toContain('caf\u00e9')
+    expect(JSON.parse(output).claims.markup).toBe('<img src=x onerror=alert(1)>')
+    expect(document.querySelector('img, iframe')).toBeNull()
+    expect(window.location.hash).toBe('#jwt')
+    expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toContain(token)
+    expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toContain('never-fetch')
+    expect(window.history.state).toBeNull()
+    expect(screen.getByText('Unverified content.')).toBeTruthy()
+  })
+
+  it('converts YAML in both directions and clears output on direction changes', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#yaml')
+    render(<App />)
+    await user.click(screen.getByRole('textbox', { name: 'Input' }))
+    await user.paste('a: 1\na: 2')
+    await user.click(screen.getByRole('button', { name: 'Convert document' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/unique|Duplicate/i)
+    await user.click(screen.getByRole('button', { name: 'Use example' }))
+    await user.click(screen.getByRole('button', { name: 'Convert document' }))
+    expect(JSON.parse((await screen.findByRole('textbox', { name: 'Result text' }) as HTMLTextAreaElement).value).project).toBe('Jellybox')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Conversion' }), 'json-to-yaml')
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Use example' }))
+    await user.click(screen.getByRole('button', { name: 'Convert document' }))
+    expect((await screen.findByRole('textbox', { name: 'Result text' }) as HTMLTextAreaElement).value).toContain('project: Jellybox')
   })
 
   it('recovers explicitly from unavailable or corrupt preference storage', async () => {

@@ -1,6 +1,6 @@
 # Jellybox
 
-Twelve browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
+Sixteen browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
 
 ## Run locally
 
@@ -54,12 +54,20 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Passwords | 1-100 passwords, each 1-1,024 characters. Choose lowercase, uppercase, digits, and symbols. Includes each selected group. Uses unbiased random indices and rejection sampling of whole candidates; no `Math.random`. |
 | Text hashing | SHA-256, SHA-384, SHA-512 only, as lowercase hexadecimal digests of UTF-8 input. Empty text is valid. Not encryption, HMAC, file hashing, or password hashing. |
 | Timestamps | Explicit seconds, milliseconds, or ISO input. Seconds allow up to 3 decimal places; milliseconds must be integers. ISO input requires `T`, seconds, and `Z` or a numeric `+HH:mm` / `-HH:mm` offset. Fractions allow 1-3 digits. Rejects invalid calendar dates, leap seconds, 24:00, missing timezones, and out-of-range dates. Supports four-digit and signed six-digit ISO years and the JavaScript Date range of +/-8,640,000,000,000,000 milliseconds. |
+| QR generator | Text or URL payloads up to 2,000 UTF-8 bytes, with medium error correction. Inline black/white SVG preview and local 256, 512, or 1,024 pixel PNG/SVG downloads. Keeps the complete payload or reports an error. PNG export requires canvas support and checks the returned MIME type. URLs remain data; Jellybox does not open them. |
+| Unit converter | Length, mass, temperature, time, speed, and digital storage. Labels decimal KB/MB/GB/TB versus binary KiB/MiB/GiB/TiB. Accepts finite decimal/scientific-notation values, including zero and negatives; rejects invalid units, overflow, and underflow to zero. Applies no physical-range checks. |
+| JWT decoder | Inspects three-segment compact JWS headers and claims as UTF-8 JSON objects. Labels decoded and downloaded content unverified. Preserves JSON number spelling and string escapes. Rejects JWE, malformed/noncanonical Base64URL, duplicate keys, invalid UTF-8/BOM, detached payloads, and unencoded payloads. Performs no signature, issuer, audience, expiration, or authorization checks. |
+| YAML / JSON | Converts JSON-compatible YAML 1.2 core data and JSON in either direction. Supports Unicode, multiline strings, scalar roots, and empty YAML as JSON null. Rejects anchors/aliases (including cycles), explicit/custom tags, duplicate or non-string/complex mapping keys, multiple documents, YAML 1.1 directives, and numbers that would lose supported precision. |
 | File inspector | Metadata, declared MIME, a signature hint, and a hexadecimal/printable-ASCII view of at most the first 256 bytes. Recognizes PNG, JPEG, GIF87a/GIF89a, PDF, ZIP, gzip, WebP, and WAV headers. Reports other or truncated signatures as unknown. A matching signature does not establish a valid complete format or distinguish ZIP-based formats. No decompression or complex format decoding. |
 | File checksum | SHA-256, SHA-384, SHA-512 as lowercase hexadecimal digests of the original file bytes, including binary, non-UTF-8, and empty files. Does not decode or re-encode text. Requires HTTPS or localhost and Web Crypto in the worker. |
 
 The password symbol group is `!@#$%^&*()-_=+[]{};:,.?/`. Jellybox includes only the groups you select; generated passwords have no external strength rating.
 
-Text input is limited to 2,000,000 UTF-16 code units per run. JSON formatting also limits expanded output to 8,000,000 code units. Jellybox performs these small text transformations on the browser main thread.
+Most workspaces accept up to 2,000,000 UTF-16 code units per run. JSON formatting also limits expanded output to 8,000,000 code units. QR uses the byte limit above; JWT accepts up to 65,536 code units and 64 container levels. YAML/JSON conversion accepts up to 100,000 code units, 40 nesting levels, 10,000 values and keys, and 500,000 output code units. These small text transformations run on the browser main thread; file tools use dedicated workers.
+
+Unit conversion uses JavaScript binary64 arithmetic and rounds display to 12 significant digits. Treat the results as approximations rather than arbitrary-precision measurements; subnormal values have reduced precision. Time units represent fixed durations: a day is 24 hours and a week is seven days.
+
+YAML/JSON conversion preserves data rather than source formatting, comments, escapes, or number spelling. It requires JSON-style decimal numbers, integer-valued numbers within +/-9,007,199,254,740,991, and decimals whose mathematical decimal value survives JavaScript number serialization. It rejects negative zero, nonfinite values, and precision loss in either direction; quote high-precision identifiers as strings. Empty JSON input is invalid. The separate JSON formatter still preserves large-number spelling, duplicate keys, and negative zero.
 
 ### Local files and browser support
 
@@ -83,9 +91,13 @@ Image/media editing, CSV workflows, archive editors, heavy PDF/Office processing
 
 Jellybox keeps input, selected files, filenames, metadata, bytes, and results in tab/worker memory. It clears file selection and results when you change files or tools; changing the checksum algorithm clears the result. It does not put this data in routes, storage, server requests, logs, or application history. Browser storage contains only theme and favorite tool identifiers. Search terms also stay in memory. There is no file cache, IndexedDB history, or service worker.
 
-Copy writes the result to your clipboard only when you choose Copy. Download creates a local result file only when you choose Download. Jellybox releases its download URLs on expiry, result changes, and navigation. Your browser, OS clipboard, downloads, extensions, and a compromised host have their own behavior; Jellybox does not control those systems.
+Copy writes the result to your clipboard only when you choose Copy. Download, PNG, and SVG actions create local result files only when you choose them. Jellybox releases its download URLs on expiry, result changes, and navigation. Your browser, OS clipboard, downloads, extensions, and a compromised host have their own behavior; Jellybox does not control those systems.
 
 The production server blocks application network connections through `connect-src 'none'`, permits workers only through `worker-src 'self'`, and loads scripts, styles, fonts, and images only from its own origin. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
+
+The browser bundle includes `qrcode` (MIT) for encoding and `yaml` (ISC) for parsing/serialization. Both run locally; the QR preview uses inline generated geometry rather than a remote image or QR service.
+
+Browser dependency notices ship at `/third-party-notices.txt`; their source is `public/third-party-notices.txt`.
 
 ## Structure
 

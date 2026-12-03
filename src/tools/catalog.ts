@@ -7,8 +7,15 @@ import type { ShaAlgorithm } from './generate'
 import { convertTimestamp } from './timestamp'
 import type { TimestampSource } from './timestamp'
 import { FILE_TOOLS } from '../files/catalog'
+import { generateQr } from './qr'
+import type { QrCode, QrDimension } from './qr'
+import { convertUnits, defaultUnitPair, UNIT_CONVERSION_NOTE } from './units'
+import type { UnitCategory } from './units'
+import { decodeJwt } from './jwt'
+import { convertYaml } from './yaml'
+import type { YamlDirection } from './yaml'
 
-export const CATEGORIES = ['Data', 'Text', 'Generators', 'Time', 'Files'] as const
+export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files'] as const
 export type Category = typeof CATEGORIES[number]
 
 export const TEXT_TOOLS = [
@@ -22,6 +29,10 @@ export const TEXT_TOOLS = [
   { id: 'password', name: 'Password generator', glyph: '**', category: 'Generators', description: 'Generate random passwords with the length and character groups you choose.', action: 'Generate passwords', hasInput: false },
   { id: 'hash', name: 'Text hashing', glyph: '#', category: 'Data', description: 'Calculate a SHA-256, SHA-384, or SHA-512 digest of UTF-8 text in your browser.', action: 'Calculate hash', hasInput: true },
   { id: 'timestamp', name: 'Timestamp converter', glyph: 's', category: 'Time', description: 'Convert Unix seconds, Unix milliseconds, and timezone-qualified ISO timestamps.', action: 'Convert timestamp', hasInput: true },
+  { id: 'qr', name: 'QR generator', glyph: 'QR', category: 'Generators', description: 'Encode text or a URL as a QR code, then download a local PNG or SVG.', action: 'Generate QR code', hasInput: true, inputHint: 'Up to 2,000 UTF-8 bytes; no truncation.' },
+  { id: 'units', name: 'Unit converter', glyph: '1:1', category: 'Converters', description: 'Convert length, mass, temperature, time, speed, and decimal or binary storage units.', action: 'Convert units', hasInput: true, inputHint: 'Enter one finite decimal or scientific-notation number.' },
+  { id: 'jwt', name: 'JWT decoder', glyph: 'JWT', category: 'Data', description: 'Inspect a compact JWS header and claims as unverified JSON. Does not verify signatures.', action: 'Decode JWT', hasInput: true, inputHint: 'Up to 65,536 code units. Compact JWS only; encrypted JWE is unsupported.' },
+  { id: 'yaml', name: 'YAML / JSON', glyph: 'YML', category: 'Data', description: 'Convert a JSON-compatible YAML 1.2 document to JSON, or JSON to YAML.', action: 'Convert document', hasInput: true, inputHint: 'Up to 100,000 code units, 40 nesting levels, and 10,000 values and keys.' },
 ] as const satisfies readonly {
   id: string
   name: string
@@ -30,6 +41,7 @@ export const TEXT_TOOLS = [
   description: string
   action: string
   hasInput: boolean
+  inputHint?: string
 }[]
 
 export const TOOLS = [...TEXT_TOOLS, ...FILE_TOOLS] as const
@@ -53,6 +65,10 @@ export interface ToolSettings {
   password: { length: string; count: string; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean }
   hash: { algorithm: ShaAlgorithm }
   timestamp: { source: TimestampSource }
+  qr: { dimension: QrDimension }
+  units: { category: UnitCategory; from: string; to: string }
+  jwt: Record<string, never>
+  yaml: { direction: YamlDirection }
 }
 
 export const DEFAULT_SETTINGS: ToolSettings = {
@@ -66,12 +82,18 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   password: { length: '20', count: '1', lowercase: true, uppercase: true, digits: true, symbols: true },
   hash: { algorithm: 'SHA-256' },
   timestamp: { source: 'seconds' },
+  qr: { dimension: 512 },
+  units: { category: 'length', ...defaultUnitPair('length') },
+  jwt: {},
+  yaml: { direction: 'yaml-to-json' },
 }
 
 export interface ToolResult {
   text: string
   message: string
   metrics?: { label: string; value: number }[]
+  qr?: QrCode
+  download?: { extension: 'json' | 'yaml'; mimeType: 'application/json' | 'application/yaml' }
 }
 
 export const INPUT_LIMIT = 2_000_000
@@ -118,12 +140,32 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       const result = convertTimestamp(input, settings.timestamp.source)
       return { text: `ISO (UTC): ${result.iso}\nUnix seconds: ${result.seconds}\nUnix milliseconds: ${result.milliseconds}`, message: 'Timezone offsets are converted to UTC. Fractional seconds preserve milliseconds.' }
     }
+    case 'qr':
+      return { text: '', qr: generateQr(input, settings.qr.dimension), message: 'Encoded the complete payload with medium error correction and a white quiet zone. URLs are not opened or fetched.' }
+    case 'units':
+      return { text: convertUnits(input, settings.units.category, settings.units.from, settings.units.to), message: UNIT_CONVERSION_NOTE }
+    case 'jwt': {
+      const { header, claims, warning } = decodeJwt(input)
+      return {
+        text: `{\n  "unverified": true,\n  "header": ${header.replaceAll('\n', '\n  ')},\n  "claims": ${claims.replaceAll('\n', '\n  ')}\n}`,
+        message: warning,
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
+    case 'yaml': {
+      const toJson = settings.yaml.direction === 'yaml-to-json'
+      return {
+        text: convertYaml(input, settings.yaml.direction),
+        message: 'Converted JSON-compatible data. Formatting and comments are not preserved. Aliases, tags, duplicate/non-string keys, and lossy numbers are rejected.',
+        download: { extension: toJson ? 'json' : 'yaml', mimeType: toJson ? 'application/json' : 'application/yaml' },
+      }
+    }
   }
 }
 
 export function toolExample(id: TextToolId, settings: ToolSettings): string {
   switch (id) {
-    case 'json': return '{"project":"Jellybox","local":true,"tools":10}'
+    case 'json': return `{"project":"Jellybox","local":true,"tools":${TOOLS.length}}`
     case 'base64': return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
@@ -131,6 +173,10 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '
     case 'hash': return 'Hello, Jellybox!'
     case 'timestamp': return settings.timestamp.source === 'iso' ? '2026-01-01T00:00:00Z' : settings.timestamp.source === 'seconds' ? '1767225600' : '1767225600000'
+    case 'qr': return 'https://example.com/'
+    case 'units': return '1'
+    case 'jwt': return 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJleGFtcGxlIiwibmFtZSI6IkplbGx5Ym94In0.'
+    case 'yaml': return settings.yaml.direction === 'yaml-to-json' ? 'project: Jellybox\nlocal: true\ntools:\n  - YAML\n  - JSON\n' : '{"project":"Jellybox","local":true,"tools":["YAML","JSON"]}'
     case 'uuid':
     case 'password': return ''
   }

@@ -1,4 +1,6 @@
 import { SHA_ALGORITHMS } from '../tools/generate'
+import { QR_DIMENSIONS } from '../tools/qr'
+import { defaultUnitPair, getUnits, UNIT_CATEGORIES } from '../tools/units'
 import type { TextToolId, ToolSettings } from '../tools/catalog'
 
 interface Choice<T extends string> {
@@ -122,6 +124,32 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
           { value: 'seconds', label: 'Unix seconds' }, { value: 'milliseconds', label: 'Unix milliseconds' }, { value: 'iso', label: 'ISO timestamp' },
         ]} onChange={(source) => update('timestamp', { source })} />
         <p className="option-note">Choose the unit; Jellybox does not guess. ISO input needs seconds and a timezone. Unix seconds allow up to 3 decimal places.</p>
+      </>
+    case 'qr':
+      return <>
+        <Select label="Export size" value={settings.qr.dimension.toString()} options={QR_DIMENSIONS.map((dimension) => ({
+          value: dimension.toString(), label: `${dimension.toLocaleString()} x ${dimension.toLocaleString()} pixels`,
+        }))} onChange={(value) => {
+          const dimension = QR_DIMENSIONS.find((size) => size.toString() === value)
+          if (dimension) update('qr', { dimension })
+        }} />
+        <p className="option-note">Up to 2,000 UTF-8 bytes. Black on white with medium error correction. PNG needs canvas support; SVG downloads work without it.</p>
+      </>
+    case 'units':
+      return <>
+        <Select label="Measurement" value={settings.units.category} options={UNIT_CATEGORIES} onChange={(category) => update('units', { category, ...defaultUnitPair(category) })} />
+        <Select label="From unit" value={settings.units.from} options={getUnits(settings.units.category)} onChange={(from) => update('units', { ...settings.units, from })} />
+        <Select label="To unit" value={settings.units.to} options={getUnits(settings.units.category)} onChange={(to) => update('units', { ...settings.units, to })} />
+        <p className="option-note full-width">Approximate binary64 results, rounded to 12 significant digits. KB = 1,000 bytes; KiB = 1,024 bytes. Signed values; no physical-range checks.</p>
+      </>
+    case 'jwt':
+      return <p className="option-note stand-alone"><strong>Unverified content.</strong> Jellybox decodes data only. It does not check the signature, issuer, audience, expiration, or authorization. Encrypted JWE is unsupported.</p>
+    case 'yaml':
+      return <>
+        <Select label="Conversion" value={settings.yaml.direction} options={[
+          { value: 'yaml-to-json', label: 'YAML to JSON' }, { value: 'json-to-yaml', label: 'JSON to YAML' },
+        ]} onChange={(direction) => update('yaml', { direction })} />
+        <p className="option-note">JSON-compatible YAML 1.2 only. Rejects aliases/anchors, tags, duplicate/non-string keys, multiple documents, unsafe integers, precision loss, and negative zero. Empty YAML becomes null; comments and formatting are discarded.</p>
       </>
   }
 }
