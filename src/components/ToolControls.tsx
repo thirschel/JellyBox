@@ -255,6 +255,14 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         ]} onChange={(mode) => update('mime-http', { mode })} />
         <p className="option-note">Curated common entries, not a complete registry. Empty input shows the selected bundled table. Extensions can match several MIME types and do not prove file content. ASCII-case-insensitive lookup; HTTP method names on the wire remain case-sensitive. No network lookup.</p>
       </>
+    case 'semver':
+      return <>
+        <Select label="Operation" value={settings.semver.operation} options={[
+          { value: 'parse', label: 'Parse version' }, { value: 'compare', label: 'Compare two version lines' },
+          { value: 'major', label: 'Increment major' }, { value: 'minor', label: 'Increment minor' }, { value: 'patch', label: 'Increment patch' },
+        ]} onChange={(operation) => update('semver', { operation })} />
+        <p className="option-note">Strict SemVer 2.0.0; no v prefix or ranges. Compare exactly two version lines; build metadata does not affect precedence. Increments add one to the selected number, reset lower numbers, and drop prerelease/build metadata (1.2.3-rc.1 patch becomes 1.2.4). Surrounding ASCII whitespace is trimmed.</p>
+      </>
     case 'number-base':
       return <>
         <NumberField label="Source base" value={settings['number-base'].from} minimum={2} maximum={36} onChange={(from) => update('number-base', { ...settings['number-base'], from })} />
