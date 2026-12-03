@@ -3,8 +3,24 @@ import type { FormEvent } from 'react'
 import { DEFAULT_SETTINGS, runTool, toolExample } from '../tools/catalog'
 import type { Tool, ToolId, ToolResult, ToolSettings } from '../tools/catalog'
 import { convertTimestamp } from '../tools/timestamp'
+import { qrPngBlob, qrSvgBlob } from '../tools/qr'
 import { Icon } from './Icon'
 import { ToolControls } from './ToolControls'
+import { QrPreview } from './QrPreview'
+
+function requestDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  try {
+    link.click()
+  } finally {
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+}
 
 export function ToolWorkspace({ tool }: { tool: Tool }) {
   const [input, setInput] = useState('')
@@ -13,6 +29,7 @@ export function ToolWorkspace({ tool }: { tool: Tool }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const revision = useRef(0)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
@@ -26,6 +43,7 @@ export function ToolWorkspace({ tool }: { tool: Tool }) {
     setError('')
     setNotice(null)
     setBusy(false)
+    setExporting(false)
   }
 
   function changeInput(value: string) {
@@ -46,6 +64,7 @@ export function ToolWorkspace({ tool }: { tool: Tool }) {
     setError('')
     setNotice(null)
     setBusy(true)
+    setExporting(false)
     try {
       const next = await runTool(tool.id, input, settings)
       if (revision.current === currentRevision) setResult(next)
@@ -79,21 +98,29 @@ export function ToolWorkspace({ tool }: { tool: Tool }) {
     if (!result?.text) return
     try {
       const isJson = tool.id === 'json'
-      const blob = new Blob([result.text], { type: isJson ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `jellybox-${tool.id}.${isJson ? 'json' : 'txt'}`
-      document.body.append(link)
-      try {
-        link.click()
-      } finally {
-        link.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      }
+      const format = result.download ?? { extension: isJson ? 'json' : 'txt', mimeType: isJson ? 'application/json' : 'text/plain' }
+      requestDownload(new Blob([result.text], { type: `${format.mimeType};charset=utf-8` }), `jellybox-${tool.id}.${format.extension}`)
       setNotice({ text: 'Download requested. Check your browser downloads.', error: false })
     } catch (failure) {
       setNotice({ text: `Download failed: ${failure instanceof Error ? failure.message : 'This browser does not support local downloads.'}`, error: true })
+    }
+  }
+
+  async function downloadQr(format: 'png' | 'svg') {
+    if (!result?.qr || exporting) return
+    const currentRevision = revision.current
+    setExporting(true)
+    try {
+      const blob = format === 'png' ? await qrPngBlob(result.qr) : qrSvgBlob(result.qr)
+      if (revision.current !== currentRevision) return
+      requestDownload(blob, `jellybox-qr.${format}`)
+      setNotice({ text: 'Download requested. Check your browser downloads.', error: false })
+    } catch (failure) {
+      if (revision.current === currentRevision) {
+        setNotice({ text: `Download failed: ${failure instanceof Error ? failure.message : 'This browser does not support local downloads.'}`, error: true })
+      }
+    } finally {
+      if (revision.current === currentRevision) setExporting(false)
     }
   }
 
@@ -148,20 +175,25 @@ export function ToolWorkspace({ tool }: { tool: Tool }) {
             {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
             <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
           </div>
-          <p className="input-hint" id="input-hint">Up to 2 million code units. Ctrl / Cmd + Enter to run.</p>
+          <p className="input-hint" id="input-hint">{'inputHint' in tool ? tool.inputHint : 'Up to 2 million code units.'} Ctrl / Cmd + Enter to run.</p>
         </section>}
 
         <section className="editor-panel result-panel" aria-label="Result" aria-busy={busy}>
           <div className="editor-heading">
             <span className="editor-label">Result</span>
             <div className="compact-actions">
-              <button className="text-button icon-text" type="button" onClick={copyResult} disabled={!result?.text}><Icon name="copy" />Copy</button>
-              <button className="text-button icon-text" type="button" onClick={downloadResult} disabled={!result?.text}><Icon name="download" />Download</button>
+              {tool.id === 'qr' ? <>
+                <button className="text-button icon-text" type="button" onClick={() => downloadQr('png')} disabled={!result?.qr || exporting}><Icon name="download" />PNG</button>
+                <button className="text-button icon-text" type="button" onClick={() => downloadQr('svg')} disabled={!result?.qr || exporting}><Icon name="download" />SVG</button>
+              </> : <>
+                <button className="text-button icon-text" type="button" onClick={copyResult} disabled={!result?.text}><Icon name="copy" />Copy</button>
+                <button className="text-button icon-text" type="button" onClick={downloadResult} disabled={!result?.text}><Icon name="download" />Download</button>
+              </>}
             </div>
           </div>
           {result ? <div className="result-content">
             {result.metrics && <dl className="metrics">{result.metrics.map((metric) => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value.toLocaleString()}</dd></div>)}</dl>}
-            {result.text.length ? <textarea id="tool-output" className={`code-editor output-editor${result.metrics ? ' with-metrics' : ''}`} value={result.text} readOnly spellCheck={false} autoComplete="off" aria-label="Result text" /> : <div className="empty-result" id="tool-output">The result is empty.</div>}
+            {result.qr ? <QrPreview qr={result.qr} /> : result.text.length ? <textarea id="tool-output" className={`code-editor output-editor${result.metrics ? ' with-metrics' : ''}`} value={result.text} readOnly spellCheck={false} autoComplete="off" aria-label="Result text" /> : <div className="empty-result" id="tool-output">The result is empty.</div>}
             <p className="result-message" role="status">{result.message}</p>
           </div> : <div className="result-placeholder" id="tool-output" role="status">
             <span className="placeholder-glyph" aria-hidden="true">{tool.glyph}</span>

@@ -138,7 +138,7 @@ export default function App() {
             <Icon name="shield" />
             <p>Jellybox keeps tool content in this tab&apos;s memory. It does not send it to a server or save it. Only theme and favorites use browser storage. Switching tools clears your input and result.</p>
           </footer>
-        </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains ten browser tools. Choose one from the tool list.</p><a className="button primary" href="#json">Open JSON workspace<Icon name="arrow" /></a></div>}
+        </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} browser tools. Choose one from the tool list.</p><a className="button primary" href="#json">Open JSON workspace<Icon name="arrow" /></a></div>}
       </main>
     </div>
   )
