@@ -66,9 +66,16 @@ function validateRecordSpelling(fields: string[], raw: string, delimiter: CsvDel
   }
 }
 
-export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter): CsvData {
+export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter, limits = {
+  rows: MAX_CSV_ROWS, columns: MAX_CSV_COLUMNS, cells: MAX_CSV_CELLS,
+}): CsvData {
   if (bytes.byteLength > MAX_FILE_BYTES) throw new Error('CSV input must be at most 16 MiB (16777216 bytes). Choose a smaller file.')
   if (delimiter !== ',' && delimiter !== '\t') throw new Error('Choose Comma (CSV) or Tab (TSV) as the input separator.')
+  if (!Number.isInteger(limits.rows) || limits.rows < 1 || limits.rows > MAX_CSV_ROWS
+    || !Number.isInteger(limits.columns) || limits.columns < 1 || limits.columns > MAX_CSV_COLUMNS
+    || !Number.isInteger(limits.cells) || limits.cells < 1 || limits.cells > MAX_CSV_CELLS) {
+    throw new Error('CSV parser limits must be positive whole numbers within the CSV workspace limits.')
+  }
   if (typeof TextDecoder !== 'function') throw new Error('Strict UTF-8 decoding requires TextDecoder in a current browser.')
   let decoded: string
   try {
@@ -103,10 +110,10 @@ export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter): CsvData {
       record += 1
       try {
         const fields = result.data
-        if (fields.length > MAX_CSV_COLUMNS) {
-          throw rowError(record, MAX_CSV_COLUMNS + 1, 'at most 200 columns are supported. Check the separator or use fewer columns.')
+        if (fields.length > limits.columns) {
+          throw rowError(record, limits.columns + 1, `at most ${limits.columns.toLocaleString('en-US')} columns are supported. Check the separator or use fewer columns.`)
         }
-        if (record > 1 && data.rows.length >= MAX_CSV_ROWS) throw rowError(record, 1, 'at most 100,000 data rows are supported. Split the input file.')
+        if (record > 1 && data.rows.length >= limits.rows) throw rowError(record, 1, `at most ${limits.rows.toLocaleString('en-US')} data rows are supported. Split the input file.`)
         if (result.errors.length) {
           const index = result.errors[0]?.index
           const prefix = index === undefined ? null
@@ -134,8 +141,8 @@ export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter): CsvData {
           throw rowError(record, Math.min(fields.length, data.headers.length) + 1,
             `found ${fields.length} fields; the header has ${data.headers.length}. Check the separator and missing or extra cells. Blank rows are not skipped.`)
         }
-        if (record > 1 && (data.rows.length + 1) * data.headers.length > MAX_CSV_CELLS) {
-          throw rowError(record, 1, 'at most 1,000,000 data cells are supported. Use fewer rows or columns.')
+        if (record > 1 && (data.rows.length + 1) * data.headers.length > limits.cells) {
+          throw rowError(record, 1, `at most ${limits.cells.toLocaleString('en-US')} data cells are supported. Use fewer rows or columns.`)
         }
         start = result.meta.cursor
         if (record === 1) data.headers = fields

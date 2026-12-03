@@ -32,6 +32,7 @@ import type { SemverOperation } from './semver'
 import type { JsonFlattenMode } from './json-flatten'
 import type { HmacOptions } from './hmac'
 import type { RandomStringPreset } from './random-string'
+import type { SqlInsertSettings } from './sql-insert'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -60,6 +61,7 @@ export const TEXT_TOOLS = [
   { id: 'code-points', name: 'Unicode code-point inspector', glyph: 'U+', category: 'Data', description: 'Inspect each Unicode code point as JSON with UTF-8 bytes and UTF-16 code units.', action: 'Inspect code points', hasInput: true, inputHint: 'Up to 2,048 code points (4,096 UTF-16 code units); complete JSON up to 500,000 code units. No truncation.' },
   { id: 'unicode-normalization', name: 'Unicode normalization', glyph: 'NFC', category: 'Data', description: 'Normalize Unicode text with an explicit NFC, NFD, NFKC, or NFKD form and compare code-point counts.', action: 'Normalize Unicode', hasInput: true, inputHint: 'Inclusive limits: 100,000 input and 400,000 normalized output UTF-16 code units. Expansion beyond the limit fails; no truncation.' },
   { id: 'sql-in', name: 'SQL IN-clause generator', glyph: 'IN', category: 'Data', description: 'Build a SQLite string-literal or numeric IN (...) fragment from one value per line. No database connection.', action: 'Generate IN fragment', hasInput: true, inputHint: 'Up to 100,000 input code units, 1,000 rows, and 200,000 output code units. Numeric mode: at most 100 digits per value.' },
+  { id: 'sql-insert', name: 'SQL INSERT generator', glyph: 'SQL', category: 'Data', description: 'Generate a complete SQLite INSERT from pasted CSV, TSV, or flat JSON objects. No database connection.', action: 'Generate INSERT', hasInput: true, inputHint: 'Up to 100,000 input/output UTF-16 code units; 1,000 data rows, 100 columns, 20,000 cells. Names: 256; text cells: 16,384 code units. JSON: 20,000 nodes, two container levels.' },
   { id: 'regex-escape', name: 'Regex literal escape', glyph: '\\.', category: 'Data', description: 'Escape text for an ECMAScript literal pattern with RegExp.escape semantics, without compiling or testing regexes.', action: 'Escape regex literal', hasInput: true, inputHint: 'Up to 100,000 input and 500,000 escaped output UTF-16 code units. No truncation.' },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
   { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
@@ -125,6 +127,7 @@ export interface ToolSettings {
   'code-points': Record<string, never>
   'unicode-normalization': { form: NormalizationForm }
   'sql-in': { mode: SqlInMode }
+  'sql-insert': SqlInsertSettings
   'regex-escape': Record<string, never>
   counts: Record<string, never>
   case: { mode: CaseMode }
@@ -171,6 +174,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'code-points': {},
   'unicode-normalization': { form: 'NFC' },
   'sql-in': { mode: 'text' },
+  'sql-insert': { format: 'csv', tableName: 'data' },
   'regex-escape': {},
   counts: {},
   case: { mode: 'lower' },
@@ -200,6 +204,7 @@ export interface ToolResult {
   qr?: QrCode
   download?: { extension: 'json' | 'yaml'; mimeType: 'application/json' | 'application/yaml' }
     | { extension: 'csv'; mimeType: 'text/csv' }
+    | { extension: 'sql'; mimeType: 'application/sql' }
 }
 
 export const INPUT_LIMIT = 2_000_000
@@ -388,6 +393,16 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         ],
       }
     }
+    case 'sql-insert': {
+      const { generateSqlInsert } = await import('./sql-insert')
+      const result = generateSqlInsert(input, settings['sql-insert'])
+      return {
+        text: result.text,
+        message: 'Complete SQLite INSERT statement. CSV/TSV cells stay text; JSON integers keep their spelling, booleans become 1/0, and null/missing become NULL. No CSV formula prefixing. Not parameterized SQL; use database parameters for application queries. No SQL execution or database connection.',
+        metrics: [{ label: 'Rows', value: result.rowCount }, { label: 'Columns', value: result.columnCount }],
+        download: { extension: 'sql', mimeType: 'application/sql' },
+      }
+    }
     case 'regex-escape': {
       const { escapeRegexLiteral } = await import('./regex-escape')
       return {
@@ -551,6 +566,10 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'code-points': return 'A\u{1f34a}e\u0301\u2764\ufe0f'
     case 'unicode-normalization': return 'Cafe\u0301 \ufb03 \uff21 \u{1f34a}'
     case 'sql-in': return settings['sql-in'].mode === 'text' ? "O'Reilly\n tea & coffee \n\n9007199254740993" : '9007199254740993\n-42\n+.50\n0.125'
+    case 'sql-insert':
+      if (settings['sql-insert'].format === 'json') return '[{"name":"O\'Reilly","active":true,"note":null},{"name":"caf\u00e9 \u{1f34a}","active":false,"id":"900719925474099312345"}]'
+      if (settings['sql-insert'].format === 'tsv') return 'name\tactive\tnote\n"O\'Reilly"\ttrue\t=1+1\n"caf\u00e9 \u{1f34a}"\tfalse\t"line 1\nline 2"'
+      return 'name,active,note\n"O\'Reilly",true,=1+1\n"caf\u00e9 \u{1f34a}",false,"line 1\nline 2"'
     case 'regex-escape': return '1 + (caf\u00e9) / [a-z]\n\u{1f34a}'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
     case 'case': return 'make UsefulThings'

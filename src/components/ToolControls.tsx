@@ -180,6 +180,21 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
           ? 'Preserves spaces and empty rows; doubles single quotes. Rejects NUL. Empty input fails; one line break represents an empty string.'
           : 'Signed decimals only, up to 100 digits. No spaces, blank rows, exponents, or hex. SQLite may use REAL and lose precision for large numbers; use text for IDs.'} One value per LF/CRLF/CR line; ignores one terminal line break. Not parameterized SQL; not safe for column or table identifiers. No SQL execution.</p>
       </>
+    case 'sql-insert':
+      return <>
+        <Select label="Input format" value={settings['sql-insert'].format} options={[
+          { value: 'csv', label: 'Comma (CSV)' }, { value: 'tsv', label: 'Tab (TSV)' },
+          { value: 'json', label: 'JSON array of flat objects' },
+        ]} onChange={(format) => update('sql-insert', { ...settings['sql-insert'], format })} />
+        <label className="field">
+          <span>Table name</span>
+          <input type="text" value={settings['sql-insert'].tableName} spellCheck={false} autoComplete="off" onChange={(event) => update('sql-insert', { ...settings['sql-insert'], tableName: event.target.value })} />
+        </label>
+        <p className="option-note">SQLite only. One quoted table name; dots stay literal. Doubles embedded identifier quotes. Not parameterized SQL; use database parameters for application queries. No SQL execution or database connection.</p>
+        <p className="option-note full-width">{settings['sql-insert'].format === 'json'
+          ? 'Flat objects only; columns follow first-seen key order. Text stays text, booleans become 1/0, and null/missing become SQL NULL. Safe integer literals only; quote decimals and large IDs. No nested cells or duplicate decoded keys.'
+          : 'Headers required, nonempty, and unique. Keeps row order, duplicates, spaces, and empty text; all cells stay text, with no numeric or NULL guessing. Quotes and embedded newlines follow CSV rules. Blank records are not skipped; ignores one final record terminator.'} Column names must be distinct under SQLite ASCII case folding. No NUL in names or text, no unpaired surrogates, and no CSV formula prefixing. Empty tables fail; copy and .sql download include the complete statement.</p>
+      </>
     case 'regex-escape':
       return <p className="option-note stand-alone">ECMAScript literal pattern fragment, with RegExp.escape semantics. No / delimiters, flags, or match execution. Choose flags in the consuming code; this does not escape JavaScript strings or replacement text. Lone surrogates become \uXXXX for lossless UTF-8 export. Empty input is valid.</p>
     case 'counts':

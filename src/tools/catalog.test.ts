@@ -90,6 +90,22 @@ describe('browser tool result contracts', () => {
     expect(result.download).toBeUndefined()
   })
 
+  it('runs each explicit SQLite INSERT input example with matching SQL export metadata', async () => {
+    for (const format of ['csv', 'tsv', 'json'] as const) {
+      const settings: ToolSettings = { ...DEFAULT_SETTINGS, 'sql-insert': { format, tableName: 'order"details' } }
+      const result = await runTool('sql-insert', toolExample('sql-insert', settings), settings)
+      expect(result.text.startsWith('INSERT INTO "order""details" (')).toBe(true)
+      expect(result.text).toContain("'O''Reilly'")
+      expect(result.text.endsWith(';\n')).toBe(true)
+      expect(result.download).toEqual({ extension: 'sql', mimeType: 'application/sql' })
+      expect(result.metrics?.[0]).toEqual({ label: 'Rows', value: 2 })
+      expect(result.message).toContain('Not parameterized SQL')
+      if (format === 'json') expect(result.text).toContain("1, NULL, NULL")
+      else expect(result.text).toContain("'true', '=1+1'")
+    }
+    await expect(runTool('sql-insert', 'x\n1', { ...DEFAULT_SETTINGS, 'sql-insert': { format: 'csv', tableName: '' } })).rejects.toThrow('Table name')
+  })
+
   it('exports the pasted JSON example as complete CSV with formula prefixing on by default', async () => {
     const input = toolExample('json-csv', DEFAULT_SETTINGS)
     const result = await runTool('json-csv', input, DEFAULT_SETTINGS)
