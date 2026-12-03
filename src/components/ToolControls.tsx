@@ -87,6 +87,16 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         <p className="option-note full-width">Enter an array of flat objects. Columns follow first-seen key order; missing, null, and empty strings become empty fields. Text, booleans, and safe integer literals only; quote decimals and large IDs. No nested cells or duplicate decoded keys. [] and arrays without keys fail.</p>
         <p className="option-note full-width">Formula prefixing starts on and changes headers and cells beginning with =, +, -, @, tab, or CR, including negative numbers. Turn it off to keep raw values. This is not complete spreadsheet protection; leading whitespace can still be risky. Full CSV download, with quoted fields and CRLF record endings.</p>
       </>
+    case 'xml':
+      return <>
+        <Select label="Operation" value={settings.xml.mode} options={[
+          { value: 'format', label: 'Format' }, { value: 'validate', label: 'Validate only' },
+        ]} onChange={(mode) => update('xml', { ...settings.xml, mode })} />
+        <Select label="Indentation" value={settings.xml.indent} disabled={settings.xml.mode !== 'format'} options={[
+          { value: '2', label: '2 spaces' }, { value: '4', label: '4 spaces' }, { value: 'tab', label: 'Tabs' },
+        ]} onChange={(indent) => update('xml', { ...settings.xml, indent })} />
+        <p className="option-note">XML 1.0; absent or UTF-8 encoding declarations only. <strong>Formatting changes structural whitespace.</strong> Preserves source markup, mixed/CDATA content, and xml:space-preserve subtrees. Validate only returns the original text. Rejects DTD/entity declarations; no HTML fallback, schema validation, XInclude, or external resource processing. Results stay plain text.</p>
+      </>
     case 'base64':
       return <>
         <Select label="Operation" value={settings.base64.direction} options={directions} onChange={(direction) => update('base64', { ...settings.base64, direction })} />

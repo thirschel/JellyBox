@@ -35,6 +35,7 @@ import type { RandomStringPreset } from './random-string'
 import type { SqlInsertSettings } from './sql-insert'
 import type { JsonNode } from './json-ast'
 import type { UuidVersion } from './uuid-v7'
+import type { XmlIndent, XmlMode } from './xml'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -45,6 +46,7 @@ export const TEXT_TOOLS = [
   { id: 'json-flatten', name: 'JSON flatten / unflatten', glyph: '/0', category: 'Data', description: 'Convert JSON to reversible typed JSON Pointer node records, or rebuild JSON from those records.', action: 'Convert JSON records', hasInput: true, inputHint: 'Flatten: 100,000 input code units. Unflatten: 500,000 record-input units. Both: 500,000 output units, 40 data container levels, 10,000 nodes.' },
   { id: 'json-diff', name: 'JSON semantic diff', glyph: '!=', category: 'Data', description: 'Compare two JSON values by meaning, ignoring object order and preserving exact decimal numbers in a complete change report.', action: 'Compare JSON', hasInput: true, inputHint: 'One {"left":...,"right":...} envelope: 100,000 input units, 40 container levels including envelope, 10,000 total value nodes. Report: 1,000 changes / 500,000 units.' },
   { id: 'json-tree', name: 'JSON tree viewer', glyph: '{+}', category: 'Data', description: 'Explore JSON with expandable objects and arrays, raw primitive values, and complete original-JSON exports.', action: 'View JSON tree', hasInput: true, inputHint: 'Up to 100,000 original input/output UTF-16 code units, 20 container levels, and 2,000 rendered value nodes including root. No truncation.' },
+  { id: 'xml', name: 'XML formatter / validator', glyph: '</>', category: 'Data', description: 'Validate XML 1.0 or format structural whitespace while preserving mixed content, source markup, and xml:space subtrees.', action: 'Run XML', hasInput: true, inputHint: 'Inclusive limits: 100,000 input UTF-16 units, 64 element levels, 10,000 input lexical nodes including attributes, 500,000 output units. No truncation.' },
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
   { id: 'json-csv', name: 'JSON to CSV', glyph: ',,', category: 'Data', description: 'Convert pasted flat JSON objects to a complete CSV with columns in first-seen key order.', action: 'Convert to CSV', hasInput: true, inputHint: 'Up to 100,000 input/output UTF-16 code units; 1,000 rows, 100 columns, 20,000 aligned cells/nodes, and two JSON container levels. Names: 256; text cells: 16,384 code units.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64 or Base64URL, or decode either explicit alphabet back to UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Up to 2,000,000 input code units; encoded output up to 8,000,000 code units. UTF-8 text only.' },
@@ -113,6 +115,7 @@ export interface ToolSettings {
   'json-flatten': { mode: JsonFlattenMode }
   'json-diff': Record<string, never>
   'json-tree': Record<string, never>
+  xml: { mode: XmlMode; indent: XmlIndent }
   'json-string': { direction: Direction }
   'json-csv': { escapeFormulas: boolean }
   base64: { direction: Direction; variant: Base64Variant }
@@ -162,6 +165,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'json-flatten': { mode: 'flatten' },
   'json-diff': {},
   'json-tree': {},
+  xml: { mode: 'format', indent: '2' },
   'json-string': { direction: 'encode' },
   'json-csv': { escapeFormulas: true },
   base64: { direction: 'encode', variant: 'standard' },
@@ -214,6 +218,7 @@ export interface ToolResult {
   download?: { extension: 'json' | 'yaml'; mimeType: 'application/json' | 'application/yaml' }
     | { extension: 'csv'; mimeType: 'text/csv' }
     | { extension: 'sql'; mimeType: 'application/sql' }
+    | { extension: 'xml'; mimeType: 'application/xml' }
 }
 
 export const INPUT_LIMIT = 2_000_000
@@ -258,6 +263,23 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         metrics: [{ label: 'Value nodes', value: tree.nodes }, { label: 'Container levels', value: tree.containerDepth }],
         message: 'Expand or collapse objects and arrays with the native disclosure controls. Values are inert text. Copy/download keep the complete original JSON; expand Original JSON for manual selection.',
         download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
+    case 'xml': {
+      const { transformXml } = await import('./xml')
+      const result = transformXml(input, settings.xml.mode, settings.xml.indent)
+      return {
+        text: result.text,
+        message: settings.xml.mode === 'validate'
+          ? 'Well-formed XML 1.0; original text unchanged. UTF-8 declaration only. No DTD, custom entity expansion, schema validation, XInclude, or external resource processing.'
+          : `${result.changed ? 'Structural whitespace changed' : 'No structural whitespace changes'}. Only element-only parents are indented with LF. Mixed content, CDATA, and xml:space-preserve or unrecognized xml:space subtrees remain unchanged. Markup spelling is preserved; this is not byte-lossless formatting. No external resources are processed.`,
+        metrics: [
+          { label: 'Nodes + attributes', value: result.nodeCount },
+          { label: 'Max depth', value: result.maxDepth },
+          { label: 'Input UTF-16 units', value: input.length },
+          { label: 'Output UTF-16 units', value: result.text.length },
+        ],
+        download: { extension: 'xml', mimeType: 'application/xml' },
       }
     }
     case 'json-string': {
@@ -577,6 +599,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       : '[{"path":"","kind":"object"},{"path":"/a~1b","kind":"array"},{"path":"/a~1b/0","kind":"primitive","json":"9007199254740993"},{"path":"/a~1b/1","kind":"object"},{"path":"/empty","kind":"object"}]'
     case 'json-diff': return '{"left":{"id":9007199254740993,"items":[1,2],"old":true},"right":{"items":[1.0,3],"id":9007199254740994,"new":null}}'
     case 'json-tree': return '{"project":"Jellybox","nested":{"items":[9007199254740993,1e400,-0],"empty":{}}}'
+    case 'xml': return `<?xml version="1.0" encoding="UTF-8"?>\n<tools xmlns="urn:jellybox"><tool name='XML'>Local only</tool><!--keep this--><raw><![CDATA[<markup/>]]></raw></tools>`
     case 'json-string': {
       const text = 'Hello, "Jellybox"!\nC:\\tools\\example'
       return settings['json-string'].direction === 'encode' ? text : JSON.stringify(text)
