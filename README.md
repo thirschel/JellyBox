@@ -66,6 +66,8 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Image resize | Static PNG, JPEG, or WebP fitted inside explicit maximum width and height, preserving aspect ratio with integer pixel rounding. No enlargement by default; optional enlargement still obeys output limits. Re-encodes to the source format unless another format is explicitly chosen. |
 | Image convert | Explicit PNG, JPEG, or WebP output, preserving oriented dimensions. JPEG flattens transparency onto a labelled white background. PNG / WebP preserve alpha as supported by the browser. |
 | Image compress | Re-encodes at the original oriented dimensions. Quality 1-100 applies to JPEG / WebP only. PNG is a re-encode with no guaranteed saving; converting PNG to JPEG / WebP requires an explicit format choice. Reports actual original and output byte sizes, including larger-output and no-reduction outcomes. Never substitutes the original file as a pretend compression result. |
+| Image crop | Crops one explicit integer-pixel rectangle within the oriented source. X/Y start at the top-left (0, 0); width/height must be positive. Shows a bounded selection preview and exact dimensions. Rejects empty or out-of-bounds rectangles without clamping or resizing. |
+| Image rotate | Rotates 90, 180, or 270 degrees clockwise after EXIF normalization. A 90/270-degree turn swaps width and height. Uses the same explicit format, quality, and alpha rules as the other image tools. |
 | ZIP creator | Creates a flat ZIP from selected/dropped local files, preserving exact names and bytes, including empty files. Caps aggregate input and complete output at 16 MiB each. |
 | ZIP extractor | Inspects bounded directory/container metadata, then extracts/downloads one selected regular entry after exact size and CRC-32 checks. Lists safe nested paths; downloads only a validated leaf name as application/octet-stream, with no preview. |
 
@@ -171,14 +173,14 @@ Downloads contain **all transformed rows and full values**, not just the preview
 
 ### Local image limits and fidelity
 
-The three image workspaces support **static PNG, JPEG, and WebP only**, detected from file bytes. SVG, GIF (including single-frame GIF), AVIF, HEIC, unsupported formats, APNG, and animated WebP are rejected explicitly. Picker filters and MIME / filename hints are not validation. Before any decoding or preview, a metadata probe plus bounded container checks validate dimensions and reject detected animation. Decoded and encoded dimensions are checked again. No raw selected file becomes an image URL.
+The five image workspaces support **static PNG, JPEG, and WebP only**, detected from file bytes. SVG, GIF (including single-frame GIF), AVIF, HEIC, unsupported formats, APNG, and animated WebP are rejected explicitly. Picker filters and MIME / filename hints are not validation. Before any decoding or preview, a metadata probe plus bounded container checks validate dimensions and reject detected animation. Decoded and encoded dimensions are checked again. No raw selected file becomes an image URL.
 
 | Image resource | Inclusive limit |
 | --- | --- |
 | Input file | 16 MiB / 16,777,216 bytes |
 | Coded source, oriented source, decoded image, and output | 16,000,000 pixels total; 8,192 pixels per side |
 | Encoded output | 32 MiB / 33,554,432 bytes |
-| Processed-output thumbnail | Fits within 1,024 x 1,024 pixels; 8 MiB encoded PNG cap |
+| Validated-source and processed-output thumbnails | Fit within 1,024 x 1,024 pixels; 8 MiB encoded PNG cap each |
 | Processing | One active dedicated worker; 30-second absolute deadline, not extended by progress |
 
 These are conservative admission limits, **not a promise of low peak memory**. A 16-million-pixel 8-bit RGBA raster alone needs about 64 MB; decoders, canvases, encoded buffers, thumbnails, and browser-internal copies can use several times that. Small compressed files can still require substantial memory. Lower dimensions or input size if a browser cannot complete the job.
@@ -189,9 +191,11 @@ JPEG EXIF orientation is applied intentionally using `createImageBitmap` with `i
 
 When present, EXIF orientation requires one IFD0 Orientation tag with type SHORT, count 1, and value 1-8; duplicate tags and invalid types, counts, or values are rejected. Absent orientation defaults to 1. JPEG EXIF must precede the first scan (`SOS`), and PNG `eXIf` must precede image data (`IDAT`). Browsers can ignore later metadata, including mirrors that leave dimensions unchanged. This v1 also rejects PNG XMP / raw-profile metadata and WebP EXIF / XMP metadata rather than guessing orientation. JPEG support covers baseline / extended-sequential / progressive frame markers (SOF C0 / C1 / C2), not zero-height / DNL images. Header checks do not prove CRC or compressed-data validity; the browser must still decode the admitted image.
 
-Only a bounded thumbnail of the **encoded output** is previewed. Full output bytes are available through a local download; originals are not modified. ImageBitmaps are closed and canvas backing stores released on success or failure. Worker termination releases pending work on cancel, changed selection / options, navigation, timeout, or unmount. Preview and download Blob URLs are owned by the current result and revoked when it is cleared or the workspace unmounts. Filenames, image options, bytes, and results are never persisted.
+For crop and rotate, choose **Load image preview** to validate and re-encode a bounded PNG thumbnail of the oriented source. Crop coordinates refer to this displayed orientation, not a JPEG's coded axes or thumbnail pixels. The selection overlay scales with the thumbnail; the numeric X/Y/width/height values specify the exact output rectangle. A full-frame or one-pixel rectangle is valid. Rotation offers only the three clockwise right-angle turns; it does not offer flips or arbitrary angles.
 
-Crop / rotation editors, image batch / ZIP exports, metadata editors, other media formats, CSV editing / charts, archive editors, heavy PDF / Office processing, native engines, and server jobs remain outside this slice.
+The result preview shows a bounded thumbnail of the **encoded output**. Full output bytes are available through a local download; originals are not modified. ImageBitmaps are closed and canvas backing stores released on success or failure. Worker termination releases pending work on cancel, changed selection / options, navigation, timeout, or unmount. Source-preview URLs belong to the current validated source; output-preview and download URLs belong to the current result. Each URL stays live while displayed and is revoked when its owner clears or the workspace unmounts. Filenames, image options, bytes, and results are never persisted.
+
+Freehand / arbitrary-angle editors, image batch / ZIP exports, metadata editors, other media formats, CSV editing / charts, archive editors, heavy PDF / Office processing, native engines, and server jobs remain outside this slice.
 
 ## Privacy and browser behavior
 

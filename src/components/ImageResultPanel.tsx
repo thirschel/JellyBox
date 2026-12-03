@@ -18,13 +18,14 @@ function sizeChange(result: ImageResult) {
     : `Reduced by ${Math.abs(difference).toLocaleString()} bytes (${percentage}%).`
 }
 
-export function ImageResultPanel({ result, busy, status, glyph, action, toolId }: {
+export function ImageResultPanel({ result, busy, status, glyph, action, toolId, isCurrentResult = () => true }: {
   result: ImageResult | null
   busy: boolean
   status: string
   glyph: string
   action: string
   toolId: string
+  isCurrentResult?: () => boolean
 }) {
   const [urls, setUrls] = useState<{ result: ImageResult; preview: string; download: string } | null>(null)
   const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null)
@@ -49,13 +50,16 @@ export function ImageResultPanel({ result, busy, status, glyph, action, toolId }
     }
     releaseUrls.current = release
     const cancel = publishWhenCurrent(() => {
+      if (!isCurrentResult()) return
       try {
         preview = URL.createObjectURL(result.preview.blob)
+        if (!isCurrentResult() || !isCurrent()) { release(); return }
         download = URL.createObjectURL(result.blob)
+        if (!isCurrentResult() || !isCurrent()) { release(); return }
         setUrls({ result, preview, download })
       } catch {
         release()
-        setNotice({ message: 'This browser could not create local preview / download URLs. Try again in a current browser.', error: true })
+        if (isCurrentResult() && isCurrent()) setNotice({ message: 'This browser could not create local preview / download URLs. Try again in a current browser.', error: true })
       }
     })
     return () => {
@@ -74,7 +78,7 @@ export function ImageResultPanel({ result, busy, status, glyph, action, toolId }
         href={currentUrls.download}
         download={`jellybox-${toolId}.${result.output.format === 'jpeg' ? 'jpg' : result.output.format}`}
         onClick={(event) => {
-          if (!isCurrent()) { event.preventDefault(); return }
+          if (!isCurrent() || !isCurrentResult()) { event.preventDefault(); return }
           setNotice({ message: 'Download requested. Check your browser downloads.', error: false })
         }}
       ><Icon name="download" />Download {FORMAT_LABELS[result.output.format]}</a>
@@ -92,7 +96,9 @@ export function ImageResultPanel({ result, busy, status, glyph, action, toolId }
           alt={`Processed ${FORMAT_LABELS[result.output.format]} thumbnail`}
           width={result.preview.width}
           height={result.preview.height}
-          onError={() => setNotice({ message: 'The browser could not display the local thumbnail. Try a current browser; the processed download is still available.', error: true })}
+          onError={() => {
+            if (isCurrentResult() && isCurrent()) setNotice({ message: 'The browser could not display the local thumbnail. Try a current browser; the processed download is still available.', error: true })
+          }}
         /></div>
         <figcaption>{result.preview.width.toLocaleString()} x {result.preview.height.toLocaleString()} px thumbnail of the encoded output. Download uses the full output dimensions.</figcaption>
       </figure>}
