@@ -147,7 +147,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
     </div>
     <p className="image-limits">
       Limits: 16 MiB input, 16,000,000 pixels and 8,192 px per side before decoding and for output, 32 MiB encoded output, 30 seconds. Thumbnails fit within 1,024 x 1,024 px. Decoding and browser copies can use much more memory than the file size. Browser canvas re-encodes use 8-bit / sRGB-style pixels, not original metadata or guaranteed color-profile fidelity.
-      {' '}PNG EXIF must precede image data. Later PNG EXIF, PNG XMP / raw-profile metadata, and WebP EXIF / XMP metadata are not supported in this v1.
+      {' '}Nonstandard or duplicate EXIF orientation is rejected. JPEG EXIF must precede scan data; PNG EXIF must precede image data. PNG XMP / raw-profile metadata and WebP EXIF / XMP metadata are not supported in this v1.
     </p>
   </form>
 }
