@@ -19,6 +19,7 @@ import { decodeJwt } from './jwt'
 import { convertYaml } from './yaml'
 import type { YamlDirection } from './yaml'
 import { transformJsonString } from './json-string'
+import { parseUrl } from './url-parser'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -28,6 +29,7 @@ export const TEXT_TOOLS = [
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64, or decode Base64 back to UTF-8 text.', action: 'Convert text', hasInput: true },
   { id: 'url', name: 'URL components', glyph: '%', category: 'Data', description: 'Encode or decode one URL component, such as a query value or a path segment.', action: 'Convert component', hasInput: true },
+  { id: 'url-parser', name: 'URL parser', glyph: '://', category: 'Data', description: 'Inspect an absolute HTTP(S) URL as JSON without opening or fetching it.', action: 'Parse URL', hasInput: true, inputHint: 'Up to 65,536 code units; complete JSON output up to 500,000 code units.' },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
   { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
@@ -65,6 +67,7 @@ export interface ToolSettings {
   'json-string': { direction: Direction }
   base64: { direction: Direction }
   url: { direction: Direction }
+  'url-parser': Record<string, never>
   counts: Record<string, never>
   case: { mode: CaseMode }
   cleanup: CleanupOptions
@@ -83,6 +86,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'json-string': { direction: 'encode' },
   base64: { direction: 'encode' },
   url: { direction: 'encode' },
+  'url-parser': {},
   counts: {},
   case: { mode: 'lower' },
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
@@ -125,6 +129,12 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       return { text: settings.base64.direction === 'encode' ? encodeBase64(input) : decodeBase64(input), message: settings.base64.direction === 'encode' ? 'Encoded UTF-8 text as standard Base64.' : 'Decoded standard Base64 as UTF-8 text.' }
     case 'url':
       return { text: transformUrl(input, settings.url.direction), message: 'Converted one URL component. A "+" remains a "+" when decoding.' }
+    case 'url-parser':
+      return {
+        text: parseUrl(input),
+        message: 'Parsed with WHATWG URL normalization. Default ports are omitted; credentials remain visible. The URL was not opened or fetched.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
     case 'counts': {
       const counts = countText(input)
       const metrics = [
@@ -188,6 +198,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     }
     case 'base64': return settings.base64.direction === 'encode' ? 'Hello, Jellybox!' : 'SGVsbG8sIEplbGx5Ym94IQ=='
     case 'url': return settings.url.direction === 'encode' ? 'tea & coffee / together' : 'tea%20%26%20coffee%20%2F%20together'
+    case 'url-parser': return 'https://example.com:443/a/../tools?tag=data&tag=url&query=tea+time#details'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
     case 'case': return 'make UsefulThings'
     case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '
