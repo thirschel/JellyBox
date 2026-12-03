@@ -18,8 +18,9 @@ import type { UnitCategory } from './units'
 import { decodeJwt } from './jwt'
 import { convertYaml } from './yaml'
 import type { YamlDirection } from './yaml'
+import { NATIVE_PDF_TOOLS } from '../native-pdf/catalog'
 
-export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
+export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images', 'Native PDF (server)'] as const
 export type Category = typeof CATEGORIES[number]
 
 export const TEXT_TOOLS = [
@@ -48,7 +49,7 @@ export const TEXT_TOOLS = [
   inputHint?: string
 }[]
 
-export const TOOLS = [...TEXT_TOOLS, ...FILE_TOOLS, ...IMAGE_TOOLS, ...CSV_TOOLS, ...TEXT_LAB_TOOLS, ...ARCHIVE_TOOLS] as const
+export const TOOLS = [...TEXT_TOOLS, ...FILE_TOOLS, ...IMAGE_TOOLS, ...CSV_TOOLS, ...TEXT_LAB_TOOLS, ...ARCHIVE_TOOLS, ...NATIVE_PDF_TOOLS] as const
 export type TextTool = typeof TEXT_TOOLS[number]
 export type TextToolId = TextTool['id']
 export type Tool = typeof TOOLS[number]

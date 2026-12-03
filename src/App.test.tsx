@@ -18,6 +18,32 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('workspace interactions and privacy', () => {
+  it.each([
+    ['PDF merge', 'Merge PDFs on server'],
+    ['PDF extract', 'Extract pages on server'],
+    ['PDF reorder', 'Reorder pages on server'],
+  ])('separately labels %s as a native server workspace while keeping the incumbent browser tools', async (name, action) => {
+    const user = userEvent.setup()
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    render(<App />)
+    const incumbentIds = ['json', 'base64', 'url', 'counts', 'case', 'cleanup', 'uuid', 'password', 'hash', 'timestamp', 'qr', 'units', 'jwt', 'yaml', 'file-inspector', 'file-checksum', 'image-resize', 'image-convert', 'image-compress', 'csv', 'regex', 'diff', 'zip-create', 'zip-extract']
+    const links = screen.getAllByRole('link').filter((link) => link.classList.contains('tool-link'))
+    expect(links.map((link) => link.getAttribute('href')?.slice(1))).toEqual(expect.arrayContaining(incumbentIds))
+    expect(screen.getByText('Local browser tool')).toBeTruthy()
+    await user.click(screen.getByRole('link', { name }))
+    await screen.findByRole('heading', { name, level: 1 })
+    expect(screen.getByRole('heading', { name: 'Native PDF (server)', level: 2 })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'PDF source files' })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: action }).disabled).toBe(true)
+    expect(screen.getByText('Processed on this server')).toBeTruthy()
+    expect(fetch).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect(screen.getByText('Local browser tool')).toBeTruthy()
+    expect(screen.queryByText('Processed on this server')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('runs a tool and clears stale output on input or option changes', async () => {
     const user = userEvent.setup()
     render(<App />)
