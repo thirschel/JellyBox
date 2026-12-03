@@ -36,6 +36,17 @@ describe('browser tool result contracts', () => {
     expect((await runTool('unicode-normalization', result.text, DEFAULT_SETTINGS)).message).toContain('Unchanged by NFC')
   })
 
+  it('runs both literal JSON node-record examples as reversible downloadable JSON', async () => {
+    const source = toolExample('json-flatten', DEFAULT_SETTINGS)
+    const flat = await runTool('json-flatten', source, DEFAULT_SETTINGS)
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, 'json-flatten': { mode: 'unflatten' } }
+    expect(JSON.parse(flat.text)).toEqual(JSON.parse(toolExample('json-flatten', settings)))
+    const restored = await runTool('json-flatten', flat.text, settings)
+    expect(restored.text.replaceAll(/\s/g, '')).toBe(source)
+    expect(flat.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    expect(restored.download).toEqual(flat.download)
+  })
+
   it('runs the literal JSON sorter example with lossless JSON exports and duplicate-key errors', async () => {
     const result = await runTool('json-sort', toolExample('json-sort', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
     expect(result.text).toBe('{\n  "a": [\n    3,\n    2,\n    1\n  ],\n  "nested": {\n    "a": "\\u0061",\n    "b": 9007199254740993\n  },\n  "z": 1e400\n}')

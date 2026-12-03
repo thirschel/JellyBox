@@ -5,6 +5,18 @@ export const JSON_AST_OUTPUT_LIMIT = 500_000
 export const JSON_AST_DEPTH_LIMIT = 40
 export const JSON_AST_NODE_LIMIT = 10_000
 
+interface JsonParseLimits {
+  input: number
+  depth: number
+  nodes: number
+}
+
+const DEFAULT_PARSE_LIMITS: JsonParseLimits = {
+  input: JSON_AST_INPUT_LIMIT,
+  depth: JSON_AST_DEPTH_LIMIT,
+  nodes: JSON_AST_NODE_LIMIT,
+}
+
 export type JsonPrimitive =
   | { kind: 'string'; raw: string; value: string }
   | { kind: 'number'; raw: string }
@@ -22,9 +34,9 @@ export type JsonNode =
   | { kind: 'object'; entries: JsonProperty[] }
   | { kind: 'array'; items: JsonNode[] }
 
-export function parseJsonAst(text: string): JsonNode {
-  if (text.length > JSON_AST_INPUT_LIMIT) {
-    throw new Error('JSON input accepts at most 100,000 UTF-16 code units, including whitespace.')
+export function parseJsonAst(text: string, limits: JsonParseLimits = DEFAULT_PARSE_LIMITS): JsonNode {
+  if (text.length > limits.input) {
+    throw new Error(`JSON input accepts at most ${limits.input.toLocaleString('en-US')} UTF-16 code units, including whitespace.`)
   }
   assertWellFormed(text)
   let index = 0
@@ -67,12 +79,12 @@ export function parseJsonAst(text: string): JsonNode {
   function value(depth: number): JsonNode {
     whitespace()
     nodes += 1
-    if (nodes > JSON_AST_NODE_LIMIT) {
-      throw new Error('JSON accepts at most 10,000 value nodes, including the root. Object keys are not separate nodes.')
+    if (nodes > limits.nodes) {
+      throw new Error(`JSON accepts at most ${limits.nodes.toLocaleString('en-US')} value nodes, including the root. Object keys are not separate nodes.`)
     }
     const character = text[index]
     if (character === '{' || character === '[') {
-      if (depth === JSON_AST_DEPTH_LIMIT) throw new Error('JSON accepts at most 40 nested containers. The root container counts as level 1.')
+      if (depth === limits.depth) throw new Error(`JSON accepts at most ${limits.depth} nested containers. The root container counts as level 1.`)
       index += 1
       whitespace()
       if (character === '{') {
@@ -128,6 +140,10 @@ export function parseJsonAst(text: string): JsonNode {
   whitespace()
   if (index !== text.length) invalid('Remove trailing content after the JSON value.')
   return root
+}
+
+export function appendJsonPointer(path: string, key: string): string {
+  return `${path}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
 }
 
 export function serializeJsonAst(root: JsonNode, sortKeys = false): string {

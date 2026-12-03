@@ -65,6 +65,13 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'json-sort':
       return <p className="option-note stand-alone">Sorts decoded object keys at every depth by UTF-16 code-unit order, not locale or numeric order. Keeps array order and original number/string tokens. Rejects duplicate decoded keys. Output uses two-space indentation.</p>
+    case 'json-flatten':
+      return <>
+        <Select label="Operation" value={settings['json-flatten'].mode} options={[
+          { value: 'flatten', label: 'Flatten JSON to node records' }, { value: 'unflatten', label: 'Unflatten node records to JSON' },
+        ]} onChange={(mode) => update('json-flatten', { mode })} />
+        <p className="option-note">Typed records use path + kind (object, array, primitive), with a raw JSON token string in json for primitives. Root path is ""; escape "~" as ~0 and "/" as ~1. Include containers in depth-first parent-before-child order. Array indices start at 0 without gaps. No dot paths.</p>
+      </>
     case 'json-string':
       return <>
         <Select label="Operation" value={settings['json-string'].direction} options={directions} onChange={(direction) => update('json-string', { direction })} />

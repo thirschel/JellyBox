@@ -29,6 +29,7 @@ import type { SqlInMode } from './sql-in'
 import type { NormalizationForm } from './unicode-normalization'
 import type { ReferenceMode } from './mime-http'
 import type { SemverOperation } from './semver'
+import type { JsonFlattenMode } from './json-flatten'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -36,6 +37,7 @@ export type Category = typeof CATEGORIES[number]
 export const TEXT_TOOLS = [
   { id: 'json', name: 'JSON', glyph: '{}', category: 'Data', description: 'Format, validate, or minify JSON without changing number values or removing duplicate keys.', action: 'Run JSON', hasInput: true },
   { id: 'json-sort', name: 'JSON key sorter', glyph: 'a:z', category: 'Data', description: 'Sort object keys recursively without changing number spelling, string escapes, or array order.', action: 'Sort JSON keys', hasInput: true, inputHint: 'Up to 100,000 input / 500,000 output UTF-16 code units, 40 container levels, and 10,000 value nodes. No truncation.' },
+  { id: 'json-flatten', name: 'JSON flatten / unflatten', glyph: '/0', category: 'Data', description: 'Convert JSON to reversible typed JSON Pointer node records, or rebuild JSON from those records.', action: 'Convert JSON records', hasInput: true, inputHint: 'Flatten: 100,000 input code units. Unflatten: 500,000 record-input units. Both: 500,000 output units, 40 data container levels, 10,000 nodes.' },
   { id: 'json-string', name: 'JSON string escapes', glyph: '""', category: 'Data', description: 'Escape text as a complete JSON string literal, or unescape a JSON string back to text.', action: 'Convert JSON string', hasInput: true, inputHint: 'Up to 100,000 text / 500,000 JSON UTF-16 code units, including quotes and escapes. No truncation.' },
   { id: 'base64', name: 'Base64', glyph: '64', category: 'Data', description: 'Encode Unicode text as standard Base64 or Base64URL, or decode either explicit alphabet back to UTF-8 text.', action: 'Convert text', hasInput: true, inputHint: 'Up to 2,000,000 input code units; encoded output up to 8,000,000 code units. UTF-8 text only.' },
   { id: 'base32', name: 'Base32', glyph: '32', category: 'Data', description: 'Encode UTF-8 text as RFC 4648 Base32, or decode padded Base32 back to text.', action: 'Convert text', hasInput: true, inputHint: 'Encode: up to 1,000,000 UTF-8 bytes. Decode: up to 1,600,000 code units, including whitespace.' },
@@ -95,6 +97,7 @@ export function isToolId(value: unknown): value is ToolId {
 export interface ToolSettings {
   json: { mode: JsonMode; indent: JsonIndent }
   'json-sort': Record<string, never>
+  'json-flatten': { mode: JsonFlattenMode }
   'json-string': { direction: Direction }
   base64: { direction: Direction; variant: Base64Variant }
   base32: { direction: Direction }
@@ -135,6 +138,7 @@ export interface ToolSettings {
 export const DEFAULT_SETTINGS: ToolSettings = {
   json: { mode: 'format', indent: '2' },
   'json-sort': {},
+  'json-flatten': { mode: 'flatten' },
   'json-string': { direction: 'encode' },
   base64: { direction: 'encode', variant: 'standard' },
   base32: { direction: 'encode' },
@@ -194,6 +198,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       return {
         text: sortJsonKeys(input),
         message: 'Sorted decoded object keys at every depth by UTF-16 code-unit order. Array order, number spelling, and string escapes are preserved; duplicate decoded keys are rejected.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
+    case 'json-flatten': {
+      const { transformJsonFlatten } = await import('./json-flatten')
+      return {
+        text: transformJsonFlatten(input, settings['json-flatten'].mode),
+        message: 'Typed RFC 6901 node records use depth-first parent-before-child order, including root and empty containers. Primitive tokens and object/array order are preserved; whitespace and object-key escape spelling are not.',
         download: { extension: 'json', mimeType: 'application/json' },
       }
     }
@@ -441,6 +453,9 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
   switch (id) {
     case 'json': return `{"project":"Jellybox","local":true,"tools":${TOOLS.length}}`
     case 'json-sort': return '{"z":1e400,"nested":{"b":9007199254740993,"a":"\\u0061"},"a":[3,2,1]}'
+    case 'json-flatten': return settings['json-flatten'].mode === 'flatten'
+      ? '{"a/b":[9007199254740993,{}],"empty":{}}'
+      : '[{"path":"","kind":"object"},{"path":"/a~1b","kind":"array"},{"path":"/a~1b/0","kind":"primitive","json":"9007199254740993"},{"path":"/a~1b/1","kind":"object"},{"path":"/empty","kind":"object"}]'
     case 'json-string': {
       const text = 'Hello, "Jellybox"!\nC:\\tools\\example'
       return settings['json-string'].direction === 'encode' ? text : JSON.stringify(text)

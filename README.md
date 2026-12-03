@@ -46,6 +46,7 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | --- | --- |
 | JSON | Format with 2 spaces, 4 spaces, or tabs; minify; validate syntax. Preserves number spelling, string escapes, and duplicate keys instead of parsing and reserializing values. |
 | JSON key sorter | Sort decoded object keys recursively by UTF-16 code-unit order. Preserves original number/string tokens and array order; rejects duplicate decoded keys. |
+| JSON flatten / unflatten | Convert JSON to typed RFC 6901 node records and rebuild it. Includes root/empty containers, source object order, and raw primitive tokens; rejects ambiguous or colliding paths. |
 | JSON string escapes | Encode text as a complete quoted JSON string literal, or decode a string root to text. Preserves Unicode, BOM inside the string, and line breaks; rejects non-string roots, malformed JSON, and unpaired surrogates. |
 | Base64 | Choose standard padded Base64 (`+` / `/`) or unpadded RFC4648 Base64URL (`-` / `_`) for UTF-8 text. Decode the chosen alphabet with canonical padding bits; preserve a leading Unicode BOM. |
 | Base32 | RFC4648 `A-Z2-7` for UTF-8 text, with uppercase padded output. Decode either case with correct `=` padding and zero trailing bits; preserve a leading BOM. |
@@ -139,6 +140,27 @@ Sorts keys in each object, including objects inside arrays, by decoded UTF-16 co
 The inclusive limits are **100,000 input UTF-16 code units**, including whitespace, **500,000 complete output code units**, **40 nested containers** (the root container is level 1), and **10,000 value nodes**, including the root; object keys do not count as separate nodes. Oversized runs fail without partial output. Duplicate decoded keys such as `"a"` and `"\u0061"` fail at any depth. Prototype-like names remain inert data. Literal unpaired surrogates fail; escaped spellings such as `"\ud800"` remain lossless JSON tokens.
 
 The bounded token-preserving parser and sorter load when you run this tool. Input/results stay in tab memory, outside network requests, storage, routes, and logs. Copy and `.json` download include the complete sorted document. The existing JSON formatter/validator keeps its separate duplicate-preserving behavior.
+
+### JSON flatten / unflatten
+
+Flatten produces a JSON array of typed node records in **depth-first, parent-before-child order**. Object property order follows record order, even for numeric-looking keys. Each record has exactly `path` and `kind`; primitive records also have `json`, a string containing the original JSON primitive token. Container kinds are `object` and `array`. Include a record for the root and each empty container.
+
+For `{"a/b":[1e400,{}]}`, the records are:
+
+```json
+[
+  {"path":"","kind":"object"},
+  {"path":"/a~1b","kind":"array"},
+  {"path":"/a~1b/0","kind":"primitive","json":"1e400"},
+  {"path":"/a~1b/1","kind":"object"}
+]
+```
+
+Paths follow RFC 6901: `""` identifies the root, `/` separates segments, `~0` means `~`, and `~1` means `/`. `"/"` identifies an empty object key; dots have no special meaning. The primitive `json` field must contain exactly one token without surrounding whitespace: `{"path":"","kind":"primitive","json":"\"\\u0061\""}` represents the JSON string `"\u0061"`.
+
+Unflatten requires the root first, explicit existing parents, and contiguous array indices `0`, `1`, ... without leading zeros. It rejects duplicate pointers, duplicate decoded object keys, malformed escapes, missing parents, primitive/child collisions, sparse arrays, unknown fields/kinds, and reopening an earlier subtree. Prototype-like names remain own inert data. It preserves primitive spelling and object/array order; it formats with two spaces and regenerates object-key escapes, so source whitespace and key escape spelling do not round-trip.
+
+Inclusive limits: flatten accepts **100,000 source UTF-16 code units**; unflatten accepts **500,000 record-input code units**, including whitespace, with two metadata container levels and 40,001 metadata value nodes. Both directions allow **10,000 data node records**, **40 reconstructed/source container levels** (root container = 1), and **500,000 complete output code units**. Each raw primitive token also obeys the 100,000-unit parser limit. Any exceeded bound fails without truncation. Source JSON uses the same duplicate-key and surrogate rules as the key sorter. The core loads on run; copy/download export the complete `.json` result, and content stays outside network requests, storage, routes, and logs.
 
 ### JSON string escapes
 
