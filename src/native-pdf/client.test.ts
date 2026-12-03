@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NATIVE_LIMITS, PDF_POLICY } from '../../shared/native-pdf'
 import type { NativeJobDescriptor, NativeJobStatus } from '../../shared/native-pdf'
-import { createPdfJob, deletePdfJob, fetchPdfResult, pollPdfJob } from './client'
+import { PdfClientError, createPdfJob, deletePdfJob, fetchPdfResult, pollPdfJob } from './client'
 
 const id = 'a'.repeat(32)
 const slot = 'b'.repeat(32)
@@ -53,6 +53,29 @@ describe('bounded authenticated native PDF client', () => {
     expect(init).toMatchObject({ credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal })
     expect(init?.headers).toMatchObject({ Authorization: `Bearer ${token}`, 'X-Jellybox-Native': '1', 'Content-Type': 'application/json' })
     expect(JSON.parse(String(init?.body))).toEqual(descriptor)
+  })
+
+  it.each([
+    ['cleanup_failed', 503, false],
+    ['native_unavailable', 503, false],
+    ['capacity', 503, true],
+    ['invalid_descriptor', 400, true],
+  ] as const)('does not equate an ambiguous %s create failure with confirmed cleanup', async (code, responseStatus, rejected) => {
+    nativeFetch.mockResolvedValueOnce(json({ error: { code, message: 'Synthetic rejection.' } }, responseStatus))
+    await expect(createPdfJob(descriptor, token, signal(), vi.fn())).rejects.toMatchObject({ code, creationRejected: rejected })
+  })
+
+  it('salvages a valid late ID but does not resolve an already-aborted creation', async () => {
+    let finish!: (response: Response) => void
+    const known = vi.fn()
+    nativeFetch.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const controller = new AbortController()
+    const creating = createPdfJob(descriptor, token, controller.signal, known)
+    const rejected = expect(creating).rejects.toMatchObject({ code: 'cancelled' })
+    controller.abort()
+    finish(json({ job: job(), slots: [{ id: slot, bytes: 16 }], limits: NATIVE_LIMITS }, 201))
+    await rejected
+    expect(known).toHaveBeenCalledWith(id)
   })
 
   it.each([
@@ -141,6 +164,27 @@ describe('bounded authenticated native PDF client', () => {
     controller.abort()
     await expect(reading).rejects.toMatchObject({ code: 'cancelled' })
     expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('preserves the original abort reason when the native response stream errors first', async () => {
+    const controller = new AbortController()
+    let body!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({ start(value) { body = value } })
+    controller.signal.addEventListener('abort', () => body.error(new DOMException('Synthetic stream abort', 'AbortError')), { once: true })
+    nativeFetch.mockResolvedValueOnce(result({}, stream))
+    const reading = fetchPdfResult(id, pdf.length, token, controller.signal)
+    const rejected = expect(reading).rejects.toMatchObject({ code: 'download_timeout' })
+    await vi.waitFor(() => expect(stream.locked).toBe(true))
+    controller.abort(new PdfClientError('download_timeout'))
+    await rejected
+  })
+
+  it('normalizes a connection loss after headers rather than leaking an untyped stream error', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) { controller.error(new TypeError('Synthetic connection loss')) },
+    })
+    nativeFetch.mockResolvedValueOnce(result({}, stream))
+    await expect(fetchPdfResult(id, pdf.length, token, signal())).rejects.toMatchObject({ code: 'connection' })
   })
 
   it.each([

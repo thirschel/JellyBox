@@ -76,7 +76,7 @@ export function NativePdfWorkspace({ tool, reportCleanup }: { tool: NativePdfToo
 
   return <form className="tool-form native-pdf-workspace" autoComplete="off" noValidate onSubmit={(event) => {
     event.preventDefault()
-    if (busy || !consentRef.current) return
+    if (busy || job.state.downloading || !consentRef.current || !files.length || (merge && files.length < 2) || capabilityError) return
     consentRef.current = false
     setConsent(false)
     setSelectionError('')
