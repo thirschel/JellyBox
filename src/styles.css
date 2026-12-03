@@ -133,8 +133,9 @@
   .local-status > span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
   .workspace-glyph { display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--accent); width: 52px; height: 52px; flex: 0 0 auto; font: 21px var(--mono); margin-top: 3px; }
   .field { display: flex; flex-direction: column; gap: 8px; min-width: 155px; max-width: 100%; font-size: 12px; font-weight: 600; }
-  .field select, .field input { min-height: 40px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); padding: 8px 11px; font-size: 13px; font-weight: 400; max-width: 100%; }
+  .field select, .field input, .alphabet-field textarea { min-height: 40px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); padding: 8px 11px; font-size: 13px; font-weight: 400; max-width: 100%; }
   .field select { padding-right: 31px; }
+  .alphabet-field textarea { resize: vertical; }
   .field :disabled { opacity: .55; cursor: not-allowed; }
   .number-field { min-width: 110px; width: 110px; }
   .number-field input { width: 100%; }

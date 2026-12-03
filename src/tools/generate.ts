@@ -30,7 +30,7 @@ export function boundedInteger(value: string, label: string, minimum: number, ma
   return number
 }
 
-function requireRandom(cryptoApi: Crypto | undefined): Crypto {
+export function requireRandom(cryptoApi: Crypto | undefined): Crypto {
   if (typeof cryptoApi?.getRandomValues !== 'function') {
     throw new Error('This browser does not provide cryptographic randomness. Use a current browser; Jellybox will not use Math.random().')
   }
@@ -51,7 +51,7 @@ export function generateUuids(count: number, cryptoApi: Crypto | undefined = glo
   })
 }
 
-function randomIndex(maximum: number, random: Crypto): number {
+export function randomIndex(maximum: number, random: Crypto): number {
   const limit = 0x1_0000_0000 - (0x1_0000_0000 % maximum)
   const buffer = new Uint32Array(1)
   for (let attempt = 0; attempt < 1000; attempt += 1) {

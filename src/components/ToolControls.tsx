@@ -216,6 +216,21 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         </fieldset>
         <p className="option-note full-width">Includes at least one character from each selected group. Uses browser cryptography. Use HTTPS when accessing Jellybox over your LAN.</p>
       </>
+    case 'random-string': {
+      const options = settings['random-string']
+      return <>
+        <Select label="Alphabet" value={options.preset} options={[
+          { value: 'url-safe', label: 'URL-safe (64 symbols)' }, { value: 'custom', label: 'Custom Unicode alphabet' },
+        ]} onChange={(preset) => update('random-string', { ...options, preset })} />
+        <NumberField label="Length (symbols)" value={options.length} minimum={1} maximum={1024} onChange={(length) => update('random-string', { ...options, length })} />
+        <NumberField label="Quantity" value={options.count} minimum={1} maximum={100} onChange={(count) => update('random-string', { ...options, count })} />
+        {options.preset === 'custom' && <label className="field alphabet-field">
+          <span>Custom alphabet</span>
+          <textarea rows={2} value={options.alphabet} autoComplete="off" autoCapitalize="off" spellCheck={false} aria-describedby="random-string-hint" onChange={(event) => update('random-string', { ...options, alphabet: event.target.value })} />
+        </label>}
+        <p className="option-note full-width" id="random-string-hint">Length counts Unicode code points, not visual graphemes. Custom alphabets need 2-256 unique code points; duplicates fail without normalization. Output: at most 65,535 UTF-16 code units including LF separators, reserved using the widest symbol. Uses browser cryptography and unbiased sampling. Strings may repeat; no uniqueness guarantee. The URL-safe preset uses A-Z, a-z, 0-9, "_" and "-".</p>
+      </>
+    }
     case 'hmac':
       return <>
         <Select label="Algorithm" value={settings.hmac.algorithm} options={SHA_ALGORITHMS.map((algorithm) => ({ value: algorithm, label: algorithm }))} onChange={(algorithm) => update('hmac', { ...settings.hmac, algorithm })} />

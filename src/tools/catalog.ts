@@ -31,6 +31,7 @@ import type { ReferenceMode } from './mime-http'
 import type { SemverOperation } from './semver'
 import type { JsonFlattenMode } from './json-flatten'
 import type { HmacOptions } from './hmac'
+import type { RandomStringPreset } from './random-string'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -64,6 +65,7 @@ export const TEXT_TOOLS = [
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
   { id: 'uuid', name: 'UUID generator', glyph: 'ID', category: 'Generators', description: 'Generate version 4 UUIDs with your browser cryptographic random source.', action: 'Generate UUIDs', hasInput: false },
   { id: 'password', name: 'Password generator', glyph: '**', category: 'Generators', description: 'Generate random passwords with the length and character groups you choose.', action: 'Generate passwords', hasInput: false },
+  { id: 'random-string', name: 'Random string generator', glyph: 'aZ', category: 'Data', description: 'Generate random strings from a URL-safe NanoID-style alphabet or your own Unicode symbols.', action: 'Generate strings', hasInput: false },
   { id: 'hmac', name: 'HMAC generator', glyph: 'MAC', category: 'Data', description: 'Generate an HMAC-SHA-256, SHA-384, or SHA-512 message authentication code with a separate secret key.', action: 'Generate HMAC', hasInput: true, inputHint: 'Message: up to 100,000 UTF-16 code units and 100,000 UTF-8 bytes, inclusive. Empty text is valid.' },
   { id: 'hash', name: 'Text hashing', glyph: '#', category: 'Data', description: 'Calculate a SHA-256, SHA-384, or SHA-512 digest of UTF-8 text in your browser.', action: 'Calculate hash', hasInput: true },
   { id: 'timestamp', name: 'Timestamp converter', glyph: 's', category: 'Time', description: 'Convert Unix seconds, Unix milliseconds, and timezone-qualified ISO timestamps.', action: 'Convert timestamp', hasInput: true },
@@ -126,6 +128,7 @@ export interface ToolSettings {
   cleanup: CleanupOptions
   uuid: { count: string }
   password: { length: string; count: string; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean }
+  'random-string': { preset: RandomStringPreset; alphabet: string; length: string; count: string }
   hmac: HmacOptions
   hash: { algorithm: ShaAlgorithm }
   timestamp: { source: TimestampSource }
@@ -169,6 +172,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
   uuid: { count: '5' },
   password: { length: '20', count: '1', lowercase: true, uppercase: true, digits: true, symbols: true },
+  'random-string': { preset: 'url-safe', alphabet: 'abcdefghijklmnopqrstuvwxyz0123456789', length: '21', count: '1' },
   hmac: { algorithm: 'SHA-256', key: '', keyEncoding: 'utf8' },
   hash: { algorithm: 'SHA-256' },
   timestamp: { source: 'seconds' },
@@ -399,6 +403,21 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         }).join('\n'),
         message: 'Each password includes every selected group. Jellybox does not save generated passwords.',
       }
+    case 'random-string': {
+      const { generateRandomStrings, URL_SAFE_ALPHABET } = await import('./random-string')
+      const options = settings['random-string']
+      if (options.preset !== 'url-safe' && options.preset !== 'custom') {
+        throw new Error('Choose the URL-safe preset or a custom alphabet.')
+      }
+      return {
+        text: generateRandomStrings({
+          alphabet: options.preset === 'url-safe' ? URL_SAFE_ALPHABET : options.alphabet,
+          length: boundedInteger(options.length, 'String length', 1, 1024),
+          count: boundedInteger(options.count, 'String quantity', 1, 100),
+        }).join('\n'),
+        message: 'Generated with browser cryptography and unbiased sampling. Length counts Unicode code points; strings use LF separators and may repeat. No uniqueness guarantee.',
+      }
+    }
     case 'hmac': {
       const { generateHmac } = await import('./hmac')
       return {
@@ -529,6 +548,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'semver': return settings.semver.operation === 'compare' ? '1.0.0-rc.1\n1.0.0' : '1.2.3-rc.1+build.007'
     case 'chmod': return '4755'
     case 'uuid':
+    case 'random-string':
     case 'password': return ''
   }
 }

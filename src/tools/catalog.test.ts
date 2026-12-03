@@ -65,6 +65,20 @@ describe('browser tool result contracts', () => {
     await expect(runTool('json-sort', '{"a":1,"\\u0061":2}', DEFAULT_SETTINGS)).rejects.toThrow('duplicate decoded')
   })
 
+  it('generates URL-safe strings by default and uses the explicit custom alphabet and numeric settings', async () => {
+    const result = await runTool('random-string', '', DEFAULT_SETTINGS)
+    expect(result.text).toMatch(/^[A-Za-z0-9_-]{21}$/)
+    expect(result.download).toBeUndefined()
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, 'random-string': { preset: 'custom', alphabet: '\u{1f34a}\u{1f600}', length: '3', count: '2' } }
+    const custom = await runTool('random-string', '', settings)
+    expect(custom.text).toHaveLength(13)
+    expect(custom.text.split('\n')).toHaveLength(2)
+    expect(custom.message).toContain('may repeat')
+    for (const field of ['length', 'count'] as const) {
+      await expect(runTool('random-string', '', { ...settings, 'random-string': { ...settings['random-string'], [field]: '' } })).rejects.toThrow('whole number')
+    }
+  })
+
   it('loads HMAC on demand, keeps the default key blank, and returns a complete MAC without the key', async () => {
     expect(DEFAULT_SETTINGS.hmac.key).toBe('')
     await expect(runTool('hmac', '', DEFAULT_SETTINGS)).rejects.toThrow('nonempty secret key')
