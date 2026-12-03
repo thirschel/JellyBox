@@ -78,6 +78,8 @@ describe('workspace interactions and privacy', () => {
     ['Image convert', 'Image input'],
     ['Image compress', 'Image input'],
     ['CSV workspace', 'CSV file input'],
+    ['ZIP creator', 'ZIP source files'],
+    ['ZIP extractor', 'ZIP file input'],
   ])('opens %s in its local-file workspace and discards prior text input', async (name, inputRegion) => {
     const user = userEvent.setup()
     render(<App />)
@@ -89,6 +91,25 @@ describe('workspace interactions and privacy', () => {
     await user.click(screen.getByRole('link', { name: 'JSON' }))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
     expect((screen.getByRole('textbox', { name: 'Input' }) as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it.each([
+    ['Regex tester', 'Test text'],
+    ['Line diff', 'Before text'],
+  ])('opens %s in its worker-backed text workspace and clears prior inputs', async (name, inputLabel) => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), 'discard on text navigation')
+    await user.click(screen.getByRole('link', { name }))
+    await screen.findByRole('heading', { name, level: 1 })
+    expect(screen.queryByRole('textbox', { name: 'Input' })).toBeNull()
+    await user.type(screen.getByRole('textbox', { name: inputLabel }), 'discard this input too')
+    await user.click(screen.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect((screen.getByRole('textbox', { name: 'Input' }) as HTMLTextAreaElement).value).toBe('')
+    await user.click(screen.getByRole('link', { name }))
+    await screen.findByRole('heading', { name, level: 1 })
+    expect((screen.getByRole('textbox', { name: inputLabel }) as HTMLTextAreaElement).value).toBe('')
   })
 
   it('does not replace blank generation fields with defaults', async () => {
