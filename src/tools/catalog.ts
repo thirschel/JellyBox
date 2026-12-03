@@ -27,6 +27,7 @@ import { convertNumberBase } from './number-base'
 import { transformHtmlEntities } from './html-entities'
 import type { SqlInMode } from './sql-in'
 import type { NormalizationForm } from './unicode-normalization'
+import type { ReferenceMode } from './mime-http'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -65,6 +66,7 @@ export const TEXT_TOOLS = [
   { id: 'yaml', name: 'YAML / JSON', glyph: 'YML', category: 'Data', description: 'Convert a JSON-compatible YAML 1.2 document to JSON, or JSON to YAML.', action: 'Convert document', hasInput: true, inputHint: 'Up to 100,000 code units, 40 nesting levels, and 10,000 values and keys.' },
   { id: 'number-base', name: 'Number base converter', glyph: '01', category: 'Data', description: 'Convert signed integers between explicit bases 2-36 without losing precision.', action: 'Convert integer', hasInput: true, inputHint: 'Up to 4,096 digits and 8,192 total input code units. Output is limited to 16,384 code units, including a minus sign.' },
   { id: 'ascii', name: 'ASCII reference', glyph: 'A7', category: 'Data', description: 'Look up ASCII codes 0-127 or copy a complete decimal, hex, octal, and binary reference table.', action: 'Look up ASCII', hasInput: true, inputHint: 'Enter a decimal code from 0 to 127, or leave empty for all 128 codes. Up to 64 input code units.' },
+  { id: 'mime-http', name: 'MIME / HTTP reference', glyph: 'M/H', category: 'Data', description: 'Look up common MIME types, extension associations, HTTP status codes, and methods in a curated offline reference.', action: 'Look up reference', hasInput: true, inputHint: 'Up to 256 input UTF-16 code units, including surrounding ASCII whitespace; 32,768 complete JSON output code units. Empty input exports the selected bundled table.' },
 ] as const satisfies readonly {
   id: string
   name: string
@@ -120,6 +122,7 @@ export interface ToolSettings {
   yaml: { direction: YamlDirection }
   'number-base': { from: string; to: string }
   ascii: Record<string, never>
+  'mime-http': { mode: ReferenceMode }
 }
 
 export const DEFAULT_SETTINGS: ToolSettings = {
@@ -156,6 +159,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   yaml: { direction: 'yaml-to-json' },
   'number-base': { from: '10', to: '16' },
   ascii: {},
+  'mime-http': { mode: 'extension' },
 }
 
 export interface ToolResult {
@@ -386,6 +390,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       const { asciiReference } = await import('./ascii')
       return { text: asciiReference(input), message: 'ASCII covers codes 0-127. Control characters use symbolic names; printable characters use JSON string notation. Each ASCII code occupies one UTF-8 byte.' }
     }
+    case 'mime-http': {
+      const { mimeHttpReference } = await import('./mime-http')
+      return {
+        text: mimeHttpReference(input, settings['mime-http'].mode),
+        message: 'Bundled common entries only, dated 2026-12-03; not a complete registry. Extensions are associations, not proof of file content. No network lookup or file detection.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
   }
 }
 
@@ -431,6 +443,13 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'yaml': return settings.yaml.direction === 'yaml-to-json' ? 'project: Jellybox\nlocal: true\ntools:\n  - YAML\n  - JSON\n' : '{"project":"Jellybox","local":true,"tools":["YAML","JSON"]}'
     case 'number-base': return '-1010'
     case 'ascii': return '65'
+    case 'mime-http':
+      switch (settings['mime-http'].mode) {
+        case 'mime': return 'application/json'
+        case 'extension': return '.xml'
+        case 'status': return '404'
+        case 'method': return 'GET'
+      }
     case 'uuid':
     case 'password': return ''
   }

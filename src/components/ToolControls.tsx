@@ -242,6 +242,14 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'ascii':
       return <p className="option-note stand-alone">Decimal lookup only; 65 means A, not the characters "65". Empty input shows all 128 entries. Leading zeros and surrounding ASCII whitespace are accepted. This is a reference for 7-bit ASCII, not a Unicode character database.</p>
+    case 'mime-http':
+      return <>
+        <Select label="Reference" value={settings['mime-http'].mode} options={[
+          { value: 'mime', label: 'MIME type' }, { value: 'extension', label: 'File extension' },
+          { value: 'status', label: 'HTTP status' }, { value: 'method', label: 'HTTP method' },
+        ]} onChange={(mode) => update('mime-http', { mode })} />
+        <p className="option-note">Curated common entries, not a complete registry. Empty input shows the selected bundled table. Extensions can match several MIME types and do not prove file content. ASCII-case-insensitive lookup; HTTP method names on the wire remain case-sensitive. No network lookup.</p>
+      </>
     case 'number-base':
       return <>
         <NumberField label="Source base" value={settings['number-base'].from} minimum={2} maximum={36} onChange={(from) => update('number-base', { ...settings['number-base'], from })} />
