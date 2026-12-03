@@ -1,6 +1,6 @@
 # Jellybox
 
-Ten browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
+Twelve browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
 
 ## Run locally
 
@@ -54,23 +54,44 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Passwords | 1-100 passwords, each 1-1,024 characters. Choose lowercase, uppercase, digits, and symbols. Includes each selected group. Uses unbiased random indices and rejection sampling of whole candidates; no `Math.random`. |
 | Text hashing | SHA-256, SHA-384, SHA-512 only, as lowercase hexadecimal digests of UTF-8 input. Empty text is valid. Not encryption, HMAC, file hashing, or password hashing. |
 | Timestamps | Explicit seconds, milliseconds, or ISO input. Seconds allow up to 3 decimal places; milliseconds must be integers. ISO input requires `T`, seconds, and `Z` or a numeric `+HH:mm` / `-HH:mm` offset. Fractions allow 1-3 digits. Rejects invalid calendar dates, leap seconds, 24:00, missing timezones, and out-of-range dates. Supports four-digit and signed six-digit ISO years and the JavaScript Date range of +/-8,640,000,000,000,000 milliseconds. |
+| File inspector | Metadata, declared MIME, a signature hint, and a hexadecimal/printable-ASCII view of at most the first 256 bytes. Recognizes PNG, JPEG, GIF87a/GIF89a, PDF, ZIP, gzip, WebP, and WAV headers. Reports other or truncated signatures as unknown. A matching signature does not establish a valid complete format or distinguish ZIP-based formats. No decompression or complex format decoding. |
+| File checksum | SHA-256, SHA-384, SHA-512 as lowercase hexadecimal digests of the original file bytes, including binary, non-UTF-8, and empty files. Does not decode or re-encode text. Requires HTTPS or localhost and Web Crypto in the worker. |
 
 The password symbol group is `!@#$%^&*()-_=+[]{};:,.?/`. Jellybox includes only the groups you select; generated passwords have no external strength rating.
 
-Input is limited to 2,000,000 UTF-16 code units per run. JSON formatting also limits expanded output to 8,000,000 code units. Jellybox performs these small transformations on the browser main thread; it does not promise streaming or large-file processing. Heavy PDF, Office, image, audio, and video workflows remain outside this slice.
+Text input is limited to 2,000,000 UTF-16 code units per run. JSON formatting also limits expanded output to 8,000,000 code units. Jellybox performs these small text transformations on the browser main thread.
+
+### Local files and browser support
+
+Open, drop, or paste **one file at a time**, up to **16 MiB inclusive (16,777,216 bytes)**. Jellybox accepts any file type; declared MIME and the filename extension do not prove the contents. It rejects folders, multiple files, malformed metadata, filenames above 1,024 UTF-16 code units, and MIME declarations above 255 code units with an error. Empty files are valid. Paste works only inside the focused file intake area; ordinary text paste elsewhere stays unchanged. Selecting the same file again clears the old result. Cancelling the file chooser clears the selection in browsers supporting the native file-input `cancel` event.
+
+The conservative byte cap applies to both file tools. Web Crypto needs a whole-file buffer and can allocate additional internal copies, so even these bounded files use more memory than their byte size. The inspector reads only a 256-byte slice. Jellybox does not promise streaming or large-file processing.
+
+| Capability | Requirement and behavior |
+| --- | --- |
+| File selection and reading | Current browser with File, Blob, and `Blob.arrayBuffer()`. File-picker access does not require the File System Access API or folder permissions. |
+| Dedicated processing | Same-origin dedicated module workers. The app bundles the worker as a static asset; ordinary workers do not need COOP/COEP or cross-origin isolation. If workers fail or are unavailable, Jellybox shows an error with no main-thread or upload fallback. |
+| File inspection | Works without Web Crypto, including on plain HTTP LAN origins when the browser permits local file reading and workers. |
+| File checksums | HTTPS or localhost with `crypto.subtle.digest` in the browser and worker. Plain HTTP LAN access commonly lacks this capability; use an HTTPS reverse proxy. |
+| File paste | Browser/OS support for files in clipboard paste events. Use Open file or drop if your browser exposes only text. Jellybox does not read the clipboard in the background. |
+
+Each run uses one short-lived worker with a **30-second limit**. Cancel terminates it; selection/algorithm changes and tool navigation also terminate it and discard stale messages. The UI reports read/inspection/digest stages, not invented byte percentages: Web Crypto exposes no digest progress events. Inspector reports have an 8,192-code-unit output cap. Failures stay visible with recovery guidance.
+
+Image/media editing, CSV workflows, archive editors, heavy PDF/Office processing, native engines, and server jobs remain outside this slice.
 
 ## Privacy and browser behavior
 
-Jellybox keeps input and results in React memory. It clears them when you change tools and does not put them in routes, storage, server requests, or application history. Browser storage contains only theme and favorite tool identifiers. Search terms also stay in memory.
+Jellybox keeps input, selected files, filenames, metadata, bytes, and results in tab/worker memory. It clears file selection and results when you change files or tools; changing the checksum algorithm clears the result. It does not put this data in routes, storage, server requests, logs, or application history. Browser storage contains only theme and favorite tool identifiers. Search terms also stay in memory. There is no file cache, IndexedDB history, or service worker.
 
-Copy writes the result to your clipboard only when you choose Copy. Download creates a local file only when you choose Download. Your browser, OS clipboard, downloads, extensions, and a compromised host have their own behavior; Jellybox does not control those systems.
+Copy writes the result to your clipboard only when you choose Copy. Download creates a local result file only when you choose Download. Jellybox releases its download URLs on expiry, result changes, and navigation. Your browser, OS clipboard, downloads, extensions, and a compromised host have their own behavior; Jellybox does not control those systems.
 
-The production server blocks application network connections through `connect-src 'none'` and loads scripts, styles, fonts, and images only from its own origin. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
+The production server blocks application network connections through `connect-src 'none'`, permits workers only through `worker-src 'self'`, and loads scripts, styles, fonts, and images only from its own origin. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
 
 ## Structure
 
 - `src/tools`: pure transformations, cryptographic wrappers, tool catalog, settings, and focused tests.
-- `src/components`: shared tool controls, editors, result handling, and local copy/download actions.
+- `src/files`: file validation/inspection/checksum core, typed dedicated-worker messages, catalog, and bounded worker lifecycle.
+- `src/components`: shared tool controls, text and file workspaces, result handling, and local copy/download actions.
 - `src/App.tsx`: discovery, hash-fragment tool navigation, responsive shell, favorites, and theme.
 - `nginx.conf` and `Dockerfile`: static-only production boundary and health check.
 

@@ -1,5 +1,5 @@
 import { SHA_ALGORITHMS } from '../tools/generate'
-import type { ToolId, ToolSettings } from '../tools/catalog'
+import type { TextToolId, ToolSettings } from '../tools/catalog'
 
 interface Choice<T extends string> {
   value: T
@@ -46,9 +46,9 @@ function Checkbox({ label, checked, onChange }: { label: string; checked: boolea
   )
 }
 
-type UpdateSettings = <K extends ToolId>(id: K, value: ToolSettings[K]) => void
+type UpdateSettings = <K extends TextToolId>(id: K, value: ToolSettings[K]) => void
 
-export function ToolControls({ id, settings, update }: { id: ToolId; settings: ToolSettings; update: UpdateSettings }) {
+export function ToolControls({ id, settings, update }: { id: TextToolId; settings: ToolSettings; update: UpdateSettings }) {
   const directions = [{ value: 'encode', label: 'Encode' }, { value: 'decode', label: 'Decode' }] as const
   switch (id) {
     case 'json':

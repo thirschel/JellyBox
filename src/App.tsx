@@ -4,6 +4,8 @@ import type { ToolId } from './tools/catalog'
 import { loadPreferences, savePreferences } from './preferences'
 import { Icon } from './components/Icon'
 import { ToolWorkspace } from './components/ToolWorkspace'
+import { FileWorkspace } from './components/FileWorkspace'
+import { isFileTool } from './files/catalog'
 
 function activeTool() {
   const id = window.location.hash.slice(1) || 'json'
@@ -133,12 +135,12 @@ export default function App() {
             </div>
             <button className={`button favorite-button${isFavorite ? ' is-favorite' : ''}`} type="button" aria-pressed={isFavorite} aria-label={`${isFavorite ? 'Remove' : 'Add'} ${tool.name} ${isFavorite ? 'from' : 'to'} favorites`} onClick={() => toggleFavorite(tool.id)}><Icon name="star" /><span>{isFavorite ? 'Favorited' : 'Favorite'}</span></button>
           </header>
-          <ToolWorkspace tool={tool} key={tool.id} />
+          {isFileTool(tool) ? <FileWorkspace tool={tool} key={tool.id} /> : <ToolWorkspace tool={tool} key={tool.id} />}
           <footer className="workspace-footer">
             <Icon name="shield" />
             <p>Jellybox keeps tool content in this tab&apos;s memory. It does not send it to a server or save it. Only theme and favorites use browser storage. Switching tools clears your input and result.</p>
           </footer>
-        </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains ten browser tools. Choose one from the tool list.</p><a className="button primary" href="#json">Open JSON workspace<Icon name="arrow" /></a></div>}
+        </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} browser tools. Choose one from the tool list.</p><a className="button primary" href="#json">Open JSON workspace<Icon name="arrow" /></a></div>}
       </main>
     </div>
   )
