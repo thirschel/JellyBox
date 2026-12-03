@@ -73,6 +73,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         <Select label="Operation" value={settings.base64.direction} options={directions} onChange={(direction) => update('base64', { direction })} />
         <p className="option-note">Standard Base64, with padding. Decoding ignores spaces, tabs, and line breaks. UTF-8 text only.</p>
       </>
+    case 'hex':
+      return <>
+        <Select label="Operation" value={settings.hex.direction} options={directions} onChange={(direction) => update('hex', { direction })} />
+        <p className="option-note">Lowercase hex without separators. Decode accepts either case and ASCII whitespace between complete byte pairs. Preserves a leading BOM. Empty text is valid; UTF-8 only.</p>
+      </>
     case 'url':
       return <>
         <Select label="Operation" value={settings.url.direction} options={directions} onChange={(direction) => update('url', { direction })} />
