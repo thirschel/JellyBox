@@ -3,6 +3,17 @@ import { DEFAULT_SETTINGS, INPUT_LIMIT, runTool, toolExample } from './catalog'
 import type { ToolSettings } from './catalog'
 
 describe('browser tool result contracts', () => {
+  it('runs both Base32 examples through the lazy core and exposes decode errors', async () => {
+    const example = toolExample('base32', DEFAULT_SETTINGS)
+    const encoded = await runTool('base32', example, DEFAULT_SETTINGS)
+    expect(encoded.text).toBe('MZXW6YTBOI======')
+    expect(encoded.download).toBeUndefined()
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, base32: { direction: 'decode' } }
+    expect(toolExample('base32', settings)).toBe(encoded.text)
+    expect((await runTool('base32', encoded.text.toLowerCase(), settings)).text).toBe(example)
+    await expect(runTool('base32', 'MY', settings)).rejects.toThrow('correct "=" padding')
+  })
+
   it('keeps standard Base64 padded by default and provides runnable examples for each explicit alphabet', async () => {
     expect((await runTool('base64', 'f', DEFAULT_SETTINGS)).text).toBe('Zg==')
     for (const variant of ['standard', 'url'] as const) {

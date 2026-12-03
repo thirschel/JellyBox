@@ -78,6 +78,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
           ? 'URL alphabet, unpadded output. Decode accepts no padding or correct "=" padding.'
           : 'Standard alphabet with required "=" padding.'} Decode ignores only ASCII space, tab, CR, and LF. UTF-8 only; preserves a leading BOM. Empty text is valid.</p>
       </>
+    case 'base32':
+      return <>
+        <Select label="Operation" value={settings.base32.direction} options={directions} onChange={(direction) => update('base32', { direction })} />
+        <p className="option-note">RFC 4648 A-Z and 2-7, uppercase padded output. Decode accepts either case with correct "=" padding; ignores only ASCII space, tab, CR, and LF. UTF-8 only; preserves a leading BOM. Empty text is valid.</p>
+      </>
     case 'hex':
       return <>
         <Select label="Operation" value={settings.hex.direction} options={directions} onChange={(direction) => update('hex', { direction })} />
