@@ -47,4 +47,27 @@ describe('browser tool result contracts', () => {
     expect(yaml.text).toBe('a: 1\n')
     expect(yaml.download).toEqual({ extension: 'yaml', mimeType: 'application/yaml' })
   })
+
+  it('converts exact signed integers using both explicit base settings', async () => {
+    const result = await runTool('number-base', '9007199254740993', DEFAULT_SETTINGS)
+    expect(result.text).toBe('20000000000001')
+    expect(result.message).toContain('base 10 to base 16')
+    const binary = await runTool('number-base', '-FF', { ...DEFAULT_SETTINGS, 'number-base': { from: '16', to: '2' } })
+    expect(binary.text).toBe('-11111111')
+  })
+
+  it.each(['from', 'to'] as const)('rejects invalid or blank %s base settings instead of using defaults', async (field) => {
+    for (const value of ['', ' ', '1', '37', '2.5', '2e1', '0x10']) {
+      const settings = { ...DEFAULT_SETTINGS, 'number-base': { ...DEFAULT_SETTINGS['number-base'], [field]: value } }
+      await expect(runTool('number-base', '0', settings)).rejects.toThrow(`${field === 'from' ? 'Source' : 'Target'} base must be a whole number from 2 to 36`)
+    }
+  })
+
+  it('provides a signed example valid in every selectable source base', async () => {
+    for (let base = 2; base <= 36; base += 1) {
+      const settings = { ...DEFAULT_SETTINGS, 'number-base': { from: base.toString(), to: '10' } }
+      const result = await runTool('number-base', toolExample('number-base', settings), settings)
+      expect(result.text).toBe((-(BigInt(base) ** 3n + BigInt(base))).toString())
+    }
+  })
 })

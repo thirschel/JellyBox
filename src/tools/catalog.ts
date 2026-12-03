@@ -23,6 +23,7 @@ import { parseUrl } from './url-parser'
 import { decodeHex, encodeHex } from './hex'
 import { convertQueryString } from './query-string'
 import type { QueryStringMode } from './query-string'
+import { convertNumberBase } from './number-base'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -46,6 +47,7 @@ export const TEXT_TOOLS = [
   { id: 'units', name: 'Unit converter', glyph: '1:1', category: 'Converters', description: 'Convert length, mass, temperature, time, speed, and decimal or binary storage units.', action: 'Convert units', hasInput: true, inputHint: 'Enter one finite decimal or scientific-notation number.' },
   { id: 'jwt', name: 'JWT decoder', glyph: 'JWT', category: 'Data', description: 'Inspect a compact JWS header and claims as unverified JSON. Does not verify signatures.', action: 'Decode JWT', hasInput: true, inputHint: 'Up to 65,536 code units. Compact JWS only; encrypted JWE is unsupported.' },
   { id: 'yaml', name: 'YAML / JSON', glyph: 'YML', category: 'Data', description: 'Convert a JSON-compatible YAML 1.2 document to JSON, or JSON to YAML.', action: 'Convert document', hasInput: true, inputHint: 'Up to 100,000 code units, 40 nesting levels, and 10,000 values and keys.' },
+  { id: 'number-base', name: 'Number base converter', glyph: '01', category: 'Data', description: 'Convert signed integers between explicit bases 2-36 without losing precision.', action: 'Convert integer', hasInput: true, inputHint: 'Up to 4,096 digits and 8,192 total input code units. Output is limited to 16,384 code units, including a minus sign.' },
 ] as const satisfies readonly {
   id: string
   name: string
@@ -86,6 +88,7 @@ export interface ToolSettings {
   units: { category: UnitCategory; from: string; to: string }
   jwt: Record<string, never>
   yaml: { direction: YamlDirection }
+  'number-base': { from: string; to: string }
 }
 
 export const DEFAULT_SETTINGS: ToolSettings = {
@@ -107,6 +110,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   units: { category: 'length', ...defaultUnitPair('length') },
   jwt: {},
   yaml: { direction: 'yaml-to-json' },
+  'number-base': { from: '10', to: '16' },
 }
 
 export interface ToolResult {
@@ -207,6 +211,14 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         download: { extension: toJson ? 'json' : 'yaml', mimeType: toJson ? 'application/json' : 'application/yaml' },
       }
     }
+    case 'number-base': {
+      const source = boundedInteger(settings['number-base'].from, 'Source base', 2, 36)
+      const target = boundedInteger(settings['number-base'].to, 'Target base', 2, 36)
+      return {
+        text: convertNumberBase(input, source, target),
+        message: `Converted exactly from base ${source} to base ${target} using BigInt. Lowercase digits; leading zeros and a plus sign are removed; negative zero becomes 0.`,
+      }
+    }
   }
 }
 
@@ -231,6 +243,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'units': return '1'
     case 'jwt': return 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJleGFtcGxlIiwibmFtZSI6IkplbGx5Ym94In0.'
     case 'yaml': return settings.yaml.direction === 'yaml-to-json' ? 'project: Jellybox\nlocal: true\ntools:\n  - YAML\n  - JSON\n' : '{"project":"Jellybox","local":true,"tools":["YAML","JSON"]}'
+    case 'number-base': return '-1010'
     case 'uuid':
     case 'password': return ''
   }

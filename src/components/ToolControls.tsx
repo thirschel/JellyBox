@@ -172,5 +172,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         ]} onChange={(direction) => update('yaml', { direction })} />
         <p className="option-note">JSON-compatible YAML 1.2 only. Rejects aliases/anchors, tags, duplicate/non-string keys, multiple documents, unsafe integers, precision loss, and negative zero. Empty YAML becomes null; comments and formatting are discarded.</p>
       </>
+    case 'number-base':
+      return <>
+        <NumberField label="Source base" value={settings['number-base'].from} minimum={2} maximum={36} onChange={(from) => update('number-base', { ...settings['number-base'], from })} />
+        <NumberField label="Target base" value={settings['number-base'].to} minimum={2} maximum={36} onChange={(to) => update('number-base', { ...settings['number-base'], to })} />
+        <p className="option-note">Bases 2-36; case-insensitive digits. One optional leading + or -. Surrounding ASCII whitespace is trimmed. No 0x/0b/0o prefixes, fractions, internal whitespace, or separators.</p>
+      </>
   }
 }
