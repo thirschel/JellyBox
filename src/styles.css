@@ -192,6 +192,12 @@
   .csv-limits { margin-top: 20px; color: var(--muted); font-size: 12px; line-height: 1.8; }
   .csv-limits summary { width: fit-content; color: var(--accent); cursor: pointer; padding: 7px 0; }
   .csv-limits p { max-width: 100ch; margin-top: 10px; }
+  .text-lab-pattern { flex: 1; min-width: 0; }
+  .text-lab-pattern .code-editor { min-height: 88px; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+  .text-lab-flags { min-width: 100px; width: 100px; }
+  .text-lab-flags input { font-family: var(--mono); }
+  .text-lab-run { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; padding: 18px 0; }
+  .text-lab-run .input-length { margin-right: auto; }
   .image-enlargement { align-self: flex-end; min-height: 40px; }
   .image-download { text-decoration: none; }
   .image-comparison { padding: 17px; display: grid; gap: 14px; border-bottom: 1px solid var(--border); }

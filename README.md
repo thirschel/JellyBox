@@ -1,6 +1,6 @@
 # Jellybox
 
-Twenty browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
+Browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
 
 ## Run locally
 
@@ -50,6 +50,8 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 | Text counts | Whitespace-separated words, Unicode code points, UTF-8 bytes, and CR/LF/CRLF-delimited lines. Empty text has zero lines; a final line break adds an empty line. Code points are not visual graphemes. |
 | Case conversion | Lowercase, uppercase, title case, camelCase, snake_case, and kebab-case. Identifier modes split punctuation, acronym boundaries, and camel-case boundaries. Case conversion uses JavaScript's locale-independent Unicode rules. |
 | Text cleanup | Explicit trim, space/tab collapse, blank-line removal, case-sensitive deduplication, and sorting options. Applies that order; normalizes line endings to LF. Sorts by Unicode UTF-16 code-unit order, not locale collation. |
+| Regex tester | Browser ECMAScript RegExp patterns, explicit g/i/m/s/u/y flags, matches, numbered captures and named groups with UTF-16 positions. Worker-only compilation/execution; complete JSON copy/download. |
+| Line diff | Line-based comparison of two LF-normalized texts. Complete standard unified patch with fixed paths, three context lines, and missing-final-newline markers. Preserves other whitespace and Unicode spelling. |
 | UUID v4 | 1-1,000 values with cryptographic random bytes and RFC version/variant bits. |
 | Passwords | 1-100 passwords, each 1-1,024 characters. Choose lowercase, uppercase, digits, and symbols. Includes each selected group. Uses unbiased random indices and rejection sampling of whole candidates; no `Math.random`. |
 | Text hashing | SHA-256, SHA-384, SHA-512 only, as lowercase hexadecimal digests of UTF-8 input. Empty text is valid. Not encryption, HMAC, file hashing, or password hashing. |
@@ -67,11 +69,39 @@ Use HTTPS through your own reverse proxy for home-LAN access. Browsers usually w
 
 The password symbol group is `!@#$%^&*()-_=+[]{};:,.?/`. Jellybox includes only the groups you select; generated passwords have no external strength rating.
 
-Most workspaces accept up to 2,000,000 UTF-16 code units per run. JSON formatting also limits expanded output to 8,000,000 code units. QR uses the byte limit above; JWT accepts up to 65,536 code units and 64 container levels. YAML/JSON conversion accepts up to 100,000 code units, 40 nesting levels, 10,000 values and keys, and 500,000 output code units. These small text transformations run on the browser main thread; file tools use dedicated workers.
+Most workspaces accept up to 2,000,000 UTF-16 code units per run. JSON formatting also limits expanded output to 8,000,000 code units. QR uses the byte limit above; JWT accepts up to 65,536 code units and 64 container levels. YAML/JSON conversion accepts up to 100,000 code units, 40 nesting levels, 10,000 values and keys, and 500,000 output code units. These small text transformations run on the browser main thread; regex, line diff, and file tools use dedicated workers with their own limits.
 
 Unit conversion uses JavaScript binary64 arithmetic and rounds display to 12 significant digits. Treat the results as approximations rather than arbitrary-precision measurements; subnormal values have reduced precision. Time units represent fixed durations: a day is 24 hours and a week is seven days.
 
 YAML/JSON conversion preserves data rather than source formatting, comments, escapes, or number spelling. It requires JSON-style decimal numbers, integer-valued numbers within +/-9,007,199,254,740,991, and decimals whose mathematical decimal value survives JavaScript number serialization. It rejects negative zero, nonfinite values, and precision loss in either direction; quote high-precision identifiers as strings. Empty JSON input is invalid. The separate JSON formatter still preserves large-number spelling, duplicate keys, and negative zero.
+
+### Regex tester and line diff
+
+Both tools use one short-lived same-origin module worker per run and the shared **30-second absolute deadline**. Regex compilation and execution stay inside the worker, including catastrophic backtracking. Cancel, input/options changes, and navigation terminate old work. Synchronous input/render revision guards prevent stale replies and pending copy/download feedback from publishing after a change. Neither tool has a main-thread, upload, or native fallback.
+
+Enter an **ECMAScript pattern without `/` delimiters**. Slashes remain literal pattern characters. Supported flags are `g`, `i`, `m`, `s`, `u`, and `y`, each at most once. Without `g` or `y`, the tester returns the first match. `g` searches successive positions; `y` starts at index zero and repeats only while matches touch the previous end. With both, sticky anchoring applies. A zero-width match advances one UTF-16 code unit, or one Unicode code point with `u`; a match at the end appears once. Empty patterns and empty test text are valid. PCRE/.NET dialects, replacement expressions, arbitrary JavaScript, and pattern libraries are outside this version.
+
+The JSON contains complete match values, zero-based **UTF-16 code-unit indices and lengths**, numbered captures in group order starting at 1, and named groups. Each participating capture has its own value/index/length, including lookaround captures outside the full match; unmatched captures are `null`. No named groups means `groups: null`. The worker uses internal RegExp match indices (`d`), requiring a current browser; the public flags remain the six listed above. A no-match result exports an empty `matches` array with an exact zero count. Captured HTML stays text.
+
+| Regex resource | Inclusive limit |
+| --- | --- |
+| Pattern / test text | 2,000 / 100,000 UTF-16 code units |
+| Matches / numbered captures per match | 1,000 / 100 |
+| Total capture entries | 10,000; numbered and named entries count separately, including unmatched groups |
+| Complete JSON | 500,000 UTF-16 code units, including JSON escaping and metadata |
+
+The worker checks capture and escaped-output expansion as it builds JSON. If the complete result exceeds a bound, the run fails without partial output or a truncated total.
+
+Line diff compares **LF-normalized text**, matching browser textarea behavior: CRLF and CR become LF. It preserves other whitespace, Unicode spelling, and final-newline differences; it does not compare original file bytes. UTF-8 patch downloads cannot preserve unpaired UTF-16 surrogates, so the worker rejects those with an error.
+
+| Diff resource | Inclusive limit |
+| --- | --- |
+| Each input / lines per side | 200,000 UTF-16 code units / 10,000 lines |
+| Inserted plus deleted lines | 2,000; replacing one line counts as two edits |
+| Comparison algorithm | 2 seconds, inside the worker's 30-second absolute deadline |
+| Complete unified patch | 1,000,000 UTF-16 code units |
+
+A terminating LF ends the last line without adding an empty line. The pinned `diff` 9.0.0 implementation supplies intrinsic edit-distance and timeout bounds. Exceeding either returns an explicit error. Patches use fixed `a/input.txt` and `b/input.txt` paths, three context lines, and standard `\ No newline at end of file` markers. Copy and Download contain the full patch. No differences is a valid result with no patch to export. The fixed filenames never come from input, and input text does not enter routes, logs, network requests, or storage.
 
 ### Local files and browser support
 
@@ -151,7 +181,7 @@ Copy writes the result to your clipboard only when you choose Copy. Download, PN
 
 The production server blocks application network connections through `connect-src 'none'` and permits workers only through `worker-src 'self'`. Scripts, styles, and fonts load only from its own origin; `img-src 'self' blob:` additionally allows locally generated validated output thumbnails. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
 
-The browser bundle includes `qrcode` (MIT) for QR encoding, `yaml` (ISC) for parsing/serialization, `papaparse` (MIT) inside the CSV worker, and `image-size` (MIT) for metadata-only image dimensions. Jellybox validates EXIF orientation separately. All run locally. Image decoding/encoding uses browser APIs, not a bundled native codec; the QR preview uses inline generated geometry rather than a remote image or QR service.
+The browser bundle includes `qrcode` (MIT) for QR encoding, `yaml` (ISC) for parsing/serialization, `papaparse` (MIT) inside the CSV worker, `diff` 9.0.0 (BSD-3-Clause) inside the text worker, and `image-size` (MIT) for metadata-only image dimensions. Jellybox validates EXIF orientation separately. All run locally. Image decoding/encoding uses browser APIs, not a bundled native codec; the QR preview uses inline generated geometry rather than a remote image or QR service.
 
 Browser dependency notices ship at `/third-party-notices.txt`; their source is `public/third-party-notices.txt`.
 
@@ -160,6 +190,7 @@ Browser dependency notices ship at `/third-party-notices.txt`; their source is `
 - `src/tools`: pure transformations, cryptographic wrappers, tool catalog, settings, and focused tests.
 - `src/files`: file validation/inspection/checksum core, typed dedicated-worker messages, catalog, and bounded worker lifecycle.
 - `src/csv`: strict UTF-8 CSV/TSV core, bounded transforms/exports, worker protocol/adapter, catalog, and table workspace.
+- `src/text-lab`: bounded ECMAScript regex JSON and unified line patches, dedicated-worker protocol/adapter, catalog, and text inputs.
 - `src/workers`: shared short-lived worker lifecycle with absolute deadlines, cancellation, and stale-response protection.
 - `src/images`: predecode format / resource probes, bounded image pipeline, image protocol / worker, and catalog.
 - `src/components`: shared tool controls, text and file workspaces, result handling, and local copy/download actions.
