@@ -144,27 +144,29 @@ export function NativePdfWorkspace({ tool, reportCleanup }: { tool: NativePdfToo
     </div>
 
     <section className="native-disclosure" aria-labelledby="native-policy-heading">
-      <h2 id="native-policy-heading">Before you upload</h2>
+      <h2 id="native-policy-heading"><Icon name="shield" />Before you upload</h2>
       <p>This action uploads the selected PDFs to this Jellybox server&apos;s private temporary storage. The absolute processing deadline is 30 seconds from job creation, including uploads and queue time. Inputs are removed when processing ends; completed results expire after five minutes. Clear, changes, Cancel, and leaving this workspace abort local transport and request authenticated cleanup. A lost connection can prevent confirmation; server expiry / cleanup is a fallback, not proof of deletion.</p>
       <p><strong>Page assembly loses document features.</strong> Starting from an empty primary PDF removes document-level Info/XMP, bookmarks, page labels, document attachments, and tags/accessibility structure as document features. Pages, resources, and annotations may retain metadata, links, actions, and page-associated files. <strong>This is not sanitization.</strong> Originals are untouched.</p>
       <p>Encrypted PDFs, forms, XFA, widgets, signatures, certified inputs, and PDFs requiring warnings or repairs are rejected. Results are untrusted PDFs, offered only as attachment downloads. No preview, editor, redaction, password handling, or compression.</p>
       <p>Deletion is not secure erasure. Same-UID/container controls are not Internet-facing or multi-tenant native-code isolation. Use the documented loopback-only server; this is not a LAN-authentication product.</p>
     </section>
-    <div className="native-consent">
-      <label className="checkbox"><input type="checkbox" checked={consent} disabled={busy || job.state.downloading} onChange={(event) => {
-        consentRef.current = event.target.checked
-        setConsent(event.target.checked)
-      }} /><span>I consent to upload these PDFs and process them on this server for this action, with the loss and retention policy above.</span></label>
-      <p>Consent starts unchecked, is consumed when an attempt starts, and resets on every input or option change. It does not authorize another processing attempt.</p>
-    </div>
-    <div className="native-actions">
-      <span className="input-length">No upload before the consented server action. Filenames stay in this tab.</span>
-      {(busy || complete || job.state.downloading) && <button className="button" type="button" onClick={() => {
-        consentRef.current = false
-        setConsent(false)
-        job.cancel(renderedRevision)
-      }}>{busy ? 'Cancel job' : 'Delete server result'}</button>}
-      <button className="button primary" type="submit" disabled={!consent || busy || job.state.downloading || !files.length || (merge && files.length < 2) || Boolean(capabilityError)}>{busy ? 'Processing on server…' : tool.action}<Icon name="arrow" /></button>
+    <div className="native-action-bar">
+      <div className="native-consent">
+        <label className="checkbox"><input type="checkbox" checked={consent} disabled={busy || job.state.downloading} onChange={(event) => {
+          consentRef.current = event.target.checked
+          setConsent(event.target.checked)
+        }} /><span>I consent to upload these PDFs and process them on this server for this action, with the loss and retention policy above.</span></label>
+        <p>Consent starts unchecked, is consumed when an attempt starts, and resets on every input or option change. It does not authorize another processing attempt.</p>
+      </div>
+      <div className="native-actions">
+        <span className="input-length">No upload before the consented server action. Filenames stay in this tab.</span>
+        {(busy || complete || job.state.downloading) && <button className="button" type="button" onClick={() => {
+          consentRef.current = false
+          setConsent(false)
+          job.cancel(renderedRevision)
+        }}>{busy ? 'Cancel job' : 'Delete server result'}</button>}
+        <button className="button primary" type="submit" disabled={!consent || busy || job.state.downloading || !files.length || (merge && files.length < 2) || Boolean(capabilityError)}>{busy ? 'Processing on server…' : tool.action}<Icon name="arrow" /></button>
+      </div>
     </div>
   </form>
 }

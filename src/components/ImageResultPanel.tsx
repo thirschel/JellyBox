@@ -89,7 +89,7 @@ export function ImageResultPanel({ result, busy, status, glyph, action, toolId, 
         <div><dt>Original (oriented)</dt><dd>{summaryText(result.source)}</dd></div>
         <div><dt>Output</dt><dd>{summaryText(result.output)}</dd></div>
       </dl>
-      <p className="image-size-change" role="status">{sizeChange(result)}</p>
+      <p className={`image-size-change${result.output.bytes < result.source.bytes ? ' is-reduction' : ''}`} role="status">{sizeChange(result)}</p>
       {currentUrls && <figure className="image-preview">
         <div className="image-preview-surface"><img
           src={currentUrls.preview}

@@ -162,6 +162,20 @@ describe('owned oriented source preview', () => {
 
 describe('image workspaces and local results', () => {
   it.each([
+    [80, 'Reduced by 20 bytes (20.0%).', true],
+    [100, 'Same byte size. No size reduction.', false],
+    [120, 'Output is 20 bytes larger (20.0%). No size reduction.', false],
+  ] as const)('emphasizes only an actual size reduction for a %s-byte output', (bytes, message, reduced) => {
+    const result = imageResult()
+    result.source.bytes = 100
+    result.output.bytes = bytes
+    render(<WorkspaceNavigationProvider><ImageResultPanel result={result} busy={false} status="" glyph="px" action="Crop image" toolId="image-crop" /></WorkspaceNavigationProvider>)
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe(message)
+    expect(status.classList.contains('is-reduction')).toBe(reduced)
+  })
+
+  it.each([
     ['image-resize', 'Image resize', 'Resize image'],
     ['image-convert', 'Image convert', 'Convert image'],
     ['image-compress', 'Image compress', 'Re-encode image'],

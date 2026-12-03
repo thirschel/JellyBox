@@ -165,7 +165,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
     }
   }
 
-  return <form className="tool-form" autoComplete="off" noValidate onSubmit={(event) => {
+  return <form className="tool-form image-tool-form" autoComplete="off" noValidate onSubmit={(event) => {
     event.preventDefault()
     if (busy || !isCurrent()) return
     if (!file) {
@@ -203,56 +203,60 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
       setSelectionError(failure instanceof Error ? failure.message : 'Check the image options and try again.')
     }
   }}>
-    <section className="options" aria-label="Tool options">
-      {tool.id === 'image-resize' && <>
-        <label className="field number-field"><span className="mono-label">Maximum width (px)</span><input type="number" min="1" max="8192" step="1" value={maxWidth} onChange={(event) => { invalidate(); setMaxWidth(event.target.value) }} /></label>
-        <label className="field number-field"><span className="mono-label">Maximum height (px)</span><input type="number" min="1" max="8192" step="1" value={maxHeight} onChange={(event) => { invalidate(); setMaxHeight(event.target.value) }} /></label>
-        <label className="checkbox image-enlargement"><input type="checkbox" checked={allowEnlargement} onChange={(event) => { invalidate(); setAllowEnlargement(event.target.checked) }} />Allow enlargement</label>
-      </>}
-      {tool.id === 'image-crop' && <>
-        <label className="field number-field"><span>Crop X (px)</span><input type="number" min="0" max="8191" step="1" value={cropX} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropX(event.target.value) }} /></label>
-        <label className="field number-field"><span>Crop Y (px)</span><input type="number" min="0" max="8191" step="1" value={cropY} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropY(event.target.value) }} /></label>
-        <label className="field number-field"><span>Crop width (px)</span><input type="number" min="1" max="8192" step="1" value={cropWidth} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropWidth(event.target.value) }} /></label>
-        <label className="field number-field"><span>Crop height (px)</span><input type="number" min="1" max="8192" step="1" value={cropHeight} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropHeight(event.target.value) }} /></label>
-      </>}
-      {tool.id === 'image-rotate' && <label className="field">
-        <span className="mono-label">Clockwise rotation</span>
-        <select value={degrees} onChange={(event) => {
-          const next = Number(event.target.value)
-          if (isImageRotation(next)) { invalidate(); setDegrees(next) }
-        }}>
-          <option value="90">90 degrees clockwise</option>
-          <option value="180">180 degrees clockwise</option>
-          <option value="270">270 degrees clockwise</option>
-        </select>
-      </label>}
-      <label className="field image-format">
-        <span className="mono-label">Output format</span>
-        <select value={format} onChange={(event) => {
-          const next = event.target.value
-          if (isImageFormat(next) || (next === 'source' && tool.id !== 'image-convert')) {
-            invalidate()
-            setFormat(next)
-          }
-        }}>
-          {tool.id !== 'image-convert' && <option value="source">Keep source format</option>}
-          <option value="png">PNG (re-encode)</option>
-          <option value="jpeg">JPEG (white background)</option>
-          <option value="webp">WebP</option>
-        </select>
-      </label>
-      <label className="field number-field">
-        <span className="mono-label">JPEG / WebP quality</span>
-        <input type="number" min="1" max="100" step="1" value={quality} disabled={format === 'png'} aria-describedby="image-quality-hint" onChange={(event) => { invalidate(); setQuality(event.target.value) }} />
-      </label>
-      {tool.id === 'image-crop' && <p id="image-geometry-hint" className="option-note full-width">X and Y start at the oriented image&apos;s top-left (0, 0), increasing right and down. Enter source pixels, not thumbnail pixels. The entire rectangle must fit; no clamping or resize after crop.</p>}
-      <p id="image-quality-hint" className="option-note full-width">
-        Quality 1-100 applies only to JPEG / WebP. PNG is a re-encode, not quality-based compression; it may be larger. To change PNG to JPEG or WebP, choose that format explicitly. JPEG uses a white background; PNG / WebP keep alpha where supported.
-        {tool.id === 'image-resize' ? ' Fits inside both maxima with integer pixel rounding. No enlargement by default.'
-          : tool.id === 'image-crop' ? ' Only the selected rectangle is exported.'
-            : tool.id === 'image-rotate' ? ' EXIF orientation is applied first; 90 / 270 degrees swap width and height.'
-              : ' Dimensions are preserved after applying EXIF orientation.'}
-      </p>
+    <section className="options image-options" aria-label="Tool options">
+      <div className={`image-option-fields ${tool.id}-fields`}>
+        {tool.id === 'image-resize' && <>
+          <label className="field number-field"><span className="mono-label">Maximum width (px)</span><input type="number" min="1" max="8192" step="1" value={maxWidth} onChange={(event) => { invalidate(); setMaxWidth(event.target.value) }} /></label>
+          <label className="field number-field"><span className="mono-label">Maximum height (px)</span><input type="number" min="1" max="8192" step="1" value={maxHeight} onChange={(event) => { invalidate(); setMaxHeight(event.target.value) }} /></label>
+          <label className="checkbox image-enlargement"><input type="checkbox" checked={allowEnlargement} onChange={(event) => { invalidate(); setAllowEnlargement(event.target.checked) }} />Allow enlargement</label>
+        </>}
+        {tool.id === 'image-crop' && <>
+          <label className="field number-field"><span>Crop X (px)</span><input type="number" min="0" max="8191" step="1" value={cropX} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropX(event.target.value) }} /></label>
+          <label className="field number-field"><span>Crop Y (px)</span><input type="number" min="0" max="8191" step="1" value={cropY} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropY(event.target.value) }} /></label>
+          <label className="field number-field"><span>Crop width (px)</span><input type="number" min="1" max="8192" step="1" value={cropWidth} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropWidth(event.target.value) }} /></label>
+          <label className="field number-field"><span>Crop height (px)</span><input type="number" min="1" max="8192" step="1" value={cropHeight} disabled={!preview} aria-describedby="image-geometry-hint" onChange={(event) => { invalidate(); setCropHeight(event.target.value) }} /></label>
+        </>}
+        {tool.id === 'image-rotate' && <label className="field image-rotation">
+          <span className="mono-label">Clockwise rotation</span>
+          <select value={degrees} onChange={(event) => {
+            const next = Number(event.target.value)
+            if (isImageRotation(next)) { invalidate(); setDegrees(next) }
+          }}>
+            <option value="90">90 degrees clockwise</option>
+            <option value="180">180 degrees clockwise</option>
+            <option value="270">270 degrees clockwise</option>
+          </select>
+        </label>}
+        <label className="field image-format">
+          <span className="mono-label">Output format</span>
+          <select value={format} onChange={(event) => {
+            const next = event.target.value
+            if (isImageFormat(next) || (next === 'source' && tool.id !== 'image-convert')) {
+              invalidate()
+              setFormat(next)
+            }
+          }}>
+            {tool.id !== 'image-convert' && <option value="source">Keep source format</option>}
+            <option value="png">PNG (re-encode)</option>
+            <option value="jpeg">JPEG (white background)</option>
+            <option value="webp">WebP</option>
+          </select>
+        </label>
+        <label className="field number-field image-quality">
+          <span className="mono-label">JPEG / WebP quality</span>
+          <input type="number" min="1" max="100" step="1" value={quality} disabled={format === 'png'} aria-describedby="image-quality-hint" onChange={(event) => { invalidate(); setQuality(event.target.value) }} />
+        </label>
+      </div>
+      <div className="image-option-notes">
+        {tool.id === 'image-crop' && <p id="image-geometry-hint" className="option-note full-width">X and Y start at the oriented image&apos;s top-left (0, 0), increasing right and down. Enter source pixels, not thumbnail pixels. The entire rectangle must fit; no clamping or resize after crop.</p>}
+        <p id="image-quality-hint" className="option-note full-width">
+          Quality 1-100 applies only to JPEG / WebP. PNG is a re-encode, not quality-based compression; it may be larger. To change PNG to JPEG or WebP, choose that format explicitly. JPEG uses a white background; PNG / WebP keep alpha where supported.
+          {tool.id === 'image-resize' ? ' Fits inside both maxima with integer pixel rounding. No enlargement by default.'
+            : tool.id === 'image-crop' ? ' Only the selected rectangle is exported.'
+              : tool.id === 'image-rotate' ? ' EXIF orientation is applied first; 90 / 270 degrees swap width and height.'
+                : ' Dimensions are preserved after applying EXIF orientation.'}
+        </p>
+      </div>
     </section>
 
     {error && <p className="error-message" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
@@ -271,7 +275,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
           typeHint="Static PNG, JPEG, or WebP only; no SVG, GIF, AVIF, HEIC, or animation. File bytes, not names or MIME hints, decide the format."
         />
         {needsPreview && <div className="image-preview-controls">
-          <button className="button" type="button" onClick={loadPreview} disabled={!file || busy || Boolean(capabilityError)}>Load image preview</button>
+          <button className="button" type="button" onClick={loadPreview} disabled={!file || busy || Boolean(capabilityError)}><Icon name="image" />Load image preview</button>
           <p>Validate orientation and dimensions before selection. Previewing re-encodes a bounded PNG; it does not download the image.</p>
         </div>}
         {preview && <ImageSelectionPreview image={preview} rectangle={rectangle}
