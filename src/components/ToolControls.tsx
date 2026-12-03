@@ -132,6 +132,15 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'code-points':
       return <p className="option-note stand-alone">Zero-based indices: codePointIndex counts code points; utf16CodeUnitIndex counts UTF-16 code units. Combining characters, variation selectors, and joiners stay separate. No normalization, grapheme grouping, or character names/categories. Empty input gives []; unpaired surrogates fail.</p>
+    case 'sql-in':
+      return <>
+        <Select label="Value mode" value={settings['sql-in'].mode} options={[
+          { value: 'text', label: 'Text (SQLite string literals)' }, { value: 'numeric', label: 'Numeric (plain decimals)' },
+        ]} onChange={(mode) => update('sql-in', { mode })} />
+        <p className="option-note">{settings['sql-in'].mode === 'text'
+          ? 'Preserves spaces and empty rows; doubles single quotes. Rejects NUL. Empty input fails; one line break represents an empty string.'
+          : 'Signed decimals only, up to 100 digits. No spaces, blank rows, exponents, or hex. SQLite may use REAL and lose precision for large numbers; use text for IDs.'} One value per LF/CRLF/CR line; ignores one terminal line break. Not parameterized SQL; not safe for column or table identifiers. No SQL execution.</p>
+      </>
     case 'counts':
       return <p className="option-note stand-alone">A character is one Unicode code point, not a visual grapheme. Words split on whitespace. A final line break adds an empty line.</p>
     case 'case':

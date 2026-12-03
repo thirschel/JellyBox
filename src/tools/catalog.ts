@@ -25,6 +25,7 @@ import { convertQueryString } from './query-string'
 import type { QueryStringMode } from './query-string'
 import { convertNumberBase } from './number-base'
 import { transformHtmlEntities } from './html-entities'
+import type { SqlInMode } from './sql-in'
 
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images'] as const
 export type Category = typeof CATEGORIES[number]
@@ -44,6 +45,7 @@ export const TEXT_TOOLS = [
   { id: 'html-entities', name: 'HTML entities', glyph: '&;', category: 'Data', description: 'Escape HTML characters or decode HTML5 named and numeric references to plain text.', action: 'Convert entities', hasInput: true, inputHint: 'Up to 2,000,000 input and 8,000,000 output UTF-16 code units; no truncation.' },
   { id: 'unicode-escapes', name: 'Unicode escape converter', glyph: '\\u', category: 'Data', description: 'Encode text as UTF-16 \\uXXXX escape sequences, or decode a strict sequence of escapes to text.', action: 'Convert Unicode escapes', hasInput: true, inputHint: 'Up to 100,000 raw/decoded UTF-16 code units and 600,000 escape-sequence code units. No truncation.' },
   { id: 'code-points', name: 'Unicode code-point inspector', glyph: 'U+', category: 'Data', description: 'Inspect each Unicode code point as JSON with UTF-8 bytes and UTF-16 code units.', action: 'Inspect code points', hasInput: true, inputHint: 'Up to 2,048 code points (4,096 UTF-16 code units); complete JSON up to 500,000 code units. No truncation.' },
+  { id: 'sql-in', name: 'SQL IN-clause generator', glyph: 'IN', category: 'Data', description: 'Build a SQLite string-literal or numeric IN (...) fragment from one value per line. No database connection.', action: 'Generate IN fragment', hasInput: true, inputHint: 'Up to 100,000 input code units, 1,000 rows, and 200,000 output code units. Numeric mode: at most 100 digits per value.' },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
   { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
@@ -93,6 +95,7 @@ export interface ToolSettings {
   'html-entities': { direction: Direction }
   'unicode-escapes': { direction: Direction }
   'code-points': Record<string, never>
+  'sql-in': { mode: SqlInMode }
   counts: Record<string, never>
   case: { mode: CaseMode }
   cleanup: CleanupOptions
@@ -123,6 +126,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'html-entities': { direction: 'encode' },
   'unicode-escapes': { direction: 'encode' },
   'code-points': {},
+  'sql-in': { mode: 'text' },
   counts: {},
   case: { mode: 'lower' },
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
@@ -254,6 +258,13 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         download: { extension: 'json', mimeType: 'application/json' },
       }
     }
+    case 'sql-in': {
+      const { generateSqlIn } = await import('./sql-in')
+      return {
+        text: generateSqlIn(input, settings['sql-in'].mode),
+        message: 'SQLite IN (...) fragment only. Not parameterized SQL; not safe for column or table identifiers. Supply the column expression elsewhere. SQLite may use REAL and lose precision for large numeric literals; choose text mode for IDs. No SQL execution.',
+      }
+    }
     case 'counts': {
       const counts = countText(input)
       const metrics = [
@@ -345,6 +356,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
       ? 'caf\u00e9 \u{1f34a}'
       : '\\u0063\\u0061\\u0066\\u00e9\\u0020\\ud83c\\udf4a'
     case 'code-points': return 'A\u{1f34a}e\u0301\u2764\ufe0f'
+    case 'sql-in': return settings['sql-in'].mode === 'text' ? "O'Reilly\n tea & coffee \n\n9007199254740993" : '9007199254740993\n-42\n+.50\n0.125'
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
     case 'case': return 'make UsefulThings'
     case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '
