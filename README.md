@@ -2,8 +2,6 @@
 
 Browser-only workspaces in a small React/TypeScript application. Jellybox serves its own assets from one container and one origin. It has no upload endpoint, native processing engine, accounts, database, or telemetry.
 
-**Unreleased integration:** ZIP workspaces in this checkout still need corrective validation. That work is paused after a model-provider error. The verified running release remains the twenty-workspace snapshot at `6ed5cb9`; the completed regex/line-diff source is `a6a7bb5`. The combined ZIP/text batch has not been published.
-
 ## Run locally
 
 Use Node.js 22.12+ or 24+. Node.js 24 LTS matches the container build.
@@ -109,7 +107,7 @@ A terminating LF ends the last line without adding an empty line. The pinned `di
 
 ### ZIP workspaces v1
 
-The **ZIP creator** accepts 1-50 selected/dropped individual files with flat names, including Unicode and empty files. Aggregate input and complete ZIP output each have a **16 MiB** cap. The creator preserves exact names and file bytes; duplicate/unsafe names and output-budget failures fail the whole run without renaming, dropping, or truncating inputs. Download requires a separate explicit action.
+The **ZIP creator** accepts 1-50 selected/dropped individual files with flat names, including Unicode and empty files. Aggregate input and complete ZIP output each have a **16 MiB** cap. The creator preserves exact names and file bytes; duplicate/unsafe names and output-budget failures fail the whole run without renaming, dropping, or truncating inputs. Drops fail closed unless the browser identifies every dropped item as a file; use Open files otherwise. Download requires a separate explicit action.
 
 Creation uses pinned **fflate 0.8.3 (MIT)** streaming DEFLATE inside a same-origin module worker. The worker reads input slices and checks cumulative compressed bytes including all headers against the output cap. Output uses flagged UTF-8 filenames, fixed DOS timestamps of **1980-01-01 00:00**, and Unix regular-file **0644** permissions. It omits original timestamps, permissions, comments, and extra metadata. ZIP headers can make the output larger than the inputs.
 
@@ -121,7 +119,7 @@ Only standard single-disk stored and DEFLATE entries are supported. Encrypted, s
 
 For DEFLATE, the worker requires native **`DecompressionStream('deflate-raw')`**. It supplies **1,024-byte compressed pulls through stream backpressure**, bounds retained output and chunk count, and cancels/discards partial output on budget failure. The native decoder rejects malformed/truncated streams, invalid stored-block complements, and trailing compressed junk. Unsupported browsers receive an actionable per-entry error; stored entries remain usable without this capability. No unbounded whole-archive unzip, codec Blob-worker helpers, main-thread processing, upload fallback, COOP/COEP, or CSP changes are required.
 
-Each explicit action reparses the source in a fresh worker with the shared absolute **30-second deadline**. File/entry/page changes and navigation invalidate jobs, queued result effects, pending downloads, and owned object URLs. Selected files, names, entries, and results stay in tab memory, outside storage, URLs, network requests, and logs. A selected entry downloads as **`application/octet-stream`** under its validated leaf name; nested paths do not create folders. Jellybox never renders extracted HTML/SVG/scripts. Open downloaded files only if you trust them.
+Each explicit action reparses the source in a fresh worker with the shared absolute **30-second deadline**. File/entry/page changes and same-tab tool navigation invalidate jobs, queued result effects, pending downloads, and owned object URLs. Opening another tool in a new tab or window (Ctrl/Cmd/Shift-click) keeps the current result. Selected files, names, entries, and results stay in tab memory, outside storage, URLs, network requests, and logs. A selected entry downloads as **`application/octet-stream`** under its validated leaf name; nested paths do not create folders. Jellybox never renders extracted HTML/SVG/scripts. Open downloaded files only if you trust them.
 
 There is no extract-all, server filesystem write, archive editing, password recovery, or other archive-format support. These are admission/output bounds, not a low-peak-memory guarantee: native decoder buffers, compressed/output bytes, Blob construction, and browser copies can coexist.
 

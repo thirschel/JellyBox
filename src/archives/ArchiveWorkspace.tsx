@@ -6,7 +6,7 @@ import { validateFileSelection } from '../files/core'
 import { ArchiveFilesIntake } from './ArchiveFilesIntake'
 import type { ArchiveTool } from './catalog'
 import { MAX_ZIP_BYTES, ZIP_PAGE_SIZE, validateArchiveFiles } from './model'
-import type { ArchiveListing } from './model'
+import type { ArchiveEntry, ArchiveListing } from './model'
 import { archiveCapabilityError, useArchiveWorker } from './useArchiveWorker'
 import type { ArchiveProcessingState } from './useArchiveWorker'
 
@@ -31,7 +31,7 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
   const [selectionError, setSelectionError] = useState('')
   const [notice, setNotice] = useState('')
   const revision = useRef(0)
-  const pending = useRef<{ revision: number; action: 'inspect' | 'extract'; page: number; entryIndex?: number } | null>(null)
+  const pending = useRef<{ revision: number; action: 'inspect' | 'extract'; page: number; entry?: ArchiveEntry } | null>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
   const { state, run, cancel, reset } = useArchiveWorker()
   const { requestDownload, clearDownloads } = useLocalDownload()
@@ -54,8 +54,10 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
   useLayoutEffect(() => {
     const onHashChange = () => { if (window.location.hash !== `#${tool.id}`) invalidate() }
     const onNavigation = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
       const link = event.target instanceof Element ? event.target.closest('a.tool-link, a.brand') : null
-      if (link instanceof HTMLAnchorElement && link.hash !== `#${tool.id}`) invalidate()
+      if (link instanceof HTMLAnchorElement && (!link.target || link.target === '_self')
+        && !link.hasAttribute('download') && link.hash !== `#${tool.id}`) invalidate()
     }
     window.addEventListener('hashchange', onHashChange)
     document.addEventListener('click', onNavigation, true)
@@ -75,9 +77,17 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
     const action = pending.current
     pending.current = null
     if (!action || action.revision !== renderedRevision) return
+    const expected = action.entry
+    const extracted = result.kind === 'extracted'
+      ? result.listing.entries.find((entry) => entry.index === result.entryIndex) : null
     if (result.kind === 'created' || result.listing.page !== action.page
       || (action.action === 'inspect' && result.kind !== 'listing')
-      || (action.action === 'extract' && (result.kind !== 'extracted' || result.entryIndex !== action.entryIndex))) {
+      || (action.action === 'extract' && (result.kind !== 'extracted' || !expected || !extracted
+        || result.entryIndex !== expected.index || extracted.name !== expected.name || extracted.bytes !== expected.bytes
+        || extracted.compressedBytes !== expected.compressedBytes || extracted.method !== expected.method || extracted.directory))) {
+      invalidate()
+      setListing(null)
+      setSelected(null)
       setSelectionError('The ZIP worker returned the wrong action or entry. Inspect the file again before downloading.')
       return
     }
@@ -131,7 +141,7 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
       return
     }
     invalidate()
-    pending.current = { action: 'extract', revision: revision.current, page: listing.page, entryIndex: selected }
+    pending.current = { action: 'extract', revision: revision.current, page: listing.page, entry: { ...entry } }
     run({ tool: 'zip-extract', file, action: 'extract', entryIndex: selected, page: listing.page })
   }
 

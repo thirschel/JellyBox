@@ -21,7 +21,8 @@ export function ArchiveFilesIntake({ files, invalid, select, reject }: {
       event.preventDefault()
       try {
         const items = Array.from(event.dataTransfer.items).filter((item) => item.kind === 'file')
-        if (items.some((item) => typeof item.webkitGetAsEntry !== 'function' || !item.webkitGetAsEntry()?.isFile)) {
+        if (items.length !== event.dataTransfer.files.length
+          || items.some((item) => typeof item.webkitGetAsEntry !== 'function' || !item.webkitGetAsEntry()?.isFile)) {
           reject('Drop individual files only, not folders. If this browser cannot identify dropped files, use Open files.')
           return
         }

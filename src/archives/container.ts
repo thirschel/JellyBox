@@ -23,7 +23,7 @@ export function inspectZip(bytes: Uint8Array<ArrayBuffer>): ZipDirectory {
   if (bytes.length > MAX_ZIP_BYTES) throw new Error('ZIP input must be at most 16 MiB. Choose a smaller archive.')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   function range(start: number, length: number, end = bytes.length) {
-    if (!Number.isSafeInteger(start) || start < 0 || length < 0 || start + length > end) {
+    if (!Number.isSafeInteger(start) || start < 0 || length < 0 || end > bytes.length || start + length > end) {
       throw new Error('Truncated or overlapping ZIP structure. Choose a complete, standard ZIP file.')
     }
   }
