@@ -6,7 +6,7 @@ import type { Readable } from 'node:stream'
 import {
   NATIVE_ERRORS, NATIVE_LIMITS, NativePdfError, isNativeResult, validateActualPages, validateDescriptor,
 } from '../shared/native-pdf.js'
-import type { NativeCreateResponse, NativeErrorCode, NativeJobDescriptor, NativeJobState, NativeJobStatus } from '../shared/native-pdf.js'
+import type { NativeCreateResponse, NativeErrorCode, NativeJobDescriptor, NativeJobState, NativeJobStatus, NativePdfResult } from '../shared/native-pdf.js'
 import type { NativePdfAdapter } from './adapter.js'
 import { PrivateSpool } from './spool.js'
 
@@ -21,6 +21,7 @@ interface Job {
   created: number
   reserved: number
   removed: boolean
+  nativeUnreaped: boolean
   timer: NodeJS.Timeout
   retention?: NodeJS.Timeout
   work?: Promise<void>
@@ -51,7 +52,7 @@ export class NativeJobs {
   ) {
     this.retry = setInterval(() => {
       for (const job of this.jobs.values()) {
-        if (!job.removed && job.status.cleanupConfirmed === false && !job.cleanup) {
+        if (!job.removed && !job.nativeUnreaped && job.status.cleanupConfirmed === false && !job.cleanup) {
           void this.clean(job).catch(() => this.log('native_cleanup_failed'))
         }
       }
@@ -93,7 +94,7 @@ export class NativeJobs {
       status, descriptor, owner: digest(token), slots: descriptor.inputs.map((input, index) => ({
         ...input, index, id: randomBytes(16).toString('hex'), state: 'empty',
       })), controller: new AbortController(), deadline: created + NATIVE_LIMITS.deadlineMs, created,
-      reserved, removed: false, timer: setTimeout(() => {
+      reserved, removed: false, nativeUnreaped: false, timer: setTimeout(() => {
         void this.terminate(job, 'timeout', 'failed').catch(() => this.log('native_cleanup_failed'))
       }, Math.max(0, NATIVE_LIMITS.deadlineMs - (performance.now() - created))),
       uploads: new Set(), readers: new Map(),
@@ -215,14 +216,24 @@ export class NativeJobs {
   }
 
   private async perform(job: Job) {
-    const result = await this.adapter({
-      descriptor: structuredClone(job.descriptor),
-      inputPaths: job.slots.map((slot) => this.spool.inputPath(job.status.id, slot.index)),
-      outputPath: this.spool.outputPath(job.status.id, true),
-      signal: job.controller.signal,
-      deadline: job.deadline,
-      onStage: (stage) => { if (!job.controller.signal.aborted) job.status.stage = stage },
-    })
+    let result: NativePdfResult
+    try {
+      result = await this.adapter({
+        descriptor: structuredClone(job.descriptor),
+        inputPaths: job.slots.map((slot) => this.spool.inputPath(job.status.id, slot.index)),
+        outputPath: this.spool.outputPath(job.status.id, true),
+        signal: job.controller.signal,
+        deadline: job.deadline,
+        onStage: (stage) => { if (!job.controller.signal.aborted) job.status.stage = stage },
+      })
+    } catch (error) {
+      if (error instanceof NativePdfError && error.code === 'cleanup_failed') {
+        job.nativeUnreaped = true
+        this.unhealthy = true
+        job.status.cleanupConfirmed = false
+      }
+      throw error
+    }
     if (job.controller.signal.aborted) throw asFailure(job.controller.signal.reason)
     if (!isNativeResult(result) || validateActualPages(job.descriptor, result.inputPages) !== result.pages) throw new NativePdfError('output_invalid')
     const output = await this.spool.openRead(this.spool.outputPath(job.status.id, true))
@@ -305,6 +316,13 @@ export class NativeJobs {
     const cleaning = (async () => {
       for (const stream of job.readers.keys()) stream.destroy()
       await Promise.allSettled([...job.uploads, ...(job.work ? [job.work] : []), ...job.readers.values()])
+      if (job.nativeUnreaped) {
+        job.status.state = 'failed'
+        job.status.error = problem('cleanup_failed')
+        job.status.cleanupConfirmed = false
+        this.log('native_cleanup_failed')
+        throw new NativePdfError('cleanup_failed')
+      }
       try {
         await this.spool.removeJob(job.status.id)
       } catch {
