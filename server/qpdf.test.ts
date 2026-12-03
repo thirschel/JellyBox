@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { appendFile, link, mkdtemp, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NATIVE_ERRORS, NATIVE_LIMITS, NativePdfError, PDF_POLICY } from '../shared/native-pdf.js'
@@ -55,7 +56,7 @@ function valueObject(fixture: InspectionFixture, object: string, value: unknown)
 
 const ok = (stdout: Buffer = Buffer.alloc(0)): NativeProcessResult => ({ code: 0, stdout, stderr: Buffer.alloc(0) })
 let adapter: typeof import('./qpdf.js')
-let directory: string
+let directory = ''
 let sources: Map<string, InspectionFixture>
 let inputJson: Buffer | undefined
 let outputJson: InspectionFixture | undefined
@@ -103,7 +104,8 @@ async function request(operation: PdfOperation = 'extract', pages: number[] | un
 }
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(process.cwd(), '.native-qpdf-test-'))
+  directory = ''
+  directory = await mkdtemp(join(tmpdir(), '.native-qpdf-test-'))
   sources = new Map()
   inputJson = undefined
   outputJson = undefined
@@ -116,7 +118,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  await rm(directory, { recursive: true, force: true })
+  if (directory) await rm(directory, { recursive: true, force: true })
 })
 
 describe('qpdf admission and page assembly', () => {
