@@ -151,7 +151,7 @@ Copy writes the result to your clipboard only when you choose Copy. Download, PN
 
 The production server blocks application network connections through `connect-src 'none'` and permits workers only through `worker-src 'self'`. Scripts, styles, and fonts load only from its own origin; `img-src 'self' blob:` additionally allows locally generated validated output thumbnails. All assets ship with the application; there are no external fonts, CDNs, analytics, or content APIs. No future jobs API is necessary for these tools.
 
-The browser bundle includes `qrcode` (MIT) for QR encoding, `yaml` (ISC) for parsing/serialization, `papaparse` (MIT) inside the CSV worker, and `image-size` (MIT) for metadata-only image dimensions/orientation. All run locally. Image decoding/encoding uses browser APIs, not a bundled native codec; the QR preview uses inline generated geometry rather than a remote image or QR service.
+The browser bundle includes `qrcode` (MIT) for QR encoding, `yaml` (ISC) for parsing/serialization, `papaparse` (MIT) inside the CSV worker, and `image-size` (MIT) for metadata-only image dimensions. Jellybox validates EXIF orientation separately. All run locally. Image decoding/encoding uses browser APIs, not a bundled native codec; the QR preview uses inline generated geometry rather than a remote image or QR service.
 
 Browser dependency notices ship at `/third-party-notices.txt`; their source is `public/third-party-notices.txt`.
 
