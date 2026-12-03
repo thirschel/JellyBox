@@ -233,7 +233,7 @@ export function CsvWorkspace({ tool }: { tool: CsvTool }) {
       <summary>CSV limits and format rules</summary>
       <p>One file up to 16 MiB. At most 100,000 data rows, 200 columns, and 1,000,000 data cells. Headers: up to 256 UTF-16 code units; cells and filter substring: up to 16,384. Each run has a 30-second limit. Full downloads: up to 32 MiB.</p>
       <p>Preview: up to 100 data rows and 2,000 rendered cells including headers. Only preview values shorten to 256 code units. CSV downloads use comma separators, quoted fields, and CRLF row endings. JSON downloads contain objects with string values.</p>
-      <p>Blank records are not skipped. One final CRLF, LF, or CR ends the last row; extra blank records contain one empty cell and must match the header width. Row numbers in errors count CSV records, including the header, rather than physical lines inside quoted cells. New files reset transforms and selected columns; separator changes reset selected columns.</p>
+      <p>Use consistent CRLF, LF, or CR record endings. Quoted headers and cells preserve embedded newlines. Blank records are not skipped. One final terminator ends the last row; extra blank records contain one empty cell and must match the header width. Error row numbers count CSV records, including the header, rather than physical lines inside quotes. New files reset transforms and selected columns; separator changes reset selected columns.</p>
     </details>
   </form>
 }
