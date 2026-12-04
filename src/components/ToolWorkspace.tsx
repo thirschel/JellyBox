@@ -29,6 +29,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
   const isContrast = tool.id === 'contrast-checker'
   const isJsonPath = tool.id === 'json-path'
   const isDateDifference = tool.id === 'date-difference'
+  const isWhitespace = tool.id === 'whitespace-visualizer'
   const secondaryInput = isContrast ? settings['contrast-checker'].background
     : isJsonPath ? settings['json-path'].query : isDateDifference ? settings['date-difference'].endDate : ''
   const format = result?.download ?? {
@@ -148,7 +149,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
       <div className={`workspace-grid${tool.hasInput ? '' : ' output-only'}`}>
         {tool.hasInput && <section className="editor-panel" aria-label="Input editor">
           <div className="editor-heading">
-            {isContrast || isDateDifference ? <span className="editor-label">{isContrast ? 'Colors' : 'Dates'}</span> : <label htmlFor="tool-input">{isJsonPath ? 'JSON document' : 'Input'}</label>}
+            {isContrast || isDateDifference ? <span className="editor-label">{isContrast ? 'Colors' : 'Dates'}</span> : <label htmlFor="tool-input">{isJsonPath ? 'JSON document' : isWhitespace ? 'Source text (LF-normalized)' : 'Input'}</label>}
             <div className="compact-actions">
               <button className="text-button" type="button" onClick={loadExample}>{tool.id === 'hmac' ? 'Use public example' : 'Use example'}</button>
               <button className="text-button" type="button" onClick={clearInput} disabled={!input && !secondaryInput}>Clear</button>
@@ -224,7 +225,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
             autoCapitalize="off"
             autoComplete="off"
             aria-invalid={Boolean(error)}
-            aria-describedby={error ? 'input-hint workspace-error' : 'input-hint'}
+            aria-describedby={`input-hint${isWhitespace ? ' whitespace-scope' : ''}${error ? ' workspace-error' : ''}`}
             onKeyDown={runShortcut}
           />}
           <div className="editor-footer">
@@ -241,9 +242,9 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
           busy={busy}
           glyph={tool.glyph}
           placeholder={tool.hasInput ? `Enter your input, then choose "${tool.action}".` : 'Choose your options, then generate.'}
-          downloadName={`jellybox-${tool.id}.${format.extension}`}
+          downloadName={`jellybox-${tool.id}${isWhitespace ? '-source' : ''}.${format.extension}`}
           contentType={`${format.mimeType};charset=utf-8`}
-          outputKind={tool.id === 'qr' ? 'qr' : 'text'}
+          outputKind={tool.id === 'qr' ? 'qr' : isWhitespace ? 'whitespace' : 'text'}
           isCurrentResult={() => completed !== null && revision.current === completed.revision}
         />
       </div>

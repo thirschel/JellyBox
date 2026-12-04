@@ -6,6 +6,7 @@ import { useWorkspaceNavigation } from '../navigation'
 import { Icon } from './Icon'
 import { QrPreview } from './QrPreview'
 import { ContrastPreview } from './ContrastPreview'
+import { WhitespacePreview } from './WhitespacePreview'
 import { useLocalDownload } from './useLocalDownload'
 
 const JsonTreePreview = lazy(() => import('./JsonTreePreview'))
@@ -30,12 +31,14 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   status?: string
   downloadName: string
   contentType?: string
-  outputKind?: 'text' | 'qr'
+  outputKind?: 'text' | 'qr' | 'whitespace'
   isCurrentResult?: () => boolean
 }) {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const [exporting, setExporting] = useState(false)
   const revision = useRef(0)
+  const isWhitespace = outputKind === 'whitespace'
+  const canExportText = result !== null && (result.text.length > 0 || Boolean(result.whitespace))
   const { requestDownload, clearDownloads } = useLocalDownload()
   const { isCurrent, publishWhenCurrent } = useWorkspaceNavigation(() => {
     revision.current += 1
@@ -53,26 +56,26 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   }, [result, clearDownloads])
 
   async function copyResult() {
-    if (!result?.text || !isCurrent() || !isCurrentResult()) return
+    if (!result || !canExportText || !isCurrent() || !isCurrentResult()) return
     const currentRevision = revision.current
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access needs HTTPS or localhost in a current browser.')
       await navigator.clipboard.writeText(result.text)
       publishWhenCurrent(() => {
-        if (revision.current === currentRevision && isCurrentResult()) setNotice({ text: 'Result copied to your clipboard.', error: false })
+        if (revision.current === currentRevision && isCurrentResult()) setNotice({ text: isWhitespace ? 'Source text copied to your clipboard.' : 'Result copied to your clipboard.', error: false })
       })
     } catch (failure) {
       publishWhenCurrent(() => {
         if (revision.current === currentRevision && isCurrentResult()) {
           const detail = failure instanceof Error ? failure.message : 'Clipboard access failed.'
-          setNotice({ text: `${detail} Select the result and copy it with your keyboard.`, error: true })
+          setNotice({ text: `${detail} ${isWhitespace ? 'Expand Source snapshot to select and copy it with your keyboard.' : 'Select the result and copy it with your keyboard.'}`, error: true })
         }
       })
     }
   }
 
   function downloadResult() {
-    if (!result?.text || !isCurrent() || !isCurrentResult()) return
+    if (!result || !canExportText || !isCurrent() || !isCurrentResult()) return
     try {
       requestDownload(new Blob([result.text], { type: contentType }), downloadName)
       setNotice({ text: 'Download requested. Check your browser downloads.', error: false })
@@ -111,20 +114,21 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
 
   return <section className="editor-panel result-panel" aria-label="Result" aria-busy={busy}>
     <div className="editor-heading">
-      <span className="editor-label">Result</span>
+      <span className="editor-label">{isWhitespace ? 'Whitespace view' : 'Result'}</span>
       <div className="compact-actions">
         {outputKind === 'qr' ? <>
           <button className="text-button icon-text" type="button" onClick={() => downloadQr('png')} disabled={!result?.qr || exporting}><Icon name="download" />PNG</button>
           <button className="text-button icon-text" type="button" onClick={() => downloadQr('svg')} disabled={!result?.qr || exporting}><Icon name="download" />SVG</button>
         </> : <>
-          <button className="text-button icon-text" type="button" onClick={copyResult} disabled={!result?.text}><Icon name="content_copy" />Copy</button>
-          <button className="text-button icon-text" type="button" onClick={downloadResult} disabled={!result?.text}><Icon name="download" />Download</button>
+          <button className="text-button icon-text" type="button" onClick={copyResult} disabled={!canExportText}><Icon name="content_copy" />{isWhitespace ? 'Copy source' : 'Copy'}</button>
+          <button className="text-button icon-text" type="button" onClick={downloadResult} disabled={!canExportText}><Icon name="download" />{isWhitespace ? 'Download source' : 'Download'}</button>
         </>}
       </div>
     </div>
     {result ? <div className="result-content">
       {result.metrics && <dl className="metrics">{result.metrics.map((metric) => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value.toLocaleString()}</dd></div>)}</dl>}
       {outputKind === 'qr' && result.qr ? <QrPreview qr={result.qr} />
+        : result.whitespace ? <WhitespacePreview inspection={result.whitespace} />
         : result.contrast ? <>
           <ContrastPreview report={result.contrast} />
           <details className="contrast-report">

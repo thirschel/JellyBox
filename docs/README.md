@@ -4,7 +4,7 @@ Start with the [project README](../README.md) for Docker and source-build quicks
 
 ## Using Jellybox
 
-- [Tool reference](tools/README.md): one page for each of the 65 tools.
+- [Tool reference](tools/README.md): one page for each of the 66 tools.
 - [MCP for agents](mcp.md): Settings, local HTTP, stdio, and supported tools.
 - [Shared limits](limits.md): text budgets, worker deadlines, and measurement units.
 - [Privacy and browser behavior](privacy.md): local processing, consented uploads, clipboard, and downloads.

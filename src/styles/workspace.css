@@ -322,15 +322,44 @@
   .contrast-checks caption { padding-bottom: var(--space-sm); text-align: left; font-weight: var(--weight-title-md); }
   .contrast-checks :is(th, td) { padding: var(--space-sm); border-bottom: 1px solid var(--color-outline-variant); }
   .contrast-checks thead { color: var(--color-on-surface-variant); }
-  .contrast-report { border-top: 1px solid var(--color-outline-variant); }
-  .contrast-report summary {
+  .contrast-report, .whitespace-source { border-top: 1px solid var(--color-outline-variant); }
+  .contrast-report summary, .whitespace-source summary {
     padding: var(--space-md);
     color: var(--color-primary);
     font-size: var(--text-label-lg);
     line-height: var(--leading-label-lg);
     cursor: pointer;
   }
-  .contrast-report summary:focus-visible { outline-offset: -3px; }
+  .contrast-report summary:focus-visible, .whitespace-source summary:focus-visible { outline-offset: -3px; }
+  .whitespace-view {
+    max-height: 480px;
+    min-height: 180px;
+    padding: var(--space-md);
+    overflow: auto;
+    outline-offset: -3px;
+    background: var(--color-surface-container-lowest);
+    font: var(--weight-mono-md) var(--text-mono-md)/var(--leading-mono-md) var(--font-mono);
+  }
+  .whitespace-lines { margin: 0; padding: 0; list-style: none; }
+  .whitespace-lines > li { display: flex; align-items: baseline; gap: var(--space-md); padding-block: var(--space-xs); }
+  .whitespace-line-number { flex: 0 0 4ch; color: var(--color-outline); text-align: right; font-variant-numeric: tabular-nums; user-select: none; }
+  .whitespace-line-content { min-width: 0; overflow-wrap: anywhere; }
+  .whitespace-text { white-space: pre-wrap; }
+  .whitespace-marker {
+    display: inline-block;
+    margin-inline: 1px;
+    padding-inline: var(--space-xs);
+    border: 1px solid currentColor;
+    border-radius: var(--radius-sm);
+    color: var(--color-primary);
+    background: var(--color-surface-container);
+    font-size: var(--text-label-sm);
+    white-space: nowrap;
+    vertical-align: baseline;
+  }
+  .whitespace-marker.is-trailing { border-style: dashed; }
+  .whitespace-ending { color: var(--color-on-surface-variant); }
+  .whitespace-empty { color: var(--color-on-surface-variant); }
 }
 
 @layer responsive {

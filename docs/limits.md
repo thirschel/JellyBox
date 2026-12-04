@@ -10,6 +10,8 @@ JSON formatting and HTML entity encoding cap expanded output at **8,000,000 code
 
 Workers handle regex, line diff, browser files, CSV, images, and ZIP tasks. Each run has an absolute **30-second deadline**; progress does not extend it. Cancel, input/options changes, and navigation terminate old work. Unsupported browsers receive an error rather than a main-thread or upload fallback.
 
+[Whitespace Visualizer](tools/whitespace-visualizer.md) accepts **20,000 input/source-output UTF-16 units**, **1,000 LF-delimited lines**, and **2,000 text/space/tab runs**, inclusive, on the main thread. It shows the full bounded view or an error. The textarea and run boundary normalize CRLF/CR to LF; source copy/download excludes annotations and cannot restore original file endings.
+
 [Browser file requirements](browser-files.md), [image processing](image-processing.md), [ZIP constraints](zip-format.md), and [native PDF limits](native-pdf.md) cover their own intake and memory budgets. Admission limits do not guarantee low peak memory.
 
 [Documentation](README.md)

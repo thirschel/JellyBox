@@ -21,6 +21,25 @@ describe('tool directory contracts', () => {
 })
 
 describe('browser tool result contracts', () => {
+  it('keeps typed whitespace annotations separate from full LF-normalized source exports', async () => {
+    const input = 'SP\t<TAB>  \r\n\r\nlast'
+    const result = await runTool('whitespace-visualizer', input, DEFAULT_SETTINGS)
+    expect(result.text).toBe('SP\t<TAB>  \n\nlast')
+    expect(result.whitespace?.source).toBe(result.text)
+    expect(result.whitespace?.lines).toHaveLength(3)
+    expect(result.download).toEqual({ extension: 'txt', mimeType: 'text/plain' })
+    expect(result.metrics).toEqual([
+      { label: 'U+0020 spaces', value: 2 }, { label: 'Tabs', value: 1 },
+      { label: 'LF-delimited lines', value: 3 }, { label: 'Trailing SP / TAB', value: 2 },
+    ])
+    expect(result.message).toContain('without markers')
+    expect(result.message).toContain('cannot identify original file endings')
+    const example = await runTool('whitespace-visualizer', toolExample('whitespace-visualizer', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
+    expect(example.whitespace?.finalNewline).toBe(false)
+    expect((await runTool('whitespace-visualizer', '', DEFAULT_SETTINGS)).text).toBe('')
+    await expect(runTool('whitespace-visualizer', 'x'.repeat(20_001), DEFAULT_SETTINGS)).rejects.toThrow('20,000')
+  })
+
   it.each([
     ['2026-03-08', '2026-03-08', '0'],
     ['2026-03-08', '2026-03-09', '+1'],

@@ -1,6 +1,6 @@
 # Tool reference
 
-Jellybox has **65 tools: 62 browser tools and 3 native PDF tools**. Browser tools process inputs in your tab; native PDF tools upload selected PDFs to this server after fresh consent.
+Jellybox has **66 tools: 63 browser tools and 3 native PDF tools**. Browser tools process inputs in your tab; native PDF tools upload selected PDFs to this server after fresh consent.
 
 Each page describes supported behavior and limits. Read [shared limits](../limits.md), [file intake requirements](../browser-files.md), and [privacy](../privacy.md) for the common rules.
 
@@ -53,6 +53,7 @@ Each page describes supported behavior and limits. Read [shared limits](../limit
 - [Text counts](counts.md)
 - [Case conversion](case.md)
 - [Text cleanup](cleanup.md)
+- [Whitespace Visualizer](whitespace-visualizer.md)
 - [Regex tester](regex.md)
 - [Line diff](diff.md)
 

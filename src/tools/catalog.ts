@@ -38,6 +38,7 @@ import type { JsonPathReport } from './json-path'
 import type { UuidVersion } from './uuid-v7'
 import type { XmlIndent, XmlMode } from './xml'
 import type { ContrastReport } from './contrast-checker'
+import type { WhitespaceInspection } from './whitespace-visualizer'
 import { NATIVE_PDF_TOOLS } from '../native-pdf/catalog'
 import type { IconName } from '../components/Icon'
 
@@ -99,6 +100,7 @@ export const TEXT_TOOLS = [
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
   { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or make camelCase, snake_case, kebab-case, CONSTANT_CASE, dot.case, PascalCase, or path/case text.', action: 'Convert case', hasInput: true },
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
+  { id: 'whitespace-visualizer', name: 'Whitespace Visualizer', glyph: 'SP', category: 'Text', description: 'Reveal spaces, tabs, trailing whitespace, and LF line endings in a read-only view without editing source text.', action: 'Visualize whitespace', hasInput: true, inputHint: 'Inclusive limits: 20,000 input/source-output UTF-16 units, 1,000 LF-delimited lines, and 2,000 text/space/tab runs. No truncation.' },
   { id: 'uuid', name: 'UUID generator', glyph: 'ID', category: 'Generators', description: 'Generate random UUIDv4 or timestamp-based UUIDv7 (RFC 9562) with browser cryptography.', action: 'Generate UUIDs', hasInput: false },
   { id: 'password', name: 'Password generator', glyph: '**', category: 'Generators', description: 'Generate random passwords with the length and character groups you choose.', action: 'Generate passwords', hasInput: false },
   { id: 'random-string', name: 'Random string generator', glyph: 'aZ', category: 'Data', description: 'Generate random strings from a URL-safe NanoID-style alphabet or your own Unicode symbols.', action: 'Generate strings', hasInput: false },
@@ -167,6 +169,7 @@ export const TOOL_ICONS: Record<ToolId, IconName> = {
   counts: 'calculate',
   case: 'text_fields',
   cleanup: 'text_fields',
+  'whitespace-visualizer': 'text_fields',
   uuid: 'fingerprint',
   password: 'key',
   'random-string': 'casino',
@@ -235,6 +238,7 @@ export const TOOL_FORMATS: Record<ToolId, readonly string[]> = {
   counts: ['TEXT'],
   case: ['TEXT'],
   cleanup: ['TEXT'],
+  'whitespace-visualizer': ['TEXT', 'LF'],
   uuid: ['UUID v4', 'UUID v7'],
   password: ['TEXT'],
   'random-string': ['TEXT', 'UNICODE'],
@@ -321,6 +325,7 @@ export interface ToolSettings {
   counts: Record<string, never>
   case: { mode: CaseMode }
   cleanup: CleanupOptions
+  'whitespace-visualizer': Record<string, never>
   uuid: { count: string; version: UuidVersion }
   password: { length: string; count: string; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean }
   'random-string': { preset: RandomStringPreset; alphabet: string; length: string; count: string }
@@ -374,6 +379,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   counts: {},
   case: { mode: 'lower' },
   cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
+  'whitespace-visualizer': {},
   uuid: { count: '5', version: 'v4' },
   password: { length: '20', count: '1', lowercase: true, uppercase: true, digits: true, symbols: true },
   'random-string': { preset: 'url-safe', alphabet: 'abcdefghijklmnopqrstuvwxyz0123456789', length: '21', count: '1' },
@@ -402,10 +408,12 @@ export interface ToolResult {
   jsonTree?: JsonNode
   jsonPath?: JsonPathReport
   contrast?: ContrastReport
+  whitespace?: WhitespaceInspection
   download?: { extension: 'json' | 'yaml'; mimeType: 'application/json' | 'application/yaml' }
     | { extension: 'csv'; mimeType: 'text/csv' }
     | { extension: 'sql'; mimeType: 'application/sql' }
     | { extension: 'xml'; mimeType: 'application/xml' }
+    | { extension: 'txt'; mimeType: 'text/plain' }
 }
 
 export const INPUT_LIMIT = 2_000_000
@@ -672,6 +680,22 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       return { text: convertCase(input, settings.case.mode), message: 'Converted text. Identifier modes split punctuation and camel-case boundaries.' }
     case 'cleanup':
       return { text: cleanupText(input, settings.cleanup), message: 'Applied only your selected cleanup steps; line endings use LF.' }
+    case 'whitespace-visualizer': {
+      const { inspectWhitespace } = await import('./whitespace-visualizer')
+      const whitespace = inspectWhitespace(input)
+      return {
+        text: whitespace.source,
+        whitespace,
+        metrics: [
+          { label: 'U+0020 spaces', value: whitespace.spaces },
+          { label: 'Tabs', value: whitespace.tabs },
+          { label: 'LF-delimited lines', value: whitespace.lines.length },
+          { label: 'Trailing SP / TAB', value: whitespace.trailing },
+        ],
+        message: 'Copy source / Download source exports the complete LF-normalized source snapshot, without markers, line numbers, or counts. Download uses UTF-8 without an added BOM. Clipboard and operating-system paste destinations may change line endings. This editor cannot identify original file endings or bytes.',
+        download: { extension: 'txt', mimeType: 'text/plain' },
+      }
+    }
     case 'uuid': {
       const count = boundedInteger(settings.uuid.count, 'UUID quantity', 1, 1000)
       if (settings.uuid.version === 'v4') {
@@ -855,6 +879,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'counts': return 'Hello, Jellybox!\nA small toolbox.'
     case 'case': return 'make UsefulThings'
     case 'cleanup': return '  pear  \r\napple\r\n\r\npear\r\n  two   words  '
+    case 'whitespace-visualizer': return 'one two  \n\tindented\t\n\nSP TAB LF EOF\nlast line'
     case 'hmac': return 'what do ya want for nothing?'
     case 'hash': return 'Hello, Jellybox!'
     case 'timestamp': return settings.timestamp.source === 'iso' ? '2026-01-01T00:00:00Z' : settings.timestamp.source === 'seconds' ? '1767225600' : '1767225600000'

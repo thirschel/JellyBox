@@ -224,6 +224,10 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
           <p className="option-note">JSON-style UTF-16 escape sequences only, without quotes. Decode accepts consecutive \uXXXX escapes with either hex case; no literal text, separators, other JSON escapes, or JavaScript {'\\u{...}'} syntax. Supplementary characters need paired surrogates. Empty input is valid; unpaired surrogates fail.</p>
         </div>
       </>
+    case 'whitespace-visualizer':
+      return <div className="options-notes" id="whitespace-scope">
+        <p className="option-note stand-alone">Editor text only: browsers normalize pasted CRLF and CR to LF; this tool also applies that rule at run time. Original file endings cannot be recovered. The view annotates only U+0020 spaces, TAB, and LF; other Unicode stays unchanged. Source copy/download excludes annotations. Nothing runs until you choose Visualize whitespace.</p>
+      </div>
     case 'code-points':
       return <div className="options-notes">
         <p className="option-note stand-alone">Zero-based indices: codePointIndex counts code points; utf16CodeUnitIndex counts UTF-16 code units. Combining characters, variation selectors, and joiners stay separate. No normalization, grapheme grouping, or character names/categories. Empty input gives []; unpaired surrogates fail.</p>
