@@ -25,7 +25,57 @@ async function expandToolSuite(user: ReturnType<typeof userEvent.setup>, name: s
   if (suite.getAttribute('aria-expanded') === 'false') await user.click(suite)
 }
 
+function visibleToolLinks() {
+  return within(screen.getByRole('navigation', { name: 'Tool suites' })).getAllByRole('link')
+    .filter((link) => link.classList.contains('tool-link'))
+}
+
 describe('shell navigation', () => {
+  it.each(catalog.CATEGORIES)('opens the %s category from a direct link', (category) => {
+    window.history.replaceState(null, '', `/#${catalog.CATEGORY_ROUTES[category]}`)
+    render(<App />)
+    const meta = catalog.CATEGORY_META[category]
+    const tools = catalog.TOOLS.filter((tool) => tool.category === category)
+    expect(screen.getByRole('heading', { level: 1, name: meta.label })).toBeTruthy()
+    expect(document.title).toBe(`${meta.label} | Jellybox`)
+    const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
+    expect(navigation.getByRole('link', { name: meta.label }).getAttribute('aria-current')).toBe('page')
+    expect(navigation.getByRole('button', { name: meta.label }).getAttribute('aria-expanded')).toBe('true')
+    expect(within(screen.getByRole('region', { name: 'All tools' })).getAllByRole('article')).toHaveLength(tools.length)
+    expect(screen.queryByRole('textbox', { name: 'Smart paste router' })).toBeNull()
+    expect(screen.getByText(category === 'Native PDF (server)' ? 'Processed on this server' : 'Browser · Local only')).toBeTruthy()
+  })
+
+  it('navigates between category pages, workspaces, Home, and history without confusing disclosures', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
+    await user.click(navigation.getByRole('button', { name: 'Data & formats' }))
+    expect(window.location.hash).toBe('')
+    await user.click(screen.getByRole('button', { name: 'Tools' }))
+    await user.click(navigation.getByRole('link', { name: 'Data & formats' }))
+    const dataHeading = await screen.findByRole('heading', { level: 1, name: 'Data & formats' })
+    await waitFor(() => expect(document.activeElement).toBe(dataHeading))
+    expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+    await user.click(screen.getByRole('button', { name: 'Tools' }))
+    await user.click(navigation.getByRole('link', { name: 'Data & formats' }))
+    expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+    await user.type(screen.getByRole('searchbox', { name: `Filter ${catalog.TOOLS.filter((tool) => tool.category === 'Data').length} tools` }), 'json')
+    await user.click(navigation.getByRole('link', { name: 'Images' }))
+    await screen.findByRole('heading', { level: 1, name: 'Images' })
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Filter 5 tools' }).value).toBe('')
+    act(() => { window.history.back() })
+    await screen.findByRole('heading', { level: 1, name: 'Data & formats' })
+    await user.click(navigation.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { level: 1, name: 'JSON' })
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Data & formats' }))
+    await screen.findByRole('heading', { level: 1, name: 'Data & formats' })
+    await user.click(screen.getByRole('link', { name: 'Back to Home' }))
+    await screen.findByRole('heading', { level: 1, name: 'Browser workbench' })
+    await user.click(within(screen.getByRole('region', { name: 'Browse categories' })).getByRole('link', { name: 'Text' }))
+    await screen.findByRole('heading', { level: 1, name: 'Text' })
+  })
+
   it.each(['/', '/#', '/#home'])('opens Home at %s with its heading and home title', (path) => {
     window.history.replaceState(null, '', path)
     render(<App />)
@@ -87,7 +137,7 @@ describe('shell navigation', () => {
     const search = screen.getByRole('searchbox', { name: 'Find a tool' })
     await waitFor(() => expect(document.activeElement).toBe(search))
     await user.type(search, '  jSoN  ')
-    const matches = within(screen.getByRole('navigation', { name: 'Tool suites' })).getAllByRole('link')
+    const matches = visibleToolLinks()
     expect(matches.length).toBeGreaterThan(1)
     expect(matches[0]?.getAttribute('href')).toBe('#json')
     await user.keyboard('{Enter}')
@@ -108,9 +158,9 @@ describe('shell navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Favorites' }))
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'time')
     const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
-    expect(navigation.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#units', '#timestamp'])
+    expect(visibleToolLinks().map((link) => link.getAttribute('href'))).toEqual(['#units', '#timestamp'])
     if (collapseFirstSuite) await user.click(navigation.getByRole('button', { name: 'Converters' }))
-    expect(navigation.getAllByRole('link')[0]?.getAttribute('href')).toBe(hash)
+    expect(visibleToolLinks()[0]?.getAttribute('href')).toBe(hash)
     await user.click(screen.getByRole('searchbox', { name: 'Find a tool' }))
     await user.keyboard('{Enter}')
     await screen.findByRole('heading', { name, level: 1 })
@@ -148,7 +198,7 @@ describe('shell navigation', () => {
     await user.click(favorites)
     expect(favorites.getAttribute('aria-pressed')).toBe('true')
     const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
-    expect(navigation.getAllByRole('link')).toHaveLength(2)
+    expect(visibleToolLinks()).toHaveLength(2)
     expect(navigation.getByRole('button', { name: 'Time' }).getAttribute('aria-expanded')).toBe('true')
     expect(navigation.getByRole('link', { name: 'Timestamp converter' })).toBeTruthy()
     expect(navigation.queryByRole('button', { name: 'Text' })).toBeNull()
@@ -175,17 +225,15 @@ describe('shell navigation', () => {
     expect(screen.getByRole('button', { name: 'All tools' }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('keeps upcoming destinations disabled without changing the route', async () => {
+  it('keeps Air-Gap Audit disabled without changing the route', async () => {
     const user = userEvent.setup()
     window.history.replaceState(null, '', '/#json')
     render(<App />)
-    for (const name of ['Recent', 'Air-Gap Audit']) {
-      const placeholder = screen.getByRole('button', { name: `${name} (coming soon)` }) as HTMLButtonElement
-      expect(placeholder.disabled).toBe(true)
-      expect(within(placeholder).getByText('Soon')).toBeTruthy()
-      await user.click(placeholder)
-      expect(window.location.hash).toBe('#json')
-    }
+    const placeholder = screen.getByRole<HTMLButtonElement>('button', { name: 'Air-Gap Audit (coming soon)' })
+    expect(placeholder.disabled).toBe(true)
+    expect(within(placeholder).getByText('Soon')).toBeTruthy()
+    await user.click(placeholder)
+    expect(window.location.hash).toBe('#json')
     expect(screen.getByRole('heading', { name: 'JSON', level: 1 })).toBeTruthy()
   })
 
@@ -231,6 +279,130 @@ describe('shell navigation', () => {
     expect(main.getByRole('link', { name: 'Back to Home' }).getAttribute('href')).toBe('#home')
     expect(main.getByRole('link', { name: 'Open JSON workspace' }).getAttribute('href')).toBe('#json')
     expect(document.title).toBe('Tool not found | Jellybox')
+  })
+})
+
+describe('recent tools', () => {
+  it('navigates between Recent and category overviews without recording categories as tools', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', `/#${catalog.CATEGORY_ROUTES.Data}`)
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Data & formats', level: 1 })).toBeTruthy()
+    expect(loadPreferences().preferences.recentTools).toEqual([])
+    await user.click(screen.getByRole('link', { name: 'Recent' }))
+    await screen.findByRole('heading', { name: 'Recent tools', level: 1 })
+    expect(screen.getByRole('heading', { name: 'No recent tools yet' })).toBeTruthy()
+    const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
+    await user.click(navigation.getByRole('link', { name: 'Text' }))
+    await screen.findByRole('heading', { name: 'Text', level: 1 })
+    expect(loadPreferences().preferences.recentTools).toEqual([])
+    await user.click(navigation.getByRole('link', { name: 'Case converter' }))
+    await screen.findByRole('heading', { name: 'Case converter', level: 1 })
+    await user.click(screen.getByRole('link', { name: 'Recent' }))
+    await screen.findByRole('heading', { name: 'Recent tools', level: 1 })
+    expect(within(screen.getByRole('list', { name: 'Recently used tools' })).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#case'])
+  })
+
+  it('opens the empty Recent page, with a working browse link and normal navigation focus', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#missing-tool')
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Tools' }))
+    await user.click(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('link', { name: 'Recent' }))
+    const heading = await screen.findByRole('heading', { name: 'Recent tools', level: 1 })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+    expect(document.title).toBe('Recent tools | Jellybox')
+    expect(screen.getByRole('link', { name: 'Recent' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('heading', { name: 'No recent tools yet' })).toBeTruthy()
+    expect(loadPreferences().preferences.recentTools).toEqual([])
+    await user.click(screen.getByRole('link', { name: 'Browse tools' }))
+    await waitFor(() => expect(document.title).toBe('Home | Jellybox'))
+    expect(loadPreferences().preferences.recentTools).toEqual([])
+  })
+
+  it('records opens, reorders repeated tools, reopens fresh workspaces, and persists across reloads', async () => {
+    const user = userEvent.setup()
+    const start = 1_800_000_000_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+    window.history.replaceState(null, '', '/#json')
+    render(<App />)
+    expect(loadPreferences().preferences.recentTools).toEqual([{ id: 'json', lastUsed: start }])
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), 'private JSON draft')
+    const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
+    clock.mockReturnValue(start + 5 * 60_000)
+    await user.click(navigation.getByRole('link', { name: 'Base64' }))
+    await screen.findByRole('heading', { name: 'Base64', level: 1 })
+    await user.type(screen.getByRole('textbox', { name: 'Input' }), 'private Base64 draft')
+    clock.mockReturnValue(start + 10 * 60_000)
+    await user.click(navigation.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    clock.mockReturnValue(start + 15 * 60_000)
+    await user.click(screen.getByRole('link', { name: 'Recent' }))
+    await screen.findByRole('heading', { name: 'Recent tools', level: 1 })
+    const list = screen.getByRole('list', { name: 'Recently used tools' })
+    expect(within(list).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#json', '#base64'])
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(list).getByText('5 minutes ago')).toBeTruthy()
+    expect(within(list).getByText('10 minutes ago')).toBeTruthy()
+    expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toContain('private')
+    await user.click(within(list).getByRole('link', { name: 'Open Base64' }))
+    await screen.findByRole('heading', { name: 'Base64', level: 1 })
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' }).value).toBe('')
+    await user.click(screen.getByRole('link', { name: 'Recent' }))
+    await screen.findByRole('heading', { name: 'Recent tools', level: 1 })
+    expect(loadPreferences().preferences.recentTools).toEqual([
+      { id: 'base64', lastUsed: start + 15 * 60_000 },
+      { id: 'json', lastUsed: start + 10 * 60_000 },
+    ])
+    cleanup()
+    render(<App />)
+    const restored = within(screen.getByRole('list', { name: 'Recently used tools' }))
+    expect(restored.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#base64', '#json'])
+    expect(restored.getByText('Just now')).toBeTruthy()
+    expect(restored.getByText('5 minutes ago')).toBeTruthy()
+  })
+
+  it('does not refresh a visit when changing preferences or selecting the already-open tool', async () => {
+    const user = userEvent.setup()
+    const start = 1_800_000_000_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+    window.history.replaceState(null, '', '/#json')
+    render(<App />)
+    clock.mockReturnValue(start + 5 * 60_000)
+    await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+    await user.click(screen.getByRole('button', { name: 'Add JSON to favorites' }))
+    await user.click(within(screen.getByRole('navigation', { name: 'Tool suites' })).getByRole('link', { name: 'JSON' }))
+    expect(loadPreferences().preferences.recentTools).toEqual([{ id: 'json', lastUsed: start }])
+  })
+
+  it('counts browser Back as a fresh open and ignores Forward to Home', async () => {
+    const user = userEvent.setup()
+    const start = 1_800_000_000_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+    window.history.replaceState(null, '', '/#json')
+    render(<App />)
+    await user.click(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('link', { name: 'Home' }))
+    await waitFor(() => expect(document.title).toBe('Home | Jellybox'))
+    clock.mockReturnValue(start + 5 * 60_000)
+    act(() => window.history.back())
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    await waitFor(() => expect(loadPreferences().preferences.recentTools).toEqual([{ id: 'json', lastUsed: start + 5 * 60_000 }]))
+    clock.mockReturnValue(start + 10 * 60_000)
+    act(() => window.history.forward())
+    await waitFor(() => expect(document.title).toBe('Home | Jellybox'))
+    expect(loadPreferences().preferences.recentTools).toEqual([{ id: 'json', lastUsed: start + 5 * 60_000 }])
+  })
+
+  it('keeps a corrupt-preferences warning visible when automatically recording the initial tool', async () => {
+    const user = userEvent.setup()
+    window.localStorage.setItem(PREFERENCES_KEY, 'broken')
+    window.history.replaceState(null, '', '/#json')
+    render(<App />)
+    expect(loadPreferences().preferences.recentTools.map((item) => item.id)).toEqual(['json'])
+    expect(screen.getByText(/Saved preferences could not be read/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+    expect(screen.queryByText(/Saved preferences could not be read/)).toBeNull()
   })
 })
 
@@ -391,7 +563,7 @@ describe('workspace interactions and privacy', () => {
     for (const suite of navigation.getAllByRole('button')) {
       if (suite.getAttribute('aria-expanded') === 'false') await user.click(suite)
     }
-    const links = navigation.getAllByRole('link')
+    const links = visibleToolLinks()
     expect(links.map((link) => link.getAttribute('href')?.slice(1)).sort()).toEqual(catalog.TOOLS.map((tool) => tool.id).sort())
     expect(screen.getByText('Browser · Local only')).toBeTruthy()
     await user.click(screen.getByRole('link', { name }))
@@ -434,7 +606,7 @@ describe('workspace interactions and privacy', () => {
     expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
   })
 
-  it('persists favorites and theme but never tool content or search terms', async () => {
+  it('persists favorites, theme, and recent tool metadata but never content or search terms', async () => {
     const user = userEvent.setup()
     render(<App />)
     const secret = 'private-input-4739'
@@ -445,8 +617,9 @@ describe('workspace interactions and privacy', () => {
     const saved = window.localStorage.getItem(PREFERENCES_KEY)
     expect(saved).not.toContain(secret)
     expect(saved).not.toContain('JSON')
-    expect(Object.keys(JSON.parse(saved ?? '{}'))).toEqual(['theme', 'favorites'])
+    expect(Object.keys(JSON.parse(saved ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools'])
     expect(JSON.parse(saved ?? '{}').favorites).toEqual(['json'])
+    expect(JSON.parse(saved ?? '{}').recentTools).toEqual([{ id: 'json', lastUsed: expect.any(Number) }])
     expect(window.localStorage.length).toBe(1)
   })
 
@@ -865,7 +1038,7 @@ describe('workspace interactions and privacy', () => {
     window.localStorage.setItem(PREFERENCES_KEY, 'broken')
     expect(loadPreferences().notice).toContain('could not be read')
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Denied', 'SecurityError') })
-    expect(savePreferences({ theme: 'light', favorites: [] })).toContain('could not save')
+    expect(savePreferences({ theme: 'light', favorites: [], recentTools: [] })).toContain('could not save')
     render(<App />)
     await waitFor(() => expect(screen.getByText(/This browser could not save preferences/)).toBeTruthy())
   })

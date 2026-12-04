@@ -3,7 +3,7 @@ import { createRef } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CATEGORY_META, FEATURED_TOOL_IDS, QUICK_LAUNCH_TOOL_IDS, TOOLS } from '../tools/catalog'
+import { CATEGORIES, CATEGORY_FEATURED_TOOL_IDS, CATEGORY_META, CATEGORY_ROUTES, FEATURED_TOOL_IDS, QUICK_LAUNCH_TOOL_IDS, TOOLS } from '../tools/catalog'
 import { NATIVE_PDF_TOOLS } from '../native-pdf/catalog'
 import { HomeScreen } from './HomeScreen'
 
@@ -18,6 +18,49 @@ function directoryNames() {
 }
 
 describe('Home screen', () => {
+  it('links every category from Home', () => {
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} />)
+    const categories = within(screen.getByRole('region', { name: 'Browse categories' }))
+    for (const category of CATEGORIES) {
+      expect(categories.getByRole('link', { name: CATEGORY_META[category].label }).getAttribute('href'))
+        .toBe(`#${CATEGORY_ROUTES[category]}`)
+    }
+  })
+
+  it.each(CATEGORIES)('scopes the %s directory and featured selection to its category', (category) => {
+    render(<HomeScreen category={category} favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} />)
+    const tools = TOOLS.filter((tool) => tool.category === category)
+    expect(directoryNames()).toEqual(tools.map((tool) => tool.name))
+    const featured = within(screen.getByRole('region', { name: 'Featured tools' }))
+    const featuredIds = CATEGORY_FEATURED_TOOL_IDS[category]
+    expect(featured.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(featuredIds.map((id) => `#${id}`))
+    expect(featuredIds.every((id) => tools.some((tool) => tool.id === id))).toBe(true)
+    expect(screen.getByText(CATEGORY_META[category].blurb)).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Filter by suite' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Quick launch' })).toBeNull()
+  })
+
+  it('keeps category search, sorting, empty-state recovery, and favorites within the category', async () => {
+    const user = userEvent.setup()
+    const onToggleFavorite = vi.fn()
+    const tools = TOOLS.filter((tool) => tool.category === 'Text')
+    render(<HomeScreen category="Text" favorites={['cleanup']} onToggleFavorite={onToggleFavorite} onOpenPaste={vi.fn()} />)
+    await user.click(directory().getByRole('button', { name: 'Remove Text cleanup from favorites' }))
+    expect(onToggleFavorite).toHaveBeenCalledExactlyOnceWith('cleanup')
+    await user.click(directory().getByRole('button', { name: 'A–Z' }))
+    expect(directoryNames()).toEqual(tools.map((tool) => tool.name).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), 'en')))
+    const filter = directory().getByRole('searchbox')
+    await user.type(filter, '  CLEANUP  ')
+    expect(directoryNames()).toEqual(['Text cleanup'])
+    await user.clear(filter)
+    await user.type(filter, 'no-such-tool')
+    expect(directory().queryAllByRole('article')).toHaveLength(0)
+    await user.click(directory().getByRole('button', { name: 'Clear filters' }))
+    expect(directoryNames()).toEqual(tools.map((tool) => tool.name))
+    expect(directory().getByRole('status').textContent).toBe(`Showing ${tools.length} of ${tools.length} tools`)
+    expect(document.activeElement).toBe(filter)
+  })
+
   it('renders one focusable page heading and every real tool in catalog order', () => {
     const headingRef = createRef<HTMLHeadingElement>()
     render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} headingRef={headingRef} />)
