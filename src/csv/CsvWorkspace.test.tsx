@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer'
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -54,6 +54,11 @@ function preview(headers = ['id', 'value'], rows = [['001', 'private-value-4739'
   return {
     kind: 'preview',
     counts: { sourceRows: rows.length, matchedRows: rows.length, duplicatesRemoved: 0, outputRows: rows.length },
+    sourceProfile: headers.map((_, index) => ({
+      empty: rows.filter((row) => row[index] === '').length,
+      nonempty: rows.filter((row) => row[index] !== '').length,
+      whitespaceOnly: rows.filter((row) => row[index] !== '' && row[index]!.trim().length === 0).length,
+    })),
     preview: { headers, rows, renderedCells: (rows.length + 1) * headers.length, truncatedCells: 0 },
   }
 }
@@ -220,12 +225,52 @@ describe('CSV workspace controls, downloads and privacy', () => {
     expect(screen.getByLabelText('Open local file').getAttribute('accept')).toContain('.tsv')
     await showPreview(user, preview(['__proto__', '<img src="https://invalid.example/pixel">'], [['00001', '<script>private</script>']]))
     expect(screen.getByRole('table', { name: 'Transformed CSV preview' }).querySelector('script,img,a')).toBeNull()
+    expect(screen.getByRole('table', { name: 'Source column counts' }).querySelector('script,img,a')).toBeNull()
     expect(screen.getByText('00001')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
     expect(screen.getByText(/Showing 1 of 1 output rows.*4 rendered cells/)).toBeTruthy()
     expect(lastWorker().terminate).toHaveBeenCalledOnce()
     expect(screen.getByText(/Spreadsheet apps may run CSV values as formulas/)).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Prefix formula-like fields/ }).checked).toBe(false)
+  })
+
+  it('labels full-source column counts separately from filtered output and the preview', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    await user.type(screen.getByRole('textbox', { name: 'Contains substring' }), '001')
+    await user.click(screen.getByRole('checkbox', { name: /Remove exact duplicate rows/ }))
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    const result = preview()
+    result.counts = { sourceRows: 150, matchedRows: 3, duplicatesRemoved: 2, outputRows: 1 }
+    result.sourceProfile = [
+      { empty: 0, nonempty: 150, whitespaceOnly: 0 },
+      { empty: 25, nonempty: 125, whitespaceOnly: 75 },
+    ]
+    act(() => lastWorker().finish(result))
+    const profile = screen.getByRole('region', { name: 'CSV source profile' })
+    expect(within(profile).getByText(/All 150 source data rows, 2 columns, excluding the header/)).toBeTruthy()
+    expect(within(profile).getByText(/Whitespace-only values count as nonempty/)).toBeTruthy()
+    const rows = within(profile).getAllByRole<HTMLTableRowElement>('row').slice(1)
+    expect(rows.map((row) => [...row.cells].map((cell) => cell.textContent))).toEqual([
+      ['id', '0', '150', '0'], ['value', '25', '125', '75'],
+    ])
+    expect(screen.getByText('Filter matches').nextElementSibling?.textContent).toBe('3')
+    expect(screen.getByText(/Showing 1 of 1 output rows/)).toBeTruthy()
+    expect(createUrl).not.toHaveBeenCalled()
+  })
+
+  it('shows zero source counts for header-only files without manufacturing preview rows', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    await user.upload(screen.getByLabelText('Open local file'), new File(['id,value\r\n'], 'headers.csv'))
+    await user.click(screen.getByRole('button', { name: 'Preview' }))
+    act(() => lastWorker().finish(preview(['id', 'value'], [])))
+    const profile = screen.getByRole('table', { name: 'Source column counts' })
+    expect(within(profile).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(Array<string>(6).fill('0'))
+    expect(screen.getByText(/All 0 source data rows, 2 columns/)).toBeTruthy()
+    expect(screen.getByRole('table', { name: 'Transformed CSV preview' }).querySelectorAll('tbody tr')).toHaveLength(0)
+    expect(screen.getByText(/No output rows/)).toBeTruthy()
   })
 
   it('clears stale preview/options on re-selection and cancels work when column, filter or separator changes', async () => {
@@ -274,6 +319,7 @@ describe('CSV workspace controls, downloads and privacy', () => {
     openCsv()
     const result = preview(['id'], Array.from({ length: 100 }, (_, i) => [String(i)]))
     result.counts = { sourceRows: 150, matchedRows: 150, duplicatesRemoved: 0, outputRows: 150 }
+    result.sourceProfile = [{ empty: 0, nonempty: 150, whitespaceOnly: 0 }]
     await showPreview(user, result)
     expect(createUrl).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Download JSON' }))
@@ -283,7 +329,7 @@ describe('CSV workspace controls, downloads and privacy', () => {
     act(() => worker.finish({ ...result, kind: 'export', format: 'json', blob, filename: 'jellybox-csv.json' }))
     expect(createUrl).toHaveBeenCalledExactlyOnceWith(blob)
     expect(screen.getByText(/Download requested for all 150 output rows/)).toBeTruthy()
-    expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(100)
+    expect(screen.getByRole('table', { name: 'Transformed CSV preview' }).querySelectorAll('tbody tr')).toHaveLength(100)
     await user.click(screen.getByRole('checkbox', { name: /Prefix formula-like fields/ }))
     expect(revokeUrl).toHaveBeenCalledWith('blob:csv-owned')
     expect(screen.queryByRole('table')).toBeNull()
@@ -350,7 +396,8 @@ describe('CSV workspace controls, downloads and privacy', () => {
       await waitFor(() => expect(createUrl).toHaveBeenCalledExactlyOnceWith(blob))
       expect(screen.getByText(/Download requested for all 1 output rows/)).toBeTruthy()
       expect(screen.getByText('private-csv-4739.csv')).toBeTruthy()
-      expect(screen.getByRole('table')).toBeTruthy()
+      expect(screen.getByRole('table', { name: 'Transformed CSV preview' })).toBeTruthy()
+      expect(screen.getByRole('table', { name: 'Source column counts' })).toBeTruthy()
       expect(window.location.hash).toBe('#csv')
     } else {
       expect(screen.getByText('replacement.csv')).toBeTruthy()
@@ -367,10 +414,13 @@ describe('CSV workspace controls, downloads and privacy', () => {
     await user.upload(screen.getByLabelText('Open local file'), csvFile())
     await user.click(screen.getByRole('button', { name: 'Preview' }))
     const worker = lastWorker()
+    const queued = worker.onmessage
     act(() => worker.send({ id: worker.request.id, tool: 'csv', kind: 'stage', stage: 'parsing' }))
     expect(screen.getByText('Checking UTF-8, headers, rows, and cell limits...')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByText(/Cancelled. The worker stopped/)).toBeTruthy()
+    act(() => queued?.(new MessageEvent('message', { data: { id: worker.request.id, tool: 'csv', kind: 'result', result: preview() } })))
+    expect(screen.queryByRole('region', { name: 'CSV source profile' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Preview' }))
     act(() => lastWorker().send({ id: lastWorker().request.id, tool: 'csv', kind: 'error', message: 'Row 2, column 2: malformed quoted field. Check the quotes.' }))
     expect(screen.getByRole('alert').textContent).toContain('Row 2, column 2')

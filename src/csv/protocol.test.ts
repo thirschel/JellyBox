@@ -7,6 +7,7 @@ import { isCsvWorkerResponse } from './protocol'
 const preview = (): CsvResult => ({
   kind: 'preview',
   counts: { sourceRows: 1, matchedRows: 1, duplicatesRemoved: 0, outputRows: 1 },
+  sourceProfile: [{ empty: 0, nonempty: 1, whitespaceOnly: 0 }],
   preview: { headers: ['id'], rows: [['001']], renderedCells: 2, truncatedCells: 0 },
 })
 const response = (result: unknown) => ({ id: 1, tool: 'csv', kind: 'result', result })
@@ -14,12 +15,30 @@ const response = (result: unknown) => ({ id: 1, tool: 'csv', kind: 'result', res
 describe('bounded CSV worker messages', () => {
   it('accepts actual preview and full Blob outputs from the core', async () => {
     for (const action of ['preview', 'export-csv', 'export-json'] as const) {
-      const result = await processCsv({
-        tool: 'csv', file: new File(['__proto__,constructor\n001,900719925474099312345'], 'synthetic.csv'),
-        settings: DEFAULT_CSV_SETTINGS, action,
-      }, () => {})
-      expect(isCsvWorkerResponse(response(result))).toBe(true)
+      for (const source of ['__proto__,constructor\n001,900719925474099312345', 'id,value\r\n', 'id,value\n001,\n002, \n003,keep']) {
+        const result = await processCsv({
+          tool: 'csv', file: new File([source], 'synthetic.csv'),
+          settings: { ...DEFAULT_CSV_SETTINGS, filter: { column: null, query: 'keep', caseSensitive: true } }, action,
+        }, () => {})
+        expect(isCsvWorkerResponse(response(result))).toBe(true)
+      }
     }
+  })
+
+  it.each([
+    undefined, null, {}, [], [null], new Array<unknown>(1),
+    [{ empty: 0, nonempty: 1, whitespaceOnly: 0 }, { empty: 0, nonempty: 1, whitespaceOnly: 0 }],
+    [{ empty: -1, nonempty: 1, whitespaceOnly: 0 }],
+    [{ empty: 0.5, nonempty: 0.5, whitespaceOnly: 0 }],
+    [{ empty: 0, nonempty: Number.NaN, whitespaceOnly: 0 }],
+    [{ empty: 0, nonempty: 100_001, whitespaceOnly: 0 }],
+    [{ empty: 1, nonempty: 1, whitespaceOnly: 0 }],
+    [{ empty: 0, nonempty: 0, whitespaceOnly: 0 }],
+    [{ empty: 1, nonempty: 0, whitespaceOnly: 1 }],
+    [{ empty: 0, nonempty: 1, whitespaceOnly: -1 }],
+    [{ empty: 0, nonempty: 1 }],
+  ])('rejects missing, misaligned or inconsistent source column counts %j', (sourceProfile) => {
+    expect(isCsvWorkerResponse(response({ ...preview(), sourceProfile }))).toBe(false)
   })
 
   it.each([

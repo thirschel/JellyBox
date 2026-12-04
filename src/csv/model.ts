@@ -49,6 +49,12 @@ export interface CsvCounts {
   outputRows: number
 }
 
+export interface CsvColumnProfile {
+  empty: number
+  nonempty: number
+  whitespaceOnly: number
+}
+
 export interface CsvPreview {
   headers: string[]
   rows: string[][]
@@ -58,6 +64,7 @@ export interface CsvPreview {
 
 export type CsvResult = {
   counts: CsvCounts
+  sourceProfile: CsvColumnProfile[]
   preview: CsvPreview
 } & (
   | { kind: 'preview' }

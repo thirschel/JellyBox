@@ -28,6 +28,12 @@ function isCsvResult(value: unknown): value is CsvResult {
     || new Set(preview.headers).size !== preview.headers.length
     || counts.sourceRows * preview.headers.length > MAX_CSV_CELLS) return false
   const columns = preview.headers.length
+  if (!Array.isArray(value.sourceProfile) || value.sourceProfile.length !== columns) return false
+  for (const column of value.sourceProfile) {
+    if (!isRecord(column) || !count(column.empty, counts.sourceRows) || !count(column.nonempty, counts.sourceRows)
+      || column.empty + column.nonempty !== counts.sourceRows
+      || !count(column.whitespaceOnly, column.nonempty)) return false
+  }
   const rows = Math.min(counts.outputRows, MAX_PREVIEW_ROWS, Math.floor(MAX_PREVIEW_CELLS / columns) - 1)
   if (!Array.isArray(preview.rows) || preview.rows.length !== rows
     || !preview.rows.every((row: unknown) => Array.isArray(row) && row.length === columns

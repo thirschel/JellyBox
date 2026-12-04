@@ -4,7 +4,9 @@
   .csv-controls .field :is(input, select) { font-family: var(--font-mono); font-size: var(--text-mono-md); line-height: var(--leading-mono-md); }
   .csv-wide { grid-column: 1 / -1; }
   .csv-help { color: var(--color-on-surface-variant); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); overflow-wrap: anywhere; }
-  .csv-preview { margin-top: var(--space-lg); }
+  .csv-profile, .csv-preview { margin-top: var(--space-lg); }
+  .csv-profile > .editor-heading { flex-wrap: wrap; }
+  .csv-profile-note { padding: 0 var(--space-md) var(--space-md); }
   .csv-preview > .editor-heading { flex-wrap: wrap; }
   .csv-preview .compact-actions { flex-wrap: wrap; }
   .csv-preview .result-placeholder { min-height: 190px; }
@@ -52,6 +54,8 @@
   }
   .csv-table td { background: var(--color-surface-container-lowest); }
   .csv-table tbody tr:nth-child(even) td { background: var(--color-surface-container-low); }
+  .csv-profile-table tbody th { position: static; text-transform: none; letter-spacing: normal; }
+  .csv-profile-table :is(th, td):not(:first-child) { min-width: 6rem; text-align: end; font-variant-numeric: tabular-nums; }
   .csv-export-options { display: grid; gap: var(--space-sm); padding: var(--space-md); border-top: 1px solid var(--color-outline-variant); }
   .csv-limits { margin-top: var(--space-lg); color: var(--color-on-surface-variant); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); }
   .csv-limits summary {

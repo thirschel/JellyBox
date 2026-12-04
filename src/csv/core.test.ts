@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../files/core'
-import { exportCsv, exportJson, parseCsv, previewCsv, processCsv, transformCsv } from './core'
+import { exportCsv, exportJson, parseCsv, previewCsv, processCsv, profileCsv, transformCsv } from './core'
 import {
   DEFAULT_CSV_SETTINGS, MAX_CSV_CELLS, MAX_CSV_CELL_UNITS, MAX_CSV_COLUMNS, MAX_CSV_HEADER_UNITS,
   MAX_CSV_ROWS, MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
@@ -164,6 +164,88 @@ describe('parse-time bounds', () => {
   })
 })
 
+describe('read-only full-source column profiling', () => {
+  it.each([',', '\t'] as const)('distinguishes empty from whitespace-only %j fields without changing raw strings', (delimiter) => {
+    const headers = [' id ', 'value', 'note']
+    const rows = [
+      ['001', '', ' '],
+      ['900719925474099312345', ' \t ', '\r\n'],
+      ['0', '\u00a0', '\u200b'],
+      ['=1', '\uFEFF', 'false'],
+      ['"quoted"', 'null', '000'],
+    ]
+    const source = [headers, ...rows].map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(delimiter)).join('\r\n')
+    const data = parse(source, delimiter)
+    expect(profileCsv(data)).toEqual([
+      { empty: 0, nonempty: 5, whitespaceOnly: 0 },
+      { empty: 1, nonempty: 4, whitespaceOnly: 3 },
+      { empty: 0, nonempty: 5, whitespaceOnly: 2 },
+    ])
+    expect(data).toEqual({ headers, rows })
+  })
+
+  it.each([',', '\t'] as const)('returns zero counts for every header-only %j column', async (delimiter) => {
+    const result = await processCsv({
+      tool: 'csv', file: new File([`id${delimiter}value\r\n`], 'headers.csv'),
+      action: 'preview', settings: settings({ delimiter }),
+    }, vi.fn())
+    expect(result.sourceProfile).toEqual([
+      { empty: 0, nonempty: 0, whitespaceOnly: 0 },
+      { empty: 0, nonempty: 0, whitespaceOnly: 0 },
+    ])
+    expect(result.counts.sourceRows).toBe(0)
+    expect(result.preview.rows).toEqual([])
+  })
+
+  it('counts rows beyond the wide-table preview and classifies full values before clipping', async () => {
+    const headers = Array.from({ length: 20 }, (_, index) => `c${index}`)
+    const rows = Array.from({ length: 150 }, (_, index) => [
+      index < 100 ? (index === 0 ? ' '.repeat(400) : '001') : '',
+      index === 149 ? '\u200b' : '',
+      ...Array<string>(18).fill('value'),
+    ])
+    const result = await processCsv({
+      tool: 'csv', file: new File([[headers, ...rows].map((row) => row.join(',')).join('\n')], 'wide.csv'),
+      action: 'preview', settings: settings(),
+    }, vi.fn())
+    expect(result.counts.sourceRows).toBe(150)
+    expect(result.sourceProfile).toHaveLength(20)
+    expect(result.sourceProfile.slice(0, 2)).toEqual([
+      { empty: 50, nonempty: 100, whitespaceOnly: 1 },
+      { empty: 149, nonempty: 1, whitespaceOnly: 0 },
+    ])
+    expect(result.preview.rows).toHaveLength(99)
+    expect(result.preview.renderedCells).toBe(MAX_PREVIEW_CELLS)
+    expect(result.preview.truncatedCells).toBe(1)
+  })
+
+  it.each(['001', 'absent'])('profiles source rows before filter %j, deduplication and sorting for previews and unchanged exports', async (query) => {
+    const file = new File(['id,value\n002,\n001, \n001, \n003,keep\n004,'], 'source.csv')
+    for (const action of ['preview', 'export-csv', 'export-json'] as const) {
+      const result = await processCsv({
+        tool: 'csv', file, action, settings: settings({
+          filter: { column: 0, query, caseSensitive: true },
+          deduplicate: true, sort: { column: 0, direction: 'desc' },
+        }),
+      }, vi.fn())
+      expect(result.sourceProfile).toEqual([
+        { empty: 0, nonempty: 5, whitespaceOnly: 0 },
+        { empty: 2, nonempty: 3, whitespaceOnly: 2 },
+      ])
+      expect(result.counts).toEqual({
+        sourceRows: 5, matchedRows: query === '001' ? 2 : 0,
+        duplicatesRemoved: query === '001' ? 1 : 0, outputRows: query === '001' ? 1 : 0,
+      })
+      expect(result.preview.rows).toEqual(query === '001' ? [['001', ' ']] : [])
+      if (result.kind === 'export') {
+        expect(await result.blob.text()).toBe(result.format === 'csv'
+          ? `"id","value"\r\n${query === '001' ? '"001"," "\r\n' : ''}`
+          : query === '001' ? '[{"id":"001","value":" "}]' : '[]')
+      }
+    }
+  })
+})
+
 describe('deterministic text transformations', () => {
   const data = parse('id,value\n01,Beta\n02,alpha\n03,ALPHA\n04,alpha\n02,alpha\n05,  alpha  ')
 
@@ -292,6 +374,7 @@ describe('CSV operation boundaries and stages', () => {
     expect(stages).toEqual(['reading', 'parsing', 'transforming'])
     expect(result).toEqual({
       kind: 'preview', counts: { sourceRows: 1, matchedRows: 1, duplicatesRemoved: 0, outputRows: 1 },
+      sourceProfile: [{ empty: 0, nonempty: 1, whitespaceOnly: 0 }],
       preview: { headers: ['id'], rows: [['001']], renderedCells: 2, truncatedCells: 0 },
     })
     stages.length = 0

@@ -16,7 +16,7 @@ function stageLabel(state: CsvProcessingState): string {
     case 'starting': return 'Starting local CSV worker...'
     case 'reading': return 'Reading file bytes...'
     case 'parsing': return 'Checking UTF-8, headers, rows, and cell limits...'
-    case 'transforming': return 'Filtering, deduplicating, and sorting rows...'
+    case 'transforming': return 'Profiling source columns and transforming rows...'
     case 'exporting': return 'Building the complete local download...'
   }
 }
@@ -192,6 +192,23 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
       </section>
     </div>
 
+    {result && <section className="editor-panel csv-profile" aria-label="CSV source profile">
+      <div className="editor-heading"><span className="editor-label">Source profile</span><span className="csv-help">Read-only</span></div>
+      <p className="result-message">All {result.counts.sourceRows.toLocaleString()} source data rows, {result.preview.headers.length} columns, excluding the header. Filters, deduplication, and sorting do not affect these counts.</p>
+      <p className="csv-help csv-profile-note">Empty means zero characters. Whitespace-only values count as nonempty (JavaScript trim rules). Values remain unchanged.</p>
+      <div className="csv-table-scroll" tabIndex={0} role="region" aria-label="Scrollable source profile">
+        <table className="csv-table csv-profile-table" aria-label="Source column counts">
+          <thead><tr><th scope="col">Column</th><th scope="col">Empty</th><th scope="col">Nonempty</th><th scope="col">Whitespace-only</th></tr></thead>
+          <tbody>{result.sourceProfile.map((column, index) => <tr key={index}>
+            <th scope="row"><bdi>{result.preview.headers[index]}</bdi></th>
+            <td>{column.empty.toLocaleString()}</td>
+            <td>{column.nonempty.toLocaleString()}</td>
+            <td>{column.whitespaceOnly.toLocaleString()}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </section>}
+
     <section className="editor-panel csv-preview" aria-label="CSV preview" aria-busy={busy}>
       <div className="editor-heading">
         <span className="editor-label">Preview</span>
@@ -203,7 +220,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
       {result ? <>
         <dl className="csv-counts">
           <div><dt>Source rows</dt><dd>{result.counts.sourceRows.toLocaleString()}</dd></div>
-          <div><dt>Matched rows</dt><dd>{result.counts.matchedRows.toLocaleString()}</dd></div>
+          <div><dt>Filter matches</dt><dd>{result.counts.matchedRows.toLocaleString()}</dd></div>
           <div><dt>Duplicates removed</dt><dd>{result.counts.duplicatesRemoved.toLocaleString()}</dd></div>
           <div><dt>Output rows</dt><dd>{result.counts.outputRows.toLocaleString()}</dd></div>
         </dl>

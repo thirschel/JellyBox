@@ -5,7 +5,7 @@ import {
   MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
   validateCsvOperation, validateCsvSettings,
 } from './model'
-import type { CsvCounts, CsvData, CsvDelimiter, CsvOperation, CsvPreview, CsvResult, CsvSettings, CsvStage } from './model'
+import type { CsvColumnProfile, CsvCounts, CsvData, CsvDelimiter, CsvOperation, CsvPreview, CsvResult, CsvSettings, CsvStage } from './model'
 
 function rowError(row: number, column: number, message: string): Error {
   return new Error(`Row ${row}, column ${column}: ${message}`)
@@ -160,6 +160,21 @@ export function parseCsv(bytes: Uint8Array, delimiter: CsvDelimiter, limits = {
   return data
 }
 
+export function profileCsv(data: CsvData): CsvColumnProfile[] {
+  const columns = data.headers.map(() => ({ empty: 0, nonempty: 0, whitespaceOnly: 0 }))
+  for (const row of data.rows) {
+    row.forEach((value, index) => {
+      const column = columns[index]!
+      if (value.length === 0) column.empty += 1
+      else {
+        column.nonempty += 1
+        if (value.trim().length === 0) column.whitespaceOnly += 1
+      }
+    })
+  }
+  return columns
+}
+
 export function transformCsv(data: CsvData, settings: CsvSettings): { data: CsvData; counts: CsvCounts } {
   validateCsvSettings(settings)
   for (const column of [settings.filter.column, settings.sort.column]) {
@@ -291,8 +306,9 @@ export async function processCsv(operation: CsvOperation, onStage: (stage: CsvSt
   onStage('parsing')
   const parsed = parseCsv(new Uint8Array(bytes), operation.settings.delimiter)
   onStage('transforming')
+  const sourceProfile = profileCsv(parsed)
   const transformed = transformCsv(parsed, operation.settings)
-  const metadata = { counts: transformed.counts, preview: previewCsv(transformed.data) }
+  const metadata = { counts: transformed.counts, sourceProfile, preview: previewCsv(transformed.data) }
   if (operation.action === 'preview') return { kind: 'preview', ...metadata }
   onStage('exporting')
   return operation.action === 'export-csv'
