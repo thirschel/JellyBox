@@ -14,7 +14,7 @@ export type LocalProcessingState<Result, Stage extends string> =
   | { status: 'idle' }
   | { status: 'running'; stage: 'starting' | Stage }
   | { status: 'complete'; result: Result }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; stage?: Stage }
   | { status: 'cancelled' }
 
 export interface LocalWorkerAdapter<Operation extends { tool: string }, Result, Stage extends string> {
@@ -76,6 +76,7 @@ export function useLocalWorker<Operation extends { tool: string }, Result, Stage
     }
     setState({ status: 'running', stage: 'starting' })
     const id = ++revision.current
+    let lastStage: Stage | undefined
     let worker: Worker
     try {
       worker = adapter.createWorker()
@@ -84,15 +85,15 @@ export function useLocalWorker<Operation extends { tool: string }, Result, Stage
       return
     }
 
-    function fail(message: string) {
+    function fail(message: string, stage?: Stage) {
       if (active.current?.id !== id) return
       stop()
-      setState({ status: 'error', message })
+      setState(stage === undefined ? { status: 'error', message } : { status: 'error', message, stage })
     }
 
     active.current = {
       worker, id,
-      timer: window.setTimeout(() => fail('Local processing exceeded 30 seconds and was stopped. Try a smaller file in a current browser.'), LOCAL_TASK_TIMEOUT_MS),
+      timer: window.setTimeout(() => fail('Local processing exceeded 30 seconds and was stopped. Try smaller input in a current browser.'), LOCAL_TASK_TIMEOUT_MS),
     }
     worker.onmessage = (event: MessageEvent<unknown>) => {
       if (active.current?.id !== id) return
@@ -104,6 +105,7 @@ export function useLocalWorker<Operation extends { tool: string }, Result, Stage
       }
       switch (value.kind) {
         case 'stage':
+          lastStage = value.stage
           setState({ status: 'running', stage: value.stage })
           break
         case 'result':
@@ -111,7 +113,7 @@ export function useLocalWorker<Operation extends { tool: string }, Result, Stage
           setState({ status: 'complete', result: value.result })
           break
         case 'error':
-          fail(value.message)
+          fail(value.message, lastStage)
           break
       }
     }

@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { loadPreferences, PREFERENCES_KEY } from '../preferences'
+import { RECIPE_STORAGE_KEY, saveRecipe } from '../recipes/store'
 import { readSavedFiles, saveRecentFiles, setFileSaving } from '../saved-files/store'
 import * as fileStorage from '../saved-files/store'
 
@@ -114,6 +115,7 @@ describe('settings', () => {
     const epoch = await setFileSaving(true)
     await saveRecentFiles('file-inspector', [new File(['original'], 'keep.txt')], epoch)
     window.localStorage.setItem('another-app', 'untouched')
+    saveRecipe('Sort JSON', [{ operation: 'json-sort' }], null)
     window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
       theme: 'dark', favorites: ['json'], recentTools: [{ id: 'json', lastUsed: 1000 }],
     }))
@@ -127,9 +129,10 @@ describe('settings', () => {
     await user.click(screen.getByRole('button', { name: 'Reset Jellybox data' }))
     expect(screen.getByText(/clear recent tools/)).toBeTruthy()
     await user.click(within(screen.getByRole('group', { name: 'Confirm deletion' })).getByRole('button', { name: 'Reset Jellybox data' }))
-    await screen.findByText('Jellybox preferences reset and saved copies deleted. Automatic saving is off.')
+    await screen.findByText('Jellybox preferences reset. Saved tools and file copies deleted. Automatic saving is off.')
     expect(await readSavedFiles()).toMatchObject({ enabled: false, files: [] })
     expect(loadPreferences().preferences).toEqual({ theme: 'system', favorites: [], recentTools: [] })
+    expect(window.localStorage.getItem(RECIPE_STORAGE_KEY)).toBeNull()
     expect(window.localStorage.getItem('another-app')).toBe('untouched')
   })
 
@@ -256,10 +259,10 @@ describe('settings', () => {
     await screen.findByRole('alert')
     await user.click(screen.getByRole('button', { name: 'Reset Jellybox data' }))
     await user.click(within(screen.getByRole('group', { name: 'Confirm deletion' })).getByRole('button', { name: 'Reset Jellybox data' }))
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Preferences were reset. Saved-file deletion and disabling could not be confirmed.'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Preferences were reset and saved tools deleted. Saved-file deletion and disabling could not be confirmed.'))
     expect(loadPreferences().preferences).toEqual({ theme: 'system', favorites: [], recentTools: [] })
     expect(window.localStorage.getItem('another-app')).toBe('untouched')
-    expect(screen.queryByText('Jellybox preferences reset and saved copies deleted. Automatic saving is off.')).toBeNull()
+    expect(screen.queryByText('Jellybox preferences reset. Saved tools and file copies deleted. Automatic saving is off.')).toBeNull()
   })
 
   it('shows current preference usage after the initial save and subsequent changes', async () => {

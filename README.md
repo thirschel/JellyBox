@@ -4,6 +4,8 @@ Jellybox is a self-hosted toolbox with **66 tools** for text, structured data, d
 
 **63 tools run in your browser**, keeping processing local. Original file copies can be saved locally through an explicit opt-in in Settings. The **3 native PDF tools** merge, extract, and reorder pages on your Jellybox server after you consent to each upload. Jellybox has no accounts, server database, or telemetry.
 
+Use **Build-A-Tool** to chain text and data transforms and save the recipe under **My Tools** on Home. Recipes stay in the browser profile where you save them; your input and results are not saved.
+
 ## Run with Docker
 
 From a clone of this repository, use Docker with Linux containers and Docker Compose v2:

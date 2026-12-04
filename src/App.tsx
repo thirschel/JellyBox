@@ -24,6 +24,9 @@ import { isNativePdfTool, NATIVE_PDF_TOOLS } from './native-pdf/catalog'
 import type { NativeCleanupNotice } from './native-pdf/useNativePdfJob'
 import { SettingsScreen } from './components/SettingsScreen'
 import { RecentScreen } from './components/RecentScreen'
+import { RecipeWorkspace } from './recipes/RecipeWorkspace'
+import { recipeHref, RECIPE_ROUTE } from './recipes/model'
+import { clearRecipes, deleteRecipe, loadRecipeLibrary, RECIPE_STORAGE_KEY, saveRecipe } from './recipes/store'
 import { SavedFilesProvider, useSavedFiles } from './saved-files/SavedFilesProvider'
 import { useTheme } from './useTheme'
 import type { Preferences } from './preferences'
@@ -34,6 +37,7 @@ function activeRoute() {
     home: id === '' || id === 'home',
     settings: id === 'settings',
     recent: id === 'recent',
+    recipe: id === RECIPE_ROUTE ? '' : id.startsWith(`${RECIPE_ROUTE}/`) ? id.slice(RECIPE_ROUTE.length + 1) || null : null,
     category: CATEGORIES.find((category) => CATEGORY_ROUTES[category] === id) ?? null,
     tool: TOOLS.find((tool) => tool.id === id) ?? null,
   }
@@ -47,7 +51,7 @@ function AppShell() {
   const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff; file?: File }>(activeRoute)
   const pendingPaste = useRef<PasteHandoff | null>(null)
   const pendingFile = useRef<{ tool: ToolId; file: File } | null>(null)
-  const { home: isHome, settings: isSettings, recent: isRecent, tool, category } = route
+  const { home: isHome, settings: isSettings, recent: isRecent, recipe: recipeRoute, tool, category } = route
   const activeCategory = category ?? tool?.category
   const [query, setQuery] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
@@ -55,6 +59,8 @@ function AppShell() {
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [initialPreferences] = useState(loadPreferences)
   const [preferences, setPreferences] = useState(initialPreferences.preferences)
+  const [recipeLibrary, setRecipeLibrary] = useState(loadRecipeLibrary)
+  const recipe = recipeLibrary.recipes.find((item) => item.id === recipeRoute)
   const resolvedTheme = useTheme(preferences.theme)
   const savedFiles = useSavedFiles()
   const [storageNotice, setStorageNotice] = useState(initialPreferences.notice)
@@ -78,9 +84,17 @@ function AppShell() {
 
   useEffect(() => () => window.cancelAnimationFrame(focusFrame.current), [])
 
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key === RECIPE_STORAGE_KEY || event.key === null) setRecipeLibrary(loadRecipeLibrary())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
   // The keyed workspace owns its input after mounting; keep no shell copy for Back or Clear.
   useEffect(() => {
-    if (route.paste || route.file) setRoute((current) => current === route ? { home: route.home, settings: route.settings, recent: route.recent, category: route.category, tool: route.tool } : current)
+    if (route.paste || route.file) setRoute((current) => current === route ? { ...route, paste: undefined, file: undefined } : current)
   }, [route])
 
   useEffect(() => {
@@ -111,8 +125,10 @@ function AppShell() {
   }, [preferences, initialPreferences])
 
   useEffect(() => {
-    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : isRecent ? 'Recent tools | Jellybox' : category ? `${CATEGORY_META[category].label} | Jellybox` : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
-  }, [isHome, isSettings, isRecent, tool, category])
+    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : isRecent ? 'Recent tools | Jellybox'
+      : recipeRoute !== null ? `${recipe?.name ?? (recipeRoute === '' ? 'Build-A-Tool' : 'Saved tool not found')} | Jellybox`
+        : category ? `${CATEGORY_META[category].label} | Jellybox` : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
+  }, [isHome, isSettings, isRecent, recipeRoute, recipe?.name, tool, category])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -150,7 +166,14 @@ function AppShell() {
     const notice = savePreferences(defaults)
     setPreferences(defaults)
     setStorageNotice(notice)
-    if (notice) throw new Error(`Preferences could not be reset in browser storage. ${notice}`)
+    const errors = notice ? [`Preferences could not be reset in browser storage. ${notice}`] : []
+    try {
+      clearRecipes()
+      setRecipeLibrary({ recipes: [], error: '' })
+    } catch (failure) {
+      errors.push(failure instanceof Error ? failure.message : 'Saved tools could not be deleted.')
+    }
+    if (errors.length) throw new Error(errors.join(' '))
   }
 
   const visibleTools = TOOLS.filter((item) =>
@@ -160,7 +183,8 @@ function AppShell() {
   const nativeTool = (tool && isNativePdfTool(tool)) || category === 'Native PDF (server)'
   const cleanupUnconfirmed = nativeCleanup.olderUnconfirmed || nativeCleanup.items.some((item) => item.state === 'unconfirmed')
   const suiteCount = activeCategory ? TOOLS.filter((item) => item.category === activeCategory).length : TOOLS.length
-  const breadcrumb = isSettings ? 'Settings' : isRecent ? 'Recent tools' : `${activeCategory ? CATEGORY_META[activeCategory].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
+  const breadcrumb = isSettings ? 'Settings' : isRecent ? 'Recent tools' : recipeRoute !== null ? 'Build-A-Tool'
+    : `${activeCategory ? CATEGORY_META[activeCategory].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
 
   return (
     <WorkspaceNavigationProvider onNavigate={() => {
@@ -171,7 +195,7 @@ function AppShell() {
       pendingFile.current = null
       setRoute((current) => file && file.tool === next.tool?.id ? { ...next, file: file.file }
         : paste && paste.tool === next.tool?.id ? { ...next, paste }
-          : current.home === next.home && current.settings === next.settings && current.recent === next.recent && current.category === next.category && current.tool === next.tool ? current : next)
+          : current.home === next.home && current.settings === next.settings && current.recent === next.recent && current.recipe === next.recipe && current.category === next.category && current.tool === next.tool ? current : next)
       setNavigationOpen(false)
       window.cancelAnimationFrame(focusFrame.current)
       focusFrame.current = window.requestAnimationFrame(() => headingRef.current?.focus())
@@ -209,6 +233,7 @@ function AppShell() {
           <nav className="primary-nav" aria-label="Primary">
             <a className="rail-item" data-workspace-navigation href="#home" aria-current={isHome ? 'page' : undefined} onClick={() => setNavigationOpen(false)}><span className="rail-item-label"><Icon name="home" />Home</span></a>
             <a className="rail-item" data-workspace-navigation href="#recent" aria-current={isRecent ? 'page' : undefined}><span className="rail-item-label"><Icon name="history" />Recent</span><span className="rail-count" aria-hidden="true">{preferences.recentTools.length}</span></a>
+            <a className="rail-item" data-workspace-navigation href={recipeHref()} aria-current={recipeRoute === '' ? 'page' : undefined} onClick={() => setNavigationOpen(false)}><span className="rail-item-label"><Icon name="schema" />Build-A-Tool</span></a>
             <button className="rail-item" type="button" aria-label="Favorites" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly((previous) => !previous)}><span className="rail-item-label"><Icon name="star" filled={favoritesOnly} />Favorites</span><span className="rail-count" aria-hidden="true">{preferences.favorites.length}</span></button>
           </nav>
 
@@ -274,6 +299,7 @@ function AppShell() {
 
         <main className="main-content" id="main-content" tabIndex={-1}>
           {storageNotice && <p className="preference-notice" role="status">{storageNotice}</p>}
+          {(isHome || recipeRoute !== null) && recipeLibrary.error && <p className="preference-notice" role="alert">{recipeLibrary.error}</p>}
           {!isSettings && savedFiles?.notice && <p className="preference-notice" role="alert">{savedFiles.notice} <a data-workspace-navigation href="#settings">Manage saved files</a></p>}
           {(nativeCleanup.items.length > 0 || nativeCleanup.olderUnconfirmed) && <section className="native-cleanup-notice" role={cleanupUnconfirmed ? 'alert' : 'status'} aria-label="Native PDF cleanup">
             <strong>{cleanupUnconfirmed ? 'Native PDF cleanup unconfirmed' : 'Native PDF cleanup pending'}</strong>
@@ -292,7 +318,23 @@ function AppShell() {
               window.location.hash = id
             }} />
             : isRecent ? <RecentScreen recentTools={preferences.recentTools} headingRef={headingRef} />
-              : isHome || category ? <HomeScreen key={category ?? 'home'} category={category ?? undefined} favorites={preferences.favorites} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste} headingRef={headingRef} /> : tool ? <div className="workspace">
+              : recipeRoute !== null ? recipeRoute === '' || recipe ? <RecipeWorkspace key={recipeRoute} initialRecipe={recipe} headingRef={headingRef}
+                onSave={(name, steps, previous) => {
+                  const saved = saveRecipe(name, steps, previous)
+                  setRecipeLibrary({ recipes: saved.recipes, error: '' })
+                  return saved.recipe
+                }} onDelete={(item) => {
+                  const recipes = deleteRecipe(item)
+                  window.location.hash = 'home'
+                  setRecipeLibrary({ recipes, error: '' })
+                }} /> : <div className="not-found">
+                <h1 ref={headingRef} tabIndex={-1}>Saved tool not found</h1>
+                <p>Saved tools are available only in the browser profile where they were created.</p>
+                <a className="button primary" data-workspace-navigation href="#home">Back to Home</a>
+              </div>
+              : isHome || category ? <HomeScreen key={category ?? 'home'} category={category ?? undefined} favorites={preferences.favorites}
+                savedTools={isHome && !recipeLibrary.error ? recipeLibrary.recipes : undefined} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste}
+                headingRef={headingRef} /> : tool ? <div className="workspace">
             <header className="workspace-heading">
               <div className="workspace-heading-top">
                 <a className="badge workspace-suite" data-workspace-navigation href={`#${CATEGORY_ROUTES[tool.category]}`}>{CATEGORY_META[tool.category].label}</a>

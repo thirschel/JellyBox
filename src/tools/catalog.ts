@@ -1,5 +1,5 @@
 import {
-  cleanupText, convertCase, countText, decodeBase64, decodeBase64Url, encodeBase64, encodeBase64Url, transformJson, transformUrl,
+  cleanupText, convertCase, countText, decodeBase64, decodeBase64Url, DEFAULT_CLEANUP_OPTIONS, encodeBase64, encodeBase64Url, transformJson, transformUrl,
 } from './text'
 import type { Base64Variant, CaseMode, CleanupOptions, Direction, JsonIndent, JsonMode } from './text'
 import { boundedInteger, generatePasswords, generateUuids, hashText } from './generate'
@@ -378,7 +378,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   'regex-escape': {},
   counts: {},
   case: { mode: 'lower' },
-  cleanup: { trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none' },
+  cleanup: DEFAULT_CLEANUP_OPTIONS,
   'whitespace-visualizer': {},
   uuid: { count: '5', version: 'v4' },
   password: { length: '20', count: '1', lowercase: true, uppercase: true, digits: true, symbols: true },

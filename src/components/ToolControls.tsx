@@ -2,13 +2,14 @@ import { SHA_ALGORITHMS } from '../tools/generate'
 import { QR_DIMENSIONS } from '../tools/qr'
 import { defaultUnitPair, getUnits, UNIT_CATEGORIES } from '../tools/units'
 import type { TextToolId, ToolSettings } from '../tools/catalog'
+import type { CaseMode, CleanupOptions } from '../tools/text'
 
 interface Choice<T extends string> {
   value: T
   label: string
 }
 
-function Select<T extends string>({ label, value, options, onChange, disabled = false }: {
+export function Select<T extends string>({ label, value, options, onChange, disabled = false }: {
   label: string
   value: T
   options: readonly Choice<T>[]
@@ -46,6 +47,31 @@ function Checkbox({ label, checked, onChange }: { label: string; checked: boolea
       <span>{label}</span>
     </label>
   )
+}
+
+export function CaseModeControl({ mode, onChange }: { mode: CaseMode; onChange: (mode: CaseMode) => void }) {
+  return <Select label="Convert to" value={mode} options={[
+    { value: 'lower', label: 'lowercase' }, { value: 'upper', label: 'UPPERCASE' },
+    { value: 'title', label: 'Title Case' }, { value: 'camel', label: 'camelCase' },
+    { value: 'snake', label: 'snake_case' }, { value: 'kebab', label: 'kebab-case' },
+    { value: 'constant', label: 'CONSTANT_CASE' }, { value: 'dot', label: 'dot.case' },
+    { value: 'pascal', label: 'PascalCase' }, { value: 'path', label: 'path/case' },
+  ]} onChange={onChange} />
+}
+
+export function CleanupControls({ options, onChange }: { options: CleanupOptions; onChange: (options: CleanupOptions) => void }) {
+  return <>
+    <fieldset className="checkbox-group">
+      <legend>Cleanup steps</legend>
+      <Checkbox label="Trim each line" checked={options.trimLines} onChange={(trimLines) => onChange({ ...options, trimLines })} />
+      <Checkbox label="Collapse spaces and tabs" checked={options.collapseSpaces} onChange={(collapseSpaces) => onChange({ ...options, collapseSpaces })} />
+      <Checkbox label="Remove blank lines" checked={options.removeBlankLines} onChange={(removeBlankLines) => onChange({ ...options, removeBlankLines })} />
+      <Checkbox label="Remove duplicate lines" checked={options.deduplicate} onChange={(deduplicate) => onChange({ ...options, deduplicate })} />
+    </fieldset>
+    <Select label="Sort lines" value={options.sort} options={[
+      { value: 'none', label: 'Keep order' }, { value: 'ascending', label: 'Ascending (A before a)' }, { value: 'descending', label: 'Descending (a before A)' },
+    ]} onChange={(sort) => onChange({ ...options, sort })} />
+  </>
 }
 
 type UpdateSettings = <K extends TextToolId>(id: K, value: ToolSettings[K]) => void
@@ -282,29 +308,14 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </div>
     case 'case':
       return <>
-        <Select label="Convert to" value={settings.case.mode} options={[
-          { value: 'lower', label: 'lowercase' }, { value: 'upper', label: 'UPPERCASE' },
-          { value: 'title', label: 'Title Case' }, { value: 'camel', label: 'camelCase' },
-          { value: 'snake', label: 'snake_case' }, { value: 'kebab', label: 'kebab-case' },
-          { value: 'constant', label: 'CONSTANT_CASE' }, { value: 'dot', label: 'dot.case' },
-          { value: 'pascal', label: 'PascalCase' }, { value: 'path', label: 'path/case' },
-        ]} onChange={(mode) => update('case', { mode })} />
+        <CaseModeControl mode={settings.case.mode} onChange={(mode) => update('case', { mode })} />
         {settings.case.mode === 'path' && <div className="options-notes">
           <p className="option-note">Path case produces slash-delimited text, not a filesystem-safe path.</p>
         </div>}
       </>
     case 'cleanup':
       return <>
-        <fieldset className="checkbox-group">
-          <legend>Cleanup steps</legend>
-          <Checkbox label="Trim each line" checked={settings.cleanup.trimLines} onChange={(trimLines) => update('cleanup', { ...settings.cleanup, trimLines })} />
-          <Checkbox label="Collapse spaces and tabs" checked={settings.cleanup.collapseSpaces} onChange={(collapseSpaces) => update('cleanup', { ...settings.cleanup, collapseSpaces })} />
-          <Checkbox label="Remove blank lines" checked={settings.cleanup.removeBlankLines} onChange={(removeBlankLines) => update('cleanup', { ...settings.cleanup, removeBlankLines })} />
-          <Checkbox label="Remove duplicate lines" checked={settings.cleanup.deduplicate} onChange={(deduplicate) => update('cleanup', { ...settings.cleanup, deduplicate })} />
-        </fieldset>
-        <Select label="Sort lines" value={settings.cleanup.sort} options={[
-          { value: 'none', label: 'Keep order' }, { value: 'ascending', label: 'Ascending (A before a)' }, { value: 'descending', label: 'Descending (a before A)' },
-        ]} onChange={(sort) => update('cleanup', { ...settings.cleanup, sort })} />
+        <CleanupControls options={settings.cleanup} onChange={(options) => update('cleanup', options)} />
         <div className="options-notes">
           <p className="option-note full-width">Runs the steps above from left to right, then sorts. Comparisons are case-sensitive; line endings normalize to LF.</p>
         </div>
