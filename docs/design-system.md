@@ -98,7 +98,7 @@ Text fields and search boxes fade a fixed-width focus ring in and out. Editor an
 | `.error-message`, `.preference-notice` | Visible errors or storage notices using error-container colors. |
 | `.skip-link` | Keyboard-visible bypass link. |
 
-Editor, result, options, and feature class names remain available. Suite disclosures, the grid brand mark, and route-aware status define the shell in `shell.css`. Crop previews use SVG geometry attributes rather than inline styles, to comply with `style-src 'self'`.
+Editor, result, options, and feature class names remain available. Suite disclosures, the jelly cube brand mark, and route-aware status define the shell in `shell.css`. Crop previews use SVG geometry attributes rather than inline styles, to comply with `style-src 'self'`.
 
 ## Icons, brand, and font assets
 
@@ -118,7 +118,7 @@ straighten, sun, table_view, tag, text_fields, tune, upload_file, verified_user
 
 Legacy aliases are `box` → `inventory_2`, `sun` → `light_mode`, `moon` → `dark_mode`, `arrow` → `arrow_forward`, and `copy` → `content_copy`.
 
-`BrandMark` accepts optional `size` (24 by default) and `className`. Its four squares use `.brand-mark-primary`, `.brand-mark-muted` (twice), and `.brand-mark-secondary`, styled in `shell.css`. The favicon uses the same geometry with fixed colors readable on light and dark tabs.
+`BrandMark` accepts optional `size` (24 by default) and `className`. Its jelly cube uses `.brand-mark-body`, `.brand-mark-side`, `.brand-mark-lid`, `.brand-mark-shine`, and `.brand-mark-face`, styled with theme tokens in `shell.css`. In both themes the side stays darker than the body, the lid and shine stay lighter, and the face stays dark. The favicon uses the same geometry with fixed colors readable on light and dark tabs.
 
 Both font packages are exact-pinned at 5.3.0. They expose normal variable-weight CSS but no per-subset CSS entry points, so `wght.css` includes their Unicode-ranged subsets without italic or optical-size variants. Browsers request the subsets needed by the displayed text. Vite's `assetsInlineLimit: 0` ensures even tiny font subsets become same-origin files under `/assets`, never CSP-blocked `data:` URLs. The Node service serves `.woff2` as `font/woff2` and permits same-origin fonts with `font-src 'self'`; `connect-src 'self'` permits consented native PDF requests. There are no icon fonts, CDN imports, or runtime font requests to third parties. OFL 1.1 and Apache 2.0 notices ship alongside the existing dependency notices in `public/third-party-notices.txt`.
 

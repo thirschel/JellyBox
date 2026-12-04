@@ -42,9 +42,15 @@
 
 @layer components {
   .brand { display: inline-flex; align-items: center; gap: var(--space-sm); border-radius: var(--radius); color: var(--color-on-surface); font-size: var(--text-headline-md); line-height: var(--leading-headline-md); font-weight: var(--weight-headline-md); letter-spacing: var(--tracking-headline-md); text-decoration: none; }
-  .brand-mark-primary { fill: var(--color-primary); }
-  .brand-mark-muted { fill: var(--color-surface-variant); }
-  .brand-mark-secondary { fill: var(--color-secondary); }
+  .brand-mark-body { fill: var(--color-primary-container); }
+  .brand-mark-side { fill: var(--color-primary); }
+  .brand-mark-lid { fill: var(--color-inverse-primary); }
+  .brand-mark-shine { fill: var(--color-on-primary); }
+  .brand-mark-face { fill: var(--color-on-surface); }
+  :root[data-theme="dark"] .brand-mark-side { fill: var(--color-inverse-primary); }
+  :root[data-theme="dark"] .brand-mark-lid { fill: var(--color-primary); }
+  :root[data-theme="dark"] .brand-mark-shine { fill: var(--color-on-surface); }
+  :root[data-theme="dark"] .brand-mark-face { fill: var(--color-on-primary-container); }
   .mobile-tools { display: none; }
   .rail-item {
     display: flex;
