@@ -15,6 +15,7 @@ Start with the [project README](../README.md) for Docker and source-build quicks
 ## Running and developing Jellybox
 
 - [Docker deployment and Compose examples](docker.md).
+- [Container footprint](container-footprint.md): image size, idle resource use, and how to repeat the measurements.
 - [Source development](development.md).
 - [Native runtime versions and notices](native-runtime.md).
 - [Architecture and contributor reference](architecture.md).

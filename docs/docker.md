@@ -75,6 +75,8 @@ Keep the loopback binding. Do not publish a LAN or wildcard interface, or place 
 
 These settings impose ceilings; they do not guarantee low peak memory. Node's old-space cap does not bound total RSS, native allocations, subprocesses, or tmpfs usage. Do not add a second Compose init process; the image runs `tini`.
 
+See [Container footprint](container-footprint.md) for before/after measurements, the idle benchmark, and what to check before adding runtime dependencies or timers.
+
 The image uses qpdf as its PDF engine, with its linked distribution libraries. It installs no Office suite, Poppler, system font packages, or browser tooling. See [native runtime](native-runtime.md) for the API boundary, job limits, package versions, and license obligations.
 
 ## Health and troubleshooting

@@ -59,21 +59,9 @@ The recorded Linux/amd64 manifest is `sha256:efb444a6c8b45a1ebdd70974912147dc2be
 
 The Dockerfile pins qpdf/libqpdf30 **12.2.0-1**, util-linux **2.41.5-0+deb13u1** for `prlimit`, and tini **0.19.0-3+b8**, with no recommended packages.
 
-The recorded Linux/amd64 build added ten binary packages to the pinned base:
+The release image starts `FROM scratch`. The packaging stage supplies Node, qpdf, `prlimit`, tini, the startup and health-check utilities, and their loaders and linked libraries. The image keeps Debian release and package records for scanners, without apt, npm, Yarn, Node headers, or the build toolchain.
 
-| Added binary package | Version |
-| --- | --- |
-| qpdf / libqpdf30 | 12.2.0-1 |
-| tini | 0.19.0-3+b8 |
-| libgnutls30t64 | 3.8.9-3+deb13u4 |
-| libjpeg62-turbo | 1:2.1.5-4 |
-| libp11-kit0 | 0.25.5-3 |
-| libffi8 | 3.4.8-2 |
-| libidn2-0 | 2.3.8-2 |
-| libtasn1-6 | 4.20.0-2+deb13u1 |
-| libunistring5 | 1.3-2 |
-
-These measurements describe that build. Rebuilds can resolve different transitive Debian dependencies despite the principal package pins. Use the inventory from your own image, update the base and pins for security fixes, and measure that image's size and dependency set.
+Rebuilds can resolve different transitive Debian dependencies despite the principal package pins. Use the inventory from your own image, update the base and pins for security fixes, and follow the [footprint guide](container-footprint.md) to measure that build.
 
 ## Notices and redistribution
 
@@ -85,9 +73,9 @@ Read these files from a running Jellybox container:
 | `/native-notices.txt` | Exact installed native notice and license bytes, with path/hash delimiters |
 | `/native-runtime-inventory.txt` | Installed versions, source references, linked libraries, and notice hashes |
 
-During the image build, `runtime/generate-native-notices.mjs` preserves browser notices byte-for-byte and generates separate native notices and an inventory. You can also inspect the original license files under `/usr/share/doc`, `/usr/share/common-licenses`, and `/usr/local/LICENSE` in the image.
+During the image build, `runtime/stage-native-runtime.mjs` generates separate native notices and an inventory. The build preserves browser notices byte-for-byte. You can inspect the original license files under `/usr/share/doc`, `/usr/share/common-licenses`, and `/usr/local/LICENSE` in the image.
 
-The inventory records installed Debian binary and source versions with versioned source references, inherited Node tooling packages, and Node's bundled component versions. It includes `ldd` output for Node, qpdf, `prlimit`, and tini, plus file-owning packages and SHA-256 hashes of the included notice files. The generator limits notices to 8 MiB and the inventory to 256 KiB.
+The inventory records the Debian binary and source versions supplying runtime files, versioned source references, and Node's bundled components. It includes `ldd` output for the shipped executables, file-owning packages, and SHA-256 hashes of the included notices. The generator limits notices to 8 MiB and the inventory to 256 KiB.
 
 qpdf's Apache-2.0 label does not cover the whole runtime. Its dependency closure includes GnuTLS, libjpeg-turbo, p11-kit, libidn2, libunistring, libtasn1, nettle/hogweed, GMP, libffi, zlib, glibc, and GCC runtime libraries. `prlimit` also links libsmartcols. The installed copyrights include LGPL/GPL terms and exceptions, IJG/BSD-style terms, and other component licenses. Node uses MIT plus bundled-component notices; tini uses MIT/Expat. Read the exact files and their per-file scopes before assigning license terms to an image.
 

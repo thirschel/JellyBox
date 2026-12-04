@@ -79,6 +79,6 @@ You can build the runtime packaging stage without compiling the application:
 docker build --target native-base --tag jellybox-native-base:local .
 ```
 
-This stage installs the pinned native packages and generates notices and an inventory. It does not contain the built application; use the `runtime` target or the root Compose file for a runnable Jellybox image.
+This builds the minimal runtime filesystem, checks Node and qpdf, and includes the notices and inventory from the packaging stage. It does not contain the built application; use the `runtime` target or the root Compose file for a runnable Jellybox image.
 
 Review the [runtime versions and notices](native-runtime.md#versions-and-package-pins) before changing the base image or package pins. Check the inventory from the image you plan to distribute, rather than assuming another build has the same dependency versions or size.
