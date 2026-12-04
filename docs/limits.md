@@ -12,6 +12,8 @@ Workers handle regex, line diff, browser files, CSV, images, and ZIP tasks. Each
 
 **Build-A-Tool** uses the same worker deadline for the entire recipe. A recipe accepts **1-20 steps**, at most **100,000 UTF-16 code units** of starting input, and at most **500,000 UTF-16 code units** of output from any step. An operation's own stricter limits still apply. The first failure stops the chain without a final result. You can save up to **50 tools** per browser profile, each with a name of at most **80 UTF-16 code units**, within a **256,000 UTF-16 code unit** serialized library limit.
 
+Debug mode keeps full outputs from completed steps in tab memory until the next run, cancellation, an edit to input or steps, navigation, or turning Debug off. This can retain up to **10,000,000 UTF-16 code units** across all 20 outputs. Runs without Debug retain only the final output.
+
 [Whitespace Visualizer](tools/whitespace-visualizer.md) accepts **20,000 input/source-output UTF-16 units**, **1,000 LF-delimited lines**, and **2,000 text/space/tab runs**, inclusive, on the main thread. It shows the full bounded view or an error. The textarea and run boundary normalize CRLF/CR to LF; source copy/download excludes annotations and cannot restore original file endings.
 
 [Browser file requirements](browser-files.md), [image processing](image-processing.md), [ZIP constraints](zip-format.md), and [native PDF limits](native-pdf.md) cover their own intake and memory budgets. Admission limits do not guarantee low peak memory.

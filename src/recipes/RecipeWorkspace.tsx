@@ -13,6 +13,14 @@ import { useRecipeWorker } from './useRecipeWorker'
 
 const operations = Object.values(RECIPE_OPERATIONS)
 
+function stepLabel(step: RecipeStep, index: number) {
+  return `Step ${index + 1}: ${RECIPE_OPERATIONS[step.operation].name}`
+}
+
+function TraceArrow() {
+  return <div className="recipe-trace-arrow" aria-hidden="true"><Icon name="arrow_forward" size={16} /></div>
+}
+
 function StepOptions({ step, onChange }: { step: RecipeStep; onChange: (next: RecipeStep) => void }) {
   switch (step.operation) {
     case 'case':
@@ -46,6 +54,7 @@ export function RecipeWorkspace({ initialRecipe, headingRef, onSave, onDelete }:
   const [entries, setEntries] = useState(() => initialRecipe?.steps.map((step, key) => ({ key, step })) ?? [])
   const nextKey = useRef(entries.length)
   const [input, setInput] = useState('')
+  const [debug, setDebug] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -58,7 +67,7 @@ export function RecipeWorkspace({ initialRecipe, headingRef, onSave, onDelete }:
   const deleteRef = useRef<HTMLButtonElement>(null)
   const cancelDeleteRef = useRef<HTMLButtonElement>(null)
   const revision = useRef(0)
-  const { state, run, cancel, reset } = useRecipeWorker()
+  const { state, trace, clearTrace, run, cancel, reset } = useRecipeWorker()
   const reorder = useRecipeReorder(moveStep)
   function invalidate() {
     revision.current += 1
@@ -72,6 +81,9 @@ export function RecipeWorkspace({ initialRecipe, headingRef, onSave, onDelete }:
   const runError = state.status === 'error' ? state : null
   const renderedRevision = revision.current
   const completed = state.status === 'complete' ? state.result : null
+  const failedIndex = runError?.stage ? Number(runError.stage.slice(5)) - 1 : -1
+  const failedStep = steps[failedIndex]
+  const debugTrace = debug && trace !== null && (completed !== null || (runError && (trace.length > 0 || failedStep))) ? trace : null
   const finalStep = steps.at(-1)
   const format = finalStep && RECIPE_OPERATIONS[finalStep.operation].format
   const result = useMemo(() => completed === null ? null : {
@@ -79,6 +91,11 @@ export function RecipeWorkspace({ initialRecipe, headingRef, onSave, onDelete }:
     message: `Completed ${entries.length} ${entries.length === 1 ? 'step' : 'steps'}.`,
   }, [completed, entries.length])
   const matches = operations.filter(({ name: label }) => label.toLowerCase().includes(query.trim().toLowerCase()))
+  const resultPanel = <ResultPanel result={result} busy={busy} glyph="{}" placeholder="Run the recipe to see its final output."
+    heading={debugTrace && finalStep ? `${stepLabel(finalStep, steps.length - 1)} | Final result` : undefined}
+    status={busy && state.stage !== 'starting' ? `Running step ${state.stage.slice(5)} of ${steps.length}...` : 'Starting local recipe worker...'}
+    downloadName={`jellybox-recipe.${format ?? 'txt'}`} contentType={`${format ? `application/${format}` : 'text/plain'};charset=utf-8`}
+    isCurrentResult={() => completed !== null && revision.current === renderedRevision && isCurrent()} />
 
   useEffect(() => { if (pickerOpen) searchRef.current?.focus() }, [pickerOpen])
   useEffect(() => { if (runError) errorRef.current?.focus() }, [runError])
@@ -146,6 +163,18 @@ export function RecipeWorkspace({ initialRecipe, headingRef, onSave, onDelete }:
           <input type="text" value={name} maxLength={RECIPE_NAME_LIMIT} autoComplete="off" placeholder="e.g. Clean up JSON"
             onChange={(event) => { setName(event.target.value); setNotice(null) }} />
         </label>
+        <div className="recipe-debug-bar">
+          <label className="checkbox">
+            <input type="checkbox" checked={debug} disabled={busy} aria-describedby="recipe-debug-hint" onChange={(event) => {
+              setDebug(event.target.checked)
+              clearTrace()
+            }} />
+            <span>Debug</span>
+          </label>
+          <p className="option-note" id="recipe-debug-hint">
+            {debug && !busy && debugTrace === null ? 'Run the recipe to see the full output of each step.' : 'Show the full text after each step.'}
+          </p>
+        </div>
         <div className="compact-actions recipe-save-actions">
           <button className="button" type="button" onClick={save} disabled={!name.trim() || !steps.length || !dirty}>Save tool</button>
           {saved && <button className="text-button" type="button" ref={deleteRef} aria-expanded={confirmDelete}
@@ -170,7 +199,7 @@ export function RecipeWorkspace({ initialRecipe, headingRef, onSave, onDelete }:
       event.preventDefault()
       if (busy || !steps.length || !isCurrent()) return
       invalidate()
-      run({ tool: 'recipe', input, steps })
+      run({ tool: 'recipe', input, steps, debug })
     }} onKeyDown={(event) => {
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault()
@@ -259,10 +288,33 @@ export function RecipeWorkspace({ initialRecipe, headingRef, onSave, onDelete }:
           </div>
         </section>
         {state.status === 'cancelled' && <p className="option-note" role="status">Run cancelled.</p>}
-        <ResultPanel result={result} busy={busy} glyph="{}" placeholder="Run the recipe to see its final output."
-          status={busy && state.stage !== 'starting' ? `Running step ${state.stage.slice(5)} of ${steps.length}...` : 'Starting local recipe worker...'}
-          downloadName={`jellybox-recipe.${format ?? 'txt'}`} contentType={`${format ? `application/${format}` : 'text/plain'};charset=utf-8`}
-          isCurrentResult={() => completed !== null && revision.current === renderedRevision && isCurrent()} />
+        <section className="recipe-output" aria-label="Recipe output">
+          {debugTrace !== null ? <ol className="recipe-trace" role="list" aria-label="Debug trace">
+            {debugTrace.map((text, index) => {
+              const entry = entries[index]
+              if (!entry) return null
+              const id = `recipe-trace-output-${entry.key}`
+              return <li key={entry.key}>
+                {index > 0 && <TraceArrow />}
+                <div className="editor-panel">
+                  <div className="editor-heading"><label htmlFor={id}>{stepLabel(entry.step, index)}</label></div>
+                  <textarea id={id} className="code-editor output-editor recipe-trace-text" value={text}
+                    readOnly rows={4} wrap="off" spellCheck={false} autoComplete="off" placeholder="This step produced no text." />
+                </div>
+              </li>
+            })}
+            <li>
+              {debugTrace.length > 0 && <TraceArrow />}
+              {runError ? <section className="editor-panel recipe-trace-failed" aria-label="Recipe stopped">
+                <div className="editor-heading">
+                  <span className="editor-label">{failedStep ? stepLabel(failedStep, failedIndex) : 'Recipe stopped'}</span>
+                  <strong>Failed</strong>
+                </div>
+                <p>No final output. {runError.message}</p>
+              </section> : resultPanel}
+            </li>
+          </ol> : resultPanel}
+        </section>
       </div>
     </form>
     <footer className="workspace-footer"><Icon name="shield" />

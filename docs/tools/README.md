@@ -12,6 +12,8 @@ Add supported text transforms to a recipe in the order you want them to run. The
 
 Drag a step by its handle, or use its **Move up** and **Move down** buttons. Press **Escape** or drop outside the list to cancel a drag. Reorder animations respect your reduced-motion setting.
 
+Turn on **Debug** below the tool name before running to see the full text after each step, in order. If a step fails, the trace keeps the completed outputs and marks where the recipe stopped. Turning Debug off clears intermediate outputs without clearing a successful final result.
+
 Select **Save tool** to keep the recipe and reopen it in the editor from **My Tools** on Home. File, image, server PDF, and secret-key operations are not recipe steps. See [recipe limits](../limits.md) and [what is saved](../privacy.md).
 
 ## Data
