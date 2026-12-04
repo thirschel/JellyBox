@@ -1,5 +1,5 @@
 export const CSV_TOOLS = [
-  { id: 'csv', name: 'CSV workspace', glyph: 'CSV', category: 'Data', description: 'Profile columns, filter, sort, and deduplicate local CSV or TSV. Preview a bounded table and download the complete result.', action: 'Preview' },
+  { id: 'csv', name: 'CSV workspace', glyph: 'CSV', category: 'Data', description: 'Profile columns, find duplicate source records, filter, sort, and deduplicate local CSV or TSV. Preview bounded tables and download complete results.', action: 'Preview' },
 ] as const
 
 export type CsvTool = typeof CSV_TOOLS[number]
