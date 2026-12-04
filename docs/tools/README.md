@@ -1,0 +1,93 @@
+# Tool reference
+
+Jellybox has **62 tools: 59 browser tools and 3 native PDF tools**. Browser tools process inputs in your tab; native PDF tools upload selected PDFs to this server after fresh consent.
+
+Each page describes supported behavior and limits. Read [shared limits](../limits.md), [file intake requirements](../browser-files.md), and [privacy](../privacy.md) for the common rules.
+
+## Data
+
+- [JSON](json.md)
+- [JSON key sorter](json-sort.md)
+- [JSON flatten / unflatten](json-flatten.md)
+- [JSON semantic diff](json-diff.md)
+- [JSON tree viewer](json-tree.md)
+- [XML formatter / validator](xml.md)
+- [JSON string escapes](json-string.md)
+- [JSON to CSV](json-csv.md)
+- [Base64](base64.md)
+- [Base32](base32.md)
+- [ROT13](rot13.md)
+- [Morse code](morse.md)
+- [UTF-8 hex](hex.md)
+- [UTF-8 binary](binary.md)
+- [UTF-8 decimal](decimal.md)
+- [UTF-8 octal](octal.md)
+- [URL components](url.md)
+- [URL parser](url-parser.md)
+- [Punycode / IDN inspector](idn.md)
+- [URL tracking cleaner](url-tracking.md)
+- [Query string](query-string.md)
+- [HTML entities](html-entities.md)
+- [Unicode escape converter](unicode-escapes.md)
+- [Unicode code-point inspector](code-points.md)
+- [Unicode normalization](unicode-normalization.md)
+- [SQL IN-clause generator](sql-in.md)
+- [SQL INSERT generator](sql-insert.md)
+- [Regex literal escape](regex-escape.md)
+- [Random strings](random-string.md)
+- [HMAC generator](hmac.md)
+- [Text hashing](hash.md)
+- [JWT decoder](jwt.md)
+- [YAML / JSON](yaml.md)
+- [Number base converter](number-base.md)
+- [ASCII reference](ascii.md)
+- [MIME / HTTP reference](mime-http.md)
+- [SemVer calculator](semver.md)
+- [chmod calculator](chmod.md)
+- [IPv4 / CIDR calculator](ipv4-cidr.md)
+- [CSV workspace](csv.md)
+
+## Text
+
+- [Text counts](counts.md)
+- [Case conversion](case.md)
+- [Text cleanup](cleanup.md)
+- [Regex tester](regex.md)
+- [Line diff](diff.md)
+
+## Generators
+
+- [UUID v4 / v7](uuid.md)
+- [Passwords](password.md)
+- [QR generator](qr.md)
+
+## Converters
+
+- [Unit converter](units.md)
+
+## Time
+
+- [Timestamps](timestamp.md)
+
+## Files
+
+- [File inspector](file-inspector.md)
+- [File checksum](file-checksum.md)
+- [ZIP creator](zip-create.md)
+- [ZIP extractor](zip-extract.md)
+
+## Images
+
+- [Image resize](image-resize.md)
+- [Image convert](image-convert.md)
+- [Image compress](image-compress.md)
+- [Image crop](image-crop.md)
+- [Image rotate](image-rotate.md)
+
+## Native PDF (server)
+
+- [PDF merge](pdf-merge.md)
+- [PDF extract](pdf-extract.md)
+- [PDF reorder](pdf-reorder.md)
+
+[Documentation](../README.md)
