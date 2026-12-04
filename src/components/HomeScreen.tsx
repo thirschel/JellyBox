@@ -6,10 +6,13 @@ import {
 import type { Category, Tool, ToolId } from '../tools/catalog'
 import { NATIVE_PDF_TOOLS } from '../native-pdf/catalog'
 import { Icon } from './Icon'
+import { SmartPaste } from '../smart-paste/SmartPaste'
+import type { PasteHandoff } from '../smart-paste/SmartPaste'
 
 export interface HomeScreenProps {
   favorites: readonly ToolId[]
   onToggleFavorite: (id: ToolId) => void
+  onOpenPaste: (paste: PasteHandoff) => void
   headingRef?: Ref<HTMLHeadingElement>
 }
 
@@ -90,7 +93,7 @@ function ToolCard({ tool, featured = false, favorite = false, onToggleFavorite }
   </article>
 }
 
-export function HomeScreen({ favorites, onToggleFavorite, headingRef }: HomeScreenProps) {
+export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRef }: HomeScreenProps) {
   const [query, setQuery] = useState('')
   const [suite, setSuite] = useState<Category | 'all'>('all')
   const [sort, setSort] = useState<'recommended' | 'name'>('recommended')
@@ -130,19 +133,7 @@ export function HomeScreen({ favorites, onToggleFavorite, headingRef }: HomeScre
           <span className="home-run-note"><Icon name="memory" size={16} />Browser tools run in this tab</span>
         </div>
       </div>
-      <div className="home-paste" role="group" aria-labelledby="home-paste-title" aria-describedby="home-paste-description">
-        <div className="home-paste-heading">
-          <span className="mono-label home-paste-title" id="home-paste-title">Smart paste router</span>
-          <span className="badge badge-soon">Soon</span>
-        </div>
-        <p className="home-tool-description" id="home-paste-description">Coming soon: paste JSON, CSV, or a JWT to jump to the matching workspace.</p>
-        <div className="home-paste-actions">
-          <button className="button primary" type="button" disabled aria-describedby="home-paste-description">
-            <Icon name="content_paste" />Paste payload
-          </button>
-          <button className="button" type="button" disabled aria-describedby="home-paste-description">Load sample</button>
-        </div>
-      </div>
+      <SmartPaste onOpen={onOpenPaste} />
     </section>
 
     <section className="home-section" aria-labelledby="home-featured-heading">

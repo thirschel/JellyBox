@@ -99,6 +99,8 @@
     gap: var(--space-sm);
   }
   .home-paste-title, .home-featured-label { color: var(--color-primary); }
+  .home-paste form { align-items: flex-end; }
+  .home-paste .field { flex: 1 1 12rem; min-width: 0; }
   .home-tool-card {
     display: flex;
     flex-direction: column;

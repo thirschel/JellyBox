@@ -21,8 +21,8 @@ function stageLabel(state: CsvProcessingState): string {
   }
 }
 
-export function CsvWorkspace({ tool }: { tool: CsvTool }) {
-  const [file, setFile] = useState<File | null>(null)
+export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile?: File }) {
+  const [file, setFile] = useState<File | null>(initialFile ?? null)
   const [settings, setSettings] = useState<CsvSettings>(DEFAULT_CSV_SETTINGS)
   const [headers, setHeaders] = useState<string[]>([])
   const [selectionError, setSelectionError] = useState('')

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createRef } from 'react'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CATEGORY_META, FEATURED_TOOL_IDS, QUICK_LAUNCH_TOOL_IDS, TOOLS } from '../tools/catalog'
@@ -20,7 +20,7 @@ function directoryNames() {
 describe('Home screen', () => {
   it('renders one focusable page heading and every real tool in catalog order', () => {
     const headingRef = createRef<HTMLHeadingElement>()
-    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} headingRef={headingRef} />)
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} headingRef={headingRef} />)
 
     const heading = screen.getByRole('heading', { level: 1, name: 'Browser workbench' })
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
@@ -34,7 +34,7 @@ describe('Home screen', () => {
   })
 
   it('links featured and quick-launch cards to their real workspaces', () => {
-    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} />)
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} />)
     const featured = within(screen.getByRole('region', { name: 'Featured tools' }))
     const quick = within(screen.getByRole('region', { name: 'Quick launch' }))
 
@@ -56,7 +56,7 @@ describe('Home screen', () => {
 
   it('filters by suite and restores all tools with the All chip', async () => {
     const user = userEvent.setup()
-    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} />)
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} />)
     const images = directory().getByRole('button', { name: CATEGORY_META.Images.label })
 
     await user.click(images)
@@ -73,7 +73,7 @@ describe('Home screen', () => {
 
   it('sorts A–Z without changing recommended catalog order', async () => {
     const user = userEvent.setup()
-    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} />)
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} />)
     const alphabetical = directory().getByRole('button', { name: 'A–Z' })
 
     await user.click(alphabetical)
@@ -87,7 +87,7 @@ describe('Home screen', () => {
 
   it('matches text case-insensitively and clears it with Escape', async () => {
     const user = userEvent.setup()
-    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} />)
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} />)
     const filter = directory().getByRole('searchbox', { name: `Filter ${TOOLS.length} tools` })
 
     await user.type(filter, '  jWt  ')
@@ -101,7 +101,7 @@ describe('Home screen', () => {
 
   it('offers an empty state and clears text, suite, and sorting together', async () => {
     const user = userEvent.setup()
-    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} />)
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} />)
     const filter = directory().getByRole('searchbox', { name: `Filter ${TOOLS.length} tools` })
 
     await user.click(directory().getByRole('button', { name: 'A–Z' }))
@@ -122,32 +122,42 @@ describe('Home screen', () => {
   it('calls the favorite callback and reflects the controlled favorite state', async () => {
     const user = userEvent.setup()
     const onToggleFavorite = vi.fn()
-    const { rerender } = render(<HomeScreen favorites={[]} onToggleFavorite={onToggleFavorite} />)
+    const { rerender } = render(<HomeScreen favorites={[]} onToggleFavorite={onToggleFavorite} onOpenPaste={vi.fn()} />)
     const add = directory().getByRole('button', { name: 'Add JSON to favorites' })
 
     expect(add.getAttribute('aria-pressed')).toBe('false')
     await user.click(add)
     expect(onToggleFavorite).toHaveBeenCalledExactlyOnceWith('json')
 
-    rerender(<HomeScreen favorites={['json']} onToggleFavorite={onToggleFavorite} />)
+    rerender(<HomeScreen favorites={['json']} onToggleFavorite={onToggleFavorite} onOpenPaste={vi.fn()} />)
     const remove = directory().getByRole('button', { name: 'Remove JSON from favorites' })
     expect(remove.getAttribute('aria-pressed')).toBe('true')
     await user.click(remove)
     expect(onToggleFavorite).toHaveBeenNthCalledWith(2, 'json')
   })
 
-  it('keeps Smart Paste Router and Most used placeholders disabled', async () => {
+  it('keeps the previous paste when the clipboard has a file instead of plain text', () => {
+    const onOpenPaste = vi.fn()
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={onOpenPaste} />)
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Smart paste router' })
+    fireEvent.paste(box, { clipboardData: { files: [], getData: () => 'Ada,Grace' } })
+    fireEvent.paste(box, { clipboardData: { files: [new File([''], 'note.txt')], getData: () => '' } })
+    expect(screen.getByRole('alert').textContent).toContain('plain text')
+    expect(box.value).toBe('Ada,Grace')
+    expect(onOpenPaste).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear paste' }))
+    expect(box.value).toBe('')
+    expect(document.activeElement).toBe(box)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps the Most used placeholder disabled', async () => {
     const user = userEvent.setup()
-    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} />)
-    const paste = screen.getByRole('button', { name: 'Paste payload' })
-    const sample = screen.getByRole('button', { name: 'Load sample' })
+    render(<HomeScreen favorites={[]} onToggleFavorite={vi.fn()} onOpenPaste={vi.fn()} />)
     const mostUsed = directory().getByRole('button', { name: 'Most used, coming soon' })
 
-    for (const button of [paste, sample, mostUsed]) {
-      expect((button as HTMLButtonElement).disabled).toBe(true)
-      await user.click(button)
-    }
-    expect(screen.getByText('Coming soon: paste JSON, CSV, or a JWT to jump to the matching workspace.')).toBeDefined()
+    expect((mostUsed as HTMLButtonElement).disabled).toBe(true)
+    await user.click(mostUsed)
     expect(mostUsed.getAttribute('aria-pressed')).toBe('false')
     expect(directory().getByRole('button', { name: 'Recommended' }).getAttribute('aria-pressed')).toBe('true')
     expect(directoryNames()).toEqual(TOOLS.map((tool) => tool.name))

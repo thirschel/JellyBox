@@ -7,12 +7,20 @@ import { useWorkspaceNavigation } from '../navigation'
 import { Icon } from './Icon'
 import { ToolControls } from './ToolControls'
 import { ResultPanel } from './ResultPanel'
+import type { TextPaste } from '../smart-paste/SmartPaste'
 
-export function ToolWorkspace({ tool }: { tool: TextTool }) {
-  const [input, setInput] = useState('')
+export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
+  tool: TextTool
+  initialPaste?: TextPaste
+  onOpenCsvAlternative?: (text: string) => void
+}) {
+  const [input, setInput] = useState(initialPaste?.text ?? '')
+  const [pasteError, setPasteError] = useState(initialPaste?.error ?? '')
+  const [alternative, setAlternative] = useState(initialPaste?.alternative)
   const [settings, setSettings] = useState<ToolSettings>(DEFAULT_SETTINGS)
   const [completed, setCompleted] = useState<{ result: ToolResult; revision: number } | null>(null)
-  const [error, setError] = useState('')
+  const [runError, setError] = useState('')
+  const error = runError || pasteError
   const [busy, setBusy] = useState(false)
   const revision = useRef(0)
   const formRef = useRef<HTMLFormElement>(null)
@@ -36,6 +44,8 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
 
   function changeInput(value: string) {
     invalidate()
+    setPasteError('')
+    setAlternative(undefined)
     setInput(value)
   }
 
@@ -56,6 +66,7 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
     if (busy) return
     const currentRevision = ++revision.current
     setCompleted(null)
+    setPasteError('')
     setError('')
     setBusy(true)
     try {
@@ -124,6 +135,7 @@ export function ToolWorkspace({ tool }: { tool: TextTool }) {
           />
           <div className="editor-footer">
             <span className="input-length">{input.length.toLocaleString()} code units</span>
+            {alternative && onOpenCsvAlternative && <button className="text-button" type="button" onClick={() => onOpenCsvAlternative(input)}>Open in JSON to CSV</button>}
             {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
             <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow_forward" /></button>
           </div>

@@ -5,6 +5,7 @@ import { loadPreferences, savePreferences } from './preferences'
 import { Icon } from './components/Icon'
 import { BrandMark } from './components/BrandMark'
 import { HomeScreen } from './components/HomeScreen'
+import type { PasteHandoff } from './smart-paste/SmartPaste'
 import { ToolWorkspace } from './components/ToolWorkspace'
 import { FileWorkspace } from './components/FileWorkspace'
 import { isFileTool } from './files/catalog'
@@ -30,7 +31,8 @@ function activeRoute() {
 }
 
 export default function App() {
-  const [route, setRoute] = useState(activeRoute)
+  const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff }>(activeRoute)
+  const pendingPaste = useRef<PasteHandoff | null>(null)
   const { home: isHome, tool } = route
   const [query, setQuery] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
@@ -55,9 +57,14 @@ export default function App() {
 
   useEffect(() => () => window.cancelAnimationFrame(focusFrame.current), [])
 
+  // The keyed workspace owns its input after mounting; keep no shell copy for Back or Clear.
+  useEffect(() => {
+    if (route.paste) setRoute((current) => current === route ? { home: route.home, tool: route.tool } : current)
+  }, [route])
+
   useEffect(() => {
     setExpandedSuites(normalizedQuery || favoritesOnly ? CATEGORIES : route.tool ? [route.tool.category] : [])
-  }, [route, normalizedQuery, favoritesOnly])
+  }, [route.tool, normalizedQuery, favoritesOnly])
 
   useEffect(() => {
     document.documentElement.dataset.theme = preferences.theme
@@ -90,6 +97,11 @@ export default function App() {
     }))
   }
 
+  function openPaste(paste: PasteHandoff) {
+    pendingPaste.current = paste
+    window.location.hash = paste.tool
+  }
+
   const visibleTools = TOOLS.filter((item) =>
     (!favoritesOnly || preferences.favorites.includes(item.id))
     && `${item.name} ${item.description} ${item.category} ${CATEGORY_META[item.category].label}`.toLowerCase().includes(normalizedQuery))
@@ -101,7 +113,11 @@ export default function App() {
 
   return (
     <WorkspaceNavigationProvider onNavigate={() => {
-      setRoute(activeRoute())
+      const next = activeRoute()
+      const paste = pendingPaste.current
+      pendingPaste.current = null
+      setRoute((current) => paste && paste.tool === next.tool?.id ? { ...next, paste }
+        : current.home === next.home && current.tool === next.tool ? current : next)
       setNavigationOpen(false)
       window.cancelAnimationFrame(focusFrame.current)
       focusFrame.current = window.requestAnimationFrame(() => headingRef.current?.focus())
@@ -198,7 +214,7 @@ export default function App() {
             {nativeCleanup.olderUnconfirmed && <p>Earlier PDF cleanup also remains unconfirmed. <button className="text-button" type="button" onClick={() => setNativeCleanup((previous) => ({ ...previous, olderUnconfirmed: false }))}>Dismiss earlier notices</button></p>}
           </section>}
 
-          {isHome ? <HomeScreen favorites={preferences.favorites} onToggleFavorite={toggleFavorite} headingRef={headingRef} /> : tool ? <div className="workspace">
+          {isHome ? <HomeScreen favorites={preferences.favorites} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste} headingRef={headingRef} /> : tool ? <div className="workspace">
             <header className="workspace-heading">
               <div className="workspace-heading-top">
                 <span className="badge workspace-suite">{CATEGORY_META[tool.category].label}</span>
@@ -214,10 +230,11 @@ export default function App() {
             {isNativePdfTool(tool) ? <NativePdfWorkspace tool={tool} reportCleanup={reportNativeCleanup} key={tool.id} />
               : isFileTool(tool) ? <FileWorkspace tool={tool} key={tool.id} />
               : isImageTool(tool) ? <ImageWorkspace tool={tool} key={tool.id} />
-                : isCsvTool(tool) ? <CsvWorkspace tool={tool} key={tool.id} />
+                : isCsvTool(tool) ? <CsvWorkspace tool={tool} initialFile={route.paste?.tool === 'csv' ? route.paste.file : undefined} key={tool.id} />
                   : isTextLabTool(tool) ? <TextLabWorkspace tool={tool} key={tool.id} />
                     : isArchiveTool(tool) ? <ArchiveWorkspace tool={tool} key={tool.id} />
-                      : <ToolWorkspace tool={tool} key={tool.id} />}
+                      : <ToolWorkspace tool={tool} key={tool.id} initialPaste={route.paste?.tool === tool.id ? route.paste : undefined}
+                        onOpenCsvAlternative={(text) => openPaste({ tool: 'json-csv', text })} />}
             <footer className="workspace-footer">
               <Icon name="shield" />
               <p>{nativeTool

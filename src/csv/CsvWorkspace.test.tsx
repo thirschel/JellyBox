@@ -98,6 +98,20 @@ function openCsv() {
   return render(<App />)
 }
 
+it('stages pasted CSV as exact UTF-8 bytes and waits for Preview before starting a worker', async () => {
+  const text = 'name,score\r\n"Lovelace, Ada",09\r\n'
+  window.history.replaceState(null, '', '/#home')
+  render(<App />)
+  fireEvent.paste(screen.getByRole('textbox', { name: 'Smart paste router' }), {
+    clipboardData: { files: [], getData: () => text },
+  })
+  expect(await screen.findByText('pasted.csv')).toBeTruthy()
+  expect(TestWorker.instances).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const request = lastWorker().request
+  expect(await request.file.text()).toBe(text)
+})
+
 function toolLink(name: string) {
   screen.getByRole('navigation', { name: 'Tool suites' })
     .querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]').forEach((button) => fireEvent.click(button))

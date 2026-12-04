@@ -10,6 +10,7 @@ import * as catalog from './tools/catalog'
 import * as qrTools from './tools/qr'
 import { encodeBase64 } from './tools/text'
 import { loadPreferences, PREFERENCES_KEY, savePreferences } from './preferences'
+import { MAX_PASTE_INSPECTION_UNITS } from './smart-paste/classify'
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
@@ -172,6 +173,79 @@ describe('shell navigation', () => {
     expect(main.getByRole('link', { name: 'Back to Home' }).getAttribute('href')).toBe('#home')
     expect(main.getByRole('link', { name: 'Open JSON workspace' }).getAttribute('href')).toBe('#json')
     expect(document.title).toBe('Tool not found | Jellybox')
+  })
+})
+
+describe('Home Smart Paste', () => {
+  function paste(value: string) {
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Smart paste router' }), {
+      clipboardData: { files: [], getData: (type: string) => type === 'text/plain' ? value : '' },
+    })
+  }
+
+  it('hands off the original to JSON and its CSV alternative without running either tool or replaying the paste', async () => {
+    const user = userEvent.setup()
+    const value = '  [{"private":"Ada","n":-0}]  '
+    render(<App />)
+    paste(value)
+    const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
+    expect(input.value).toBe(value)
+    expect(window.location.hash).toBe('#json')
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Open in JSON to CSV' }))
+    await screen.findByRole('heading', { name: 'JSON to CSV', level: 1 })
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' }).value).toBe(value)
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    expect(window.location.hash).toBe('#json-csv')
+    expect(JSON.stringify(window.history.state ?? null)).not.toContain('private')
+    expect(JSON.stringify(window.localStorage)).not.toContain('private')
+    expect(window.sessionStorage.length).toBe(0)
+    act(() => window.history.back())
+    await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' }).value).toBe('')
+  })
+
+  it('shows a malformed JSON diagnostic and clears it when the user corrects the paste', async () => {
+    render(<App />)
+    paste('{"name":"Ada",}')
+    expect((await screen.findByRole('alert')).textContent).toBeTruthy()
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
+    expect(input.value).toBe('{"name":"Ada",}')
+    fireEvent.change(input, { target: { value: '{"name":"Ada"}' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('leaves normal paste alone and waits for a choice on ambiguous input', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Find a tool' })
+    await user.click(search)
+    await user.paste('{"n":1}')
+    expect(search.value).toBe('{"n":1}')
+    paste('1700000000')
+    const router = within(screen.getByRole('region', { name: 'Smart paste router' }))
+    expect(router.getByRole('button', { name: 'Open JSON' })).toBeTruthy()
+    await user.click(router.getByRole('button', { name: 'Open Timestamp converter' }))
+    await screen.findByRole('heading', { name: 'Timestamp converter', level: 1 })
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
+    expect(input.value).toBe('1700000000')
+    await user.click(input)
+    await user.paste('{"n":2}')
+    expect(window.location.hash).toBe('#timestamp')
+  })
+
+  it.each(['a private note', 'x'.repeat(MAX_PASTE_INSPECTION_UNITS + 1)])('retains the entire unmatched or oversized input for manual handoff', async (value) => {
+    render(<App />)
+    paste(value)
+    const router = within(screen.getByRole('region', { name: 'Smart paste router' }))
+    expect(router.getByRole('status').textContent).toBeTruthy()
+    expect(router.getByRole<HTMLTextAreaElement>('textbox').value).toBe(value)
+    const picker = router.getByLabelText('Choose a local tool')
+    expect(within(picker).queryByRole('option', { name: 'PDF merge' })).toBeNull()
+    fireEvent.change(picker, { target: { value: 'counts' } })
+    fireEvent.click(router.getByRole('button', { name: 'Open with paste' }))
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })).value).toBe(value)
+    expect(window.location.hash).toBe('#counts')
   })
 })
 

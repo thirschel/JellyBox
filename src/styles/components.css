@@ -247,7 +247,7 @@
     line-height: var(--leading-label-lg);
     font-weight: var(--weight-label-lg);
   }
-  .field select, .field input, .alphabet-field textarea {
+  .field select, .field input, .alphabet-field textarea, .paste-input {
     min-width: 0;
     max-width: 100%;
     min-height: 40px;
@@ -271,13 +271,13 @@
     background-size: 4px 4px;
     background-repeat: no-repeat;
   }
-  .field :where(select, input, textarea):focus-visible {
+  .field :where(select, input, textarea):focus-visible, .paste-input:focus-visible {
     border-color: var(--color-primary);
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
   .field :disabled { cursor: not-allowed; opacity: .48; }
-  .alphabet-field textarea { resize: vertical; font-family: var(--font-mono); }
+  .alphabet-field textarea, .paste-input { resize: vertical; font-family: var(--font-mono); }
   .number-field { min-width: 110px; width: 110px; }
   .number-field input { width: 100%; }
 
