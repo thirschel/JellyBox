@@ -29,7 +29,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
   const [headers, setHeaders] = useState<string[]>([])
   const [selectionError, setSelectionError] = useState('')
   const [notice, setNotice] = useState('')
-  const pendingExport = useRef<{ format: 'csv' | 'json'; revision: number } | null>(null)
+  const pendingExport = useRef<{ format: 'csv' | 'tsv' | 'json'; revision: number } | null>(null)
   const revision = useRef(0)
   const errorRef = useRef<HTMLParagraphElement>(null)
   const { state, run, cancel, reset } = useCsvWorker()
@@ -105,7 +105,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
       return
     }
     invalidate()
-    const format = action === 'export-csv' ? 'csv' : action === 'export-json' ? 'json' : null
+    const format = action === 'export-csv' ? 'csv' : action === 'export-tsv' ? 'tsv' : action === 'export-json' ? 'json' : null
     pendingExport.current = format ? { format, revision: revision.current } : null
     run({ tool: 'csv', file, action, settings })
   }
@@ -218,6 +218,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
         <span className="editor-label">Preview</span>
         <div className="compact-actions">
           <button className="text-button icon-text" type="button" disabled={!result || busy || Boolean(capabilityError)} onClick={() => perform('export-csv')}><Icon name="download" />Download CSV</button>
+          <button className="text-button icon-text" type="button" disabled={!result || busy || Boolean(capabilityError)} onClick={() => perform('export-tsv')}><Icon name="download" />Download TSV</button>
           <button className="text-button icon-text" type="button" disabled={!result || busy || Boolean(capabilityError)} onClick={() => perform('export-json')}><Icon name="download" />Download JSON</button>
         </div>
       </div>
@@ -235,7 +236,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
             <tbody>{result.preview.rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column}><bdi>{cell}</bdi></td>)}</tr>)}</tbody>
           </table>
         </div>
-        {result.counts.outputRows === 0 && <p className="result-message">No output rows. CSV downloads contain the header; JSON downloads contain an empty array.</p>}
+        {result.counts.outputRows === 0 && <p className="result-message">No output rows. CSV and TSV downloads contain the header; JSON downloads contain an empty array.</p>}
       </> : <div className="result-placeholder" role="status">
         <span className="placeholder-glyph" aria-hidden="true">{tool.glyph}</span>
         <strong>{busy ? stageLabel(state) : 'No preview yet'}</strong>
@@ -244,10 +245,10 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
       {state.status === 'cancelled' && <p className="action-notice" role="status">Cancelled. The worker stopped and discarded its result. Select Preview to run again.</p>}
       {notice && <p className="action-notice" role="status">{notice}</p>}
       <div className="csv-export-options">
-        <p className="csv-help">Spreadsheet apps may run CSV values as formulas. Downloads preserve raw values by default; open only data you trust.</p>
+        <p className="csv-help">Spreadsheet apps may run CSV/TSV values as formulas. Downloads preserve raw values by default; open only data you trust.</p>
         <label className="checkbox"><input type="checkbox" checked={settings.escapeFormulas} onChange={(event) => update({
           ...settings, escapeFormulas: event.target.checked,
-        })} />Prefix formula-like fields with an apostrophe in CSV downloads</label>
+        })} />Prefix formula-like fields with an apostrophe in CSV/TSV downloads</label>
         <p className="csv-help">Opt-in prefixing covers headers and cells starting with =, +, -, @, tab, or CR; header collisions fail the export. It does not guarantee spreadsheet safety. JSON values stay unchanged.</p>
       </div>
     </section>
@@ -255,7 +256,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
     <details className="csv-limits">
       <summary>CSV limits and format rules</summary>
       <p>One file up to 16 MiB. At most 100,000 data rows, 200 columns, and 1,000,000 data cells. Headers: up to 256 UTF-16 code units; cells and filter substring: up to 16,384. Each run has a 30-second limit. Full downloads: up to 32 MiB.</p>
-      <p>Preview: up to 100 data rows and 2,000 rendered cells including headers. Only preview values shorten to 256 code units. CSV downloads use comma separators, quoted fields, and CRLF row endings. JSON downloads contain objects with string values.</p>
+      <p>Preview: up to 100 data rows and 2,000 rendered cells including headers. Only preview values shorten to 256 code units. Download CSV uses commas; Download TSV uses tabs, regardless of the input separator. Both quote all fields and use CRLF row endings. JSON downloads contain objects with string values.</p>
       <p>Use consistent CRLF, LF, or CR record endings. Quoted headers and cells preserve embedded newlines. Blank records are not skipped. One final terminator ends the last row; extra blank records contain one empty cell and must match the header width. Error row numbers count CSV records, including the header, rather than physical lines inside quotes. New files reset transforms and selected columns; separator changes reset selected columns.</p>
     </details>
   </form>

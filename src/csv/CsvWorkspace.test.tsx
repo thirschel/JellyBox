@@ -98,6 +98,16 @@ function lastWorker() {
 
 const csvFile = () => new File(['id,value\n001,private-value-4739'], 'private-csv-4739.csv', { type: 'text/csv' })
 
+function delimitedExport(format: 'csv' | 'tsv'): CsvResult {
+  const delimiter = format === 'tsv' ? '\t' : ','
+  return {
+    ...preview(), kind: 'export', format, filename: `jellybox-csv.${format}`,
+    blob: new Blob([`"id"${delimiter}"value"\r\n"001"${delimiter}"old"\r\n`], {
+      type: format === 'tsv' ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8',
+    }),
+  }
+}
+
 function openCsv() {
   window.history.replaceState(null, '', '/#csv')
   return render(<App />)
@@ -230,7 +240,7 @@ describe('CSV workspace controls, downloads and privacy', () => {
     expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
     expect(screen.getByText(/Showing 1 of 1 output rows.*4 rendered cells/)).toBeTruthy()
     expect(lastWorker().terminate).toHaveBeenCalledOnce()
-    expect(screen.getByText(/Spreadsheet apps may run CSV values as formulas/)).toBeTruthy()
+    expect(screen.getByText(/Spreadsheet apps may run CSV\/TSV values as formulas/)).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Prefix formula-like fields/ }).checked).toBe(false)
   })
 
@@ -336,20 +346,69 @@ describe('CSV workspace controls, downloads and privacy', () => {
     expect(screen.queryByText(/Download requested/)).toBeNull()
   })
 
-  it('does not download an export that finishes after re-selection, and stops work on navigation', async () => {
+  it('requests TSV independently of the input separator, checks the returned format and never downloads a mismatched Blob', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download TSV' }).disabled).toBe(true)
+    await showPreview(user)
+    expect(TestWorker.instances).toHaveLength(1)
+    expect(createUrl).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Download TSV' }))
+    expect(lastWorker().request.action).toBe('export-tsv')
+    expect(lastWorker().request.settings.delimiter).toBe(',')
+    act(() => lastWorker().finish(delimitedExport('csv')))
+    expect(screen.getByRole('alert').textContent).toContain('wrong download format')
+    expect(createUrl).not.toHaveBeenCalled()
+  })
+
+  it('downloads the complete TSV Blob with its typed extension and releases its URL on option changes', async () => {
+    const user = userEvent.setup()
+    const filenames: string[] = []
+    vi.mocked(HTMLAnchorElement.prototype.click).mockImplementation(function (this: HTMLAnchorElement) {
+      filenames.push(this.download)
+    })
+    openCsv()
+    await showPreview(user)
+    await user.click(screen.getByRole('button', { name: 'Download TSV' }))
+    const result = delimitedExport('tsv')
+    if (result.kind !== 'export') throw new Error('Expected export metadata')
+    act(() => lastWorker().finish(result))
+    expect(createUrl).toHaveBeenCalledExactlyOnceWith(result.blob)
+    expect(filenames).toEqual(['jellybox-csv.tsv'])
+    expect(screen.getByText(/Download requested for all 1 output rows/)).toBeTruthy()
+    await user.type(screen.getByRole('textbox', { name: 'Contains substring' }), 'new')
+    expect(revokeUrl).toHaveBeenCalledWith('blob:csv-owned')
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it.each(['csv', 'tsv'] as const)('does not download a late %s export after cancellation', async (format) => {
     const user = userEvent.setup()
     openCsv()
     await showPreview(user)
-    await user.click(screen.getByRole('button', { name: 'Download CSV' }))
+    await user.click(screen.getByRole('button', { name: `Download ${format.toUpperCase()}` }))
+    const worker = lastWorker()
+    const queued = worker.onmessage
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(worker.terminate).toHaveBeenCalledOnce()
+    act(() => queued?.(new MessageEvent('message', { data: {
+      id: worker.request.id, tool: 'csv', kind: 'result', result: delimitedExport(format),
+    } })))
+    expect(createUrl).not.toHaveBeenCalled()
+    expect(screen.getByText(/Cancelled. The worker stopped/)).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it.each(['csv', 'tsv'] as const)('does not download a %s export that finishes after re-selection, and stops work on navigation', async (format) => {
+    const user = userEvent.setup()
+    openCsv()
+    await showPreview(user)
+    await user.click(screen.getByRole('button', { name: `Download ${format.toUpperCase()}` }))
     const old = lastWorker()
     const queued = old.onmessage
     await user.upload(screen.getByLabelText('Open local file'), csvFile())
     expect(old.terminate).toHaveBeenCalledOnce()
     act(() => queued?.(new MessageEvent('message', { data: {
-      id: old.request.id, tool: 'csv', kind: 'result', result: {
-        ...preview(), kind: 'export', format: 'csv', filename: 'jellybox-csv.csv',
-        blob: new Blob(['"id","value"\r\n"001","old"\r\n'], { type: 'text/csv;charset=utf-8' }),
-      },
+      id: old.request.id, tool: 'csv', kind: 'result', result: delimitedExport(format),
     } })))
     expect(createUrl).not.toHaveBeenCalled()
     expect(screen.queryByRole('table')).toBeNull()
@@ -361,16 +420,13 @@ describe('CSV workspace controls, downloads and privacy', () => {
     expect(createUrl).not.toHaveBeenCalled()
   })
 
-  it('rejects a completed export render invalidated before its queued React effect', async () => {
+  it.each(['csv', 'tsv'] as const)('rejects a completed %s export render invalidated before its queued React effect', async (format) => {
     const user = userEvent.setup()
     openCsv()
     await showPreview(user)
-    await user.click(screen.getByRole('button', { name: 'Download CSV' }))
+    await user.click(screen.getByRole('button', { name: `Download ${format.toUpperCase()}` }))
     race.replaceBeforeEffects = true
-    act(() => lastWorker().finish({
-      ...preview(), kind: 'export', format: 'csv', filename: 'jellybox-csv.csv',
-      blob: new Blob(['"id","value"\r\n"001","old"\r\n'], { type: 'text/csv;charset=utf-8' }),
-    }))
+    act(() => lastWorker().finish(delimitedExport(format)))
     expect(screen.getByText('replacement.csv')).toBeTruthy()
     expect(createUrl).not.toHaveBeenCalled()
     expect(screen.queryByRole('table')).toBeNull()
@@ -378,16 +434,20 @@ describe('CSV workspace controls, downloads and privacy', () => {
     expect(screen.queryAllByRole('option', { name: '2: value' })).toHaveLength(0)
   })
 
-  it.each(['navigate', 'prevent', 'prevent-and-replace'] as const)('preserves queued-export ordering when a layout effect triggers %s', async (kind) => {
+  it.each((['csv', 'tsv'] as const).flatMap((format) => (['navigate', 'prevent', 'prevent-and-replace'] as const).map((kind) => ({
+    format, kind,
+  }))))('preserves queued $format export ordering when a layout effect triggers $kind', async ({ format, kind }) => {
     const user = userEvent.setup()
     openCsv()
     await showPreview(user)
-    await user.click(screen.getByRole('button', { name: 'Download CSV' }))
+    await user.click(screen.getByRole('button', { name: `Download ${format.toUpperCase()}` }))
     race.navigateBeforeEffects = true
     race.cancelNavigation = kind !== 'navigate'
     race.replaceOnCancel = kind === 'prevent-and-replace'
-    const blob = new Blob(['"id","value"\r\n"001","old"\r\n'], { type: 'text/csv;charset=utf-8' })
-    act(() => lastWorker().finish({ ...preview(), kind: 'export', format: 'csv', filename: 'jellybox-csv.csv', blob }))
+    const result = delimitedExport(format)
+    if (result.kind !== 'export') throw new Error('Expected export metadata')
+    const { blob } = result
+    act(() => lastWorker().finish(result))
     expect(createUrl).not.toHaveBeenCalled()
     if (kind === 'navigate') {
       await screen.findByRole('heading', { name: 'JSON', level: 1 })

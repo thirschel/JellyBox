@@ -49,6 +49,7 @@ describe('strict, string-preserving CSV and TSV parsing', () => {
     const data = parse('id,value\r\n')
     expect(data).toEqual({ headers: ['id', 'value'], rows: [] })
     expect(await exportCsv(data, false).text()).toBe('"id","value"\r\n')
+    expect(await exportCsv(data, false, '\t').text()).toBe('"id"\t"value"\r\n')
     expect(await exportJson(data).text()).toBe('[]')
   })
 
@@ -221,7 +222,7 @@ describe('read-only full-source column profiling', () => {
 
   it.each(['001', 'absent'])('profiles source rows before filter %j, deduplication and sorting for previews and unchanged exports', async (query) => {
     const file = new File(['id,value\n002,\n001, \n001, \n003,keep\n004,'], 'source.csv')
-    for (const action of ['preview', 'export-csv', 'export-json'] as const) {
+    for (const action of ['preview', 'export-csv', 'export-tsv', 'export-json'] as const) {
       const result = await processCsv({
         tool: 'csv', file, action, settings: settings({
           filter: { column: 0, query, caseSensitive: true },
@@ -238,9 +239,10 @@ describe('read-only full-source column profiling', () => {
       })
       expect(result.preview.rows).toEqual(query === '001' ? [['001', ' ']] : [])
       if (result.kind === 'export') {
-        expect(await result.blob.text()).toBe(result.format === 'csv'
-          ? `"id","value"\r\n${query === '001' ? '"001"," "\r\n' : ''}`
-          : query === '001' ? '[{"id":"001","value":" "}]' : '[]')
+        const delimiter = result.format === 'tsv' ? '\t' : ','
+        expect(await result.blob.text()).toBe(result.format === 'json'
+          ? query === '001' ? '[{"id":"001","value":" "}]' : '[]'
+          : `"id"${delimiter}"value"\r\n${query === '001' ? `"001"${delimiter}" "\r\n` : ''}`)
       }
     }
   })
@@ -317,13 +319,17 @@ describe('bounded previews and complete local exports', () => {
     const file = new File([`id,value\n${records.map(({ id, value }) => `${id},${value}`).join('\n')}`], 'synthetic.csv')
     const operation = { tool: 'csv', file, settings: settings() } as const
     const csv = await processCsv({ ...operation, action: 'export-csv' }, vi.fn())
+    const tsv = await processCsv({ ...operation, action: 'export-tsv' }, vi.fn())
     const json = await processCsv({ ...operation, action: 'export-json' }, vi.fn())
-    if (csv.kind !== 'export' || json.kind !== 'export') throw new Error('Expected full export Blobs')
+    if (csv.kind !== 'export' || tsv.kind !== 'export' || json.kind !== 'export') throw new Error('Expected full export Blobs')
     expect(csv.preview.rows).toHaveLength(100)
     expect(csv.counts.outputRows).toBe(150)
     expect(csv.filename).toBe('jellybox-csv.csv')
     expect(csv.blob.type).toBe('text/csv;charset=utf-8')
     expect(await csv.blob.text()).toBe(`"id","value"\r\n${records.map(({ id, value }) => `"${id}","${value}"\r\n`).join('')}`)
+    expect(tsv.filename).toBe('jellybox-csv.tsv')
+    expect(tsv.blob.type).toBe('text/tab-separated-values;charset=utf-8')
+    expect(await tsv.blob.text()).toBe(`"id"\t"value"\r\n${records.map(({ id, value }) => `"${id}"\t"${value}"\r\n`).join('')}`)
     expect(json.filename).toBe('jellybox-csv.json')
     expect(json.blob.type).toBe('application/json;charset=utf-8')
     expect(JSON.parse(await json.blob.text())).toEqual(records)
@@ -336,12 +342,61 @@ describe('bounded previews and complete local exports', () => {
     expect(parse(await exportCsv(data, false).text())).toEqual(data)
   })
 
-  it('keeps formula-like headers and cells raw by default and changes only explicitly escaped CSV exports', async () => {
+  it.each([',', '\t'] as const)('exports explicit TSV independently of input %j, preserving quoted tabs, quotes, CRLF, BOM data and strings', async (delimiter) => {
+    const data = {
+      headers: ['\uFEFFid', 'tab\theader', 'quote"header', 'line\r\nheader', 'empty', 'kind'],
+      rows: [
+        ['00001', 'left\tright', '"quoted"', 'line1\r\nline2', '', 'null'],
+        ['900719925474099312345', '\uFEFF', 'false', ' \t ', '', '001'],
+      ],
+    }
+    const source = `\uFEFF${[data.headers, ...data.rows].map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(delimiter)).join('\r\n')}\r\n`
+    const result = await processCsv({
+      tool: 'csv', file: new File([source], 'misleading.json', { type: 'application/json' }),
+      action: 'export-tsv', settings: settings({ delimiter }),
+    }, vi.fn())
+    if (result.kind !== 'export') throw new Error('Expected a TSV export')
+    const expected = '"\uFEFFid"\t"tab\theader"\t"quote""header"\t"line\r\nheader"\t"empty"\t"kind"\r\n'
+      + '"00001"\t"left\tright"\t"""quoted"""\t"line1\r\nline2"\t""\t"null"\r\n'
+      + '"900719925474099312345"\t"\uFEFF"\t"false"\t" \t "\t""\t"001"\r\n'
+    expect(result.format).toBe('tsv')
+    expect(result.filename).toBe('jellybox-csv.tsv')
+    expect(result.blob.type).toBe('text/tab-separated-values;charset=utf-8')
+    expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(encode(expected))
+    expect(parse(await result.blob.text(), '\t')).toEqual(data)
+  })
+
+  it('exports the complete filtered, deduplicated and sorted TSV beyond both preview budgets without clipping values or the source profile', async () => {
+    const headers = ['id', 'group', 'note', ...Array.from({ length: 17 }, (_, index) => `c${index}`)]
+    const rows = Array.from({ length: 150 }, (_, index) => [
+      String(index).padStart(5, '0'), index < 10 ? 'drop' : 'keep',
+      index === 149 ? `\t"quoted"\r\n${'z'.repeat(500)}` : `value-${index}`, ...Array<string>(17).fill(''),
+    ])
+    const sourceRows = [...rows, rows[42]!]
+    const line = (row: string[], delimiter: string) => `${row.map((value) => `"${value.replaceAll('"', '""')}"`).join(delimiter)}\r\n`
+    const file = new File([[headers, ...sourceRows].map((row) => line(row, ',')).join('')], 'filtered.csv')
+    const result = await processCsv({
+      tool: 'csv', file, action: 'export-tsv', settings: settings({
+        filter: { column: 1, query: 'keep', caseSensitive: true },
+        deduplicate: true, sort: { column: 0, direction: 'desc' },
+      }),
+    }, vi.fn())
+    if (result.kind !== 'export') throw new Error('Expected a TSV export')
+    expect(result.counts).toEqual({ sourceRows: 151, matchedRows: 141, duplicatesRemoved: 1, outputRows: 140 })
+    expect(result.sourceProfile[19]).toEqual({ empty: 151, nonempty: 0, whitespaceOnly: 0 })
+    expect(result.preview.rows).toHaveLength(99)
+    expect(result.preview.renderedCells).toBe(MAX_PREVIEW_CELLS)
+    expect(result.preview.truncatedCells).toBe(1)
+    expect(result.preview.rows[0]![2]).not.toBe(rows[149]![2])
+    expect(await result.blob.text()).toBe([headers, ...rows.slice(10).reverse()].map((row) => line(row, '\t')).join(''))
+  })
+
+  it.each([',', '\t'] as const)('keeps formula-like headers and cells raw and changes only explicitly escaped %j exports', async (delimiter) => {
     const data = parse('"=header",value\n=1+1,+2\n-3,@name\n"\tformula","\rformula"\n  =spaced,plain')
-    const raw = await exportCsv(data, false).text()
-    const escaped = await exportCsv(data, true).text()
-    expect(raw).toBe('"=header","value"\r\n"=1+1","+2"\r\n"-3","@name"\r\n"\tformula","\rformula"\r\n"  =spaced","plain"\r\n')
-    expect(escaped).toBe('"\'=header","value"\r\n"\'=1+1","\'+2"\r\n"\'-3","\'@name"\r\n"\'\tformula","\'\rformula"\r\n"  =spaced","plain"\r\n')
+    const raw = await exportCsv(data, false, delimiter).text()
+    const escaped = await exportCsv(data, true, delimiter).text()
+    expect(raw).toBe('"=header","value"\r\n"=1+1","+2"\r\n"-3","@name"\r\n"\tformula","\rformula"\r\n"  =spaced","plain"\r\n'.replaceAll(',', delimiter))
+    expect(escaped).toBe('"\'=header","value"\r\n"\'=1+1","\'+2"\r\n"\'-3","\'@name"\r\n"\'\tformula","\'\rformula"\r\n"  =spaced","plain"\r\n'.replaceAll(',', delimiter))
     expect(JSON.parse(await exportJson(data).text())[0]).toEqual({ '=header': '=1+1', value: '+2' })
     expect(data.headers[0]).toBe('=header')
   })
@@ -359,10 +414,24 @@ describe('bounded previews and complete local exports', () => {
     expect(() => exportJson({ headers, rows })).toThrow('full export exceeds 32 MiB')
   }, 15_000)
 
-  it('rejects opt-in formula prefixing that would make distinct CSV headers ambiguous', async () => {
+  it('allows exactly 32 MiB of UTF-8 TSV bytes and rejects the first excess byte without a partial Blob', () => {
+    const headers = ['id', 'value']
+    const value = '\u00e9'.repeat(8192)
+    const headerBytes = encode('"id"\t"value"\r\n').byteLength
+    const rowBytes = encode(`"${value}"\t""\r\n`).byteLength
+    const rowCount = Math.floor((MAX_EXPORT_BYTES - headerBytes) / rowBytes)
+    const rows = Array.from({ length: rowCount }, () => [value, ''])
+    const padding = MAX_EXPORT_BYTES - headerBytes - rowCount * rowBytes
+    rows[0]![0] += `${'\u00e9'.repeat(Math.floor(padding / 2))}${'a'.repeat(padding % 2)}`
+    expect(exportCsv({ headers, rows }, false, '\t').size).toBe(MAX_EXPORT_BYTES)
+    rows.at(-1)![1] = 'x'
+    expect(() => exportCsv({ headers, rows }, false, '\t')).toThrow('full export exceeds 32 MiB')
+  }, 15_000)
+
+  it.each([',', '\t'] as const)('rejects opt-in formula prefixing that would make distinct %j headers ambiguous', async (delimiter) => {
     const data = parse('"=id",\'=id\n001,002')
-    expect(await exportCsv(data, false).text()).toBe('"=id","\'=id"\r\n"001","002"\r\n')
-    expect(() => exportCsv(data, true)).toThrow('prefixing would create duplicate headers')
+    expect(await exportCsv(data, false, delimiter).text()).toBe('"=id","\'=id"\r\n"001","002"\r\n'.replaceAll(',', delimiter))
+    expect(() => exportCsv(data, true, delimiter)).toThrow(`${delimiter === '\t' ? 'TSV' : 'CSV'} formula prefixing would create duplicate headers`)
     expect(JSON.parse(await exportJson(data).text())).toEqual([{ '=id': '001', "'=id": '002' }])
   })
 })

@@ -14,7 +14,7 @@ const response = (result: unknown) => ({ id: 1, tool: 'csv', kind: 'result', res
 
 describe('bounded CSV worker messages', () => {
   it('accepts actual preview and full Blob outputs from the core', async () => {
-    for (const action of ['preview', 'export-csv', 'export-json'] as const) {
+    for (const action of ['preview', 'export-csv', 'export-tsv', 'export-json'] as const) {
       for (const source of ['__proto__,constructor\n001,900719925474099312345', 'id,value\r\n', 'id,value\n001,\n002, \n003,keep']) {
         const result = await processCsv({
           tool: 'csv', file: new File([source], 'synthetic.csv'),
@@ -59,6 +59,9 @@ describe('bounded CSV worker messages', () => {
       { ...preview(), preview: { headers: ['a'], rows: [['v'.repeat(257)]], renderedCells: 2, truncatedCells: 1 } },
       { ...preview(), preview: { headers: ['a'], rows: [['v'], ['extra']], renderedCells: 3, truncatedCells: 0 } },
       { ...preview(), kind: 'export', format: 'csv', filename: '../file.csv', blob: new Blob(['x'], { type: 'text/csv;charset=utf-8' }) },
+      { ...preview(), kind: 'export', format: 'tsv', filename: 'jellybox-csv.csv', blob: new Blob(['x'], { type: 'text/tab-separated-values;charset=utf-8' }) },
+      { ...preview(), kind: 'export', format: 'tsv', filename: 'jellybox-csv.tsv', blob: new Blob(['x'], { type: 'text/csv;charset=utf-8' }) },
+      { ...preview(), kind: 'export', format: 'csv', filename: 'jellybox-csv.tsv', blob: new Blob(['x'], { type: 'text/tab-separated-values;charset=utf-8' }) },
       { ...preview(), kind: 'export', format: 'json', filename: 'jellybox-csv.json', blob: new Blob(['[]'], { type: 'text/plain' }) },
       { ...preview(), kind: 'export', format: 'csv', filename: 'jellybox-csv.csv', blob: new Blob([], { type: 'text/csv;charset=utf-8' }) },
     ]

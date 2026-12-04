@@ -43,9 +43,16 @@ function isCsvResult(value: unknown): value is CsvResult {
   if (value.kind === 'preview') return !('blob' in value)
   if (value.kind !== 'export' || typeof Blob !== 'function' || !(value.blob instanceof Blob)
     || value.blob.size === 0 || value.blob.size > MAX_EXPORT_BYTES) return false
-  return value.format === 'csv'
-    ? value.filename === 'jellybox-csv.csv' && value.blob.type === 'text/csv;charset=utf-8'
-    : value.format === 'json' && value.filename === 'jellybox-csv.json' && value.blob.type === 'application/json;charset=utf-8'
+  switch (value.format) {
+    case 'csv':
+      return value.filename === 'jellybox-csv.csv' && value.blob.type === 'text/csv;charset=utf-8'
+    case 'tsv':
+      return value.filename === 'jellybox-csv.tsv' && value.blob.type === 'text/tab-separated-values;charset=utf-8'
+    case 'json':
+      return value.filename === 'jellybox-csv.json' && value.blob.type === 'application/json;charset=utf-8'
+    default:
+      return false
+  }
 }
 
 export function isCsvWorkerResponse(value: unknown): value is CsvWorkerResponse {

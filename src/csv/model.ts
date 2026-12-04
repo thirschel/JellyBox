@@ -11,7 +11,7 @@ export const MAX_PREVIEW_UNITS = 256
 export const MAX_EXPORT_BYTES = 32 * 1024 * 1024
 
 export type CsvDelimiter = ',' | '\t'
-export type CsvAction = 'preview' | 'export-csv' | 'export-json'
+export type CsvAction = 'preview' | 'export-csv' | 'export-tsv' | 'export-json'
 export type CsvStage = 'reading' | 'parsing' | 'transforming' | 'exporting'
 
 export interface CsvSettings {
@@ -68,7 +68,7 @@ export type CsvResult = {
   preview: CsvPreview
 } & (
   | { kind: 'preview' }
-  | { kind: 'export'; format: 'csv' | 'json'; blob: Blob; filename: 'jellybox-csv.csv' | 'jellybox-csv.json' }
+  | { kind: 'export'; format: 'csv' | 'tsv' | 'json'; blob: Blob; filename: 'jellybox-csv.csv' | 'jellybox-csv.tsv' | 'jellybox-csv.json' }
 )
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,14 +93,14 @@ export function validateCsvSettings(value: unknown): asserts value is CsvSetting
     throw new Error('Choose a sort column and ascending or descending text order.')
   }
   if (typeof value.deduplicate !== 'boolean' || typeof value.escapeFormulas !== 'boolean') {
-    throw new Error('Choose whether to remove exact duplicate rows and escape formula-like CSV fields.')
+    throw new Error('Choose whether to remove exact duplicate rows and escape formula-like CSV/TSV fields.')
   }
 }
 
 export function validateCsvOperation(value: unknown): asserts value is CsvOperation {
   if (!isRecord(value) || value.tool !== 'csv'
-    || (value.action !== 'preview' && value.action !== 'export-csv' && value.action !== 'export-json')) {
-    throw new Error('Choose Preview, Download CSV, or Download JSON in the CSV workspace.')
+    || (value.action !== 'preview' && value.action !== 'export-csv' && value.action !== 'export-tsv' && value.action !== 'export-json')) {
+    throw new Error('Choose Preview, Download CSV, Download TSV, or Download JSON in the CSV workspace.')
   }
   validateFile(value.file)
   validateCsvSettings(value.settings)

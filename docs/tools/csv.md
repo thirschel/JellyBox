@@ -1,6 +1,6 @@
 # CSV workspace
 
-Local UTF-8 CSV/TSV with a required header row, read-only full-source column counts, substring filtering, exact-row deduplication, stable text sorting, bounded table previews, and full CSV/JSON Blob downloads. Preserves string values, whitespace, leading zeros, large IDs, and embedded separators/newlines.
+Local UTF-8 CSV/TSV with a required header row, read-only full-source column counts, substring filtering, exact-row deduplication, stable text sorting, bounded table previews, and full CSV/TSV/JSON Blob downloads. Preserves string values, whitespace, leading zeros, large IDs, and embedded separators/newlines.
 
 ## Usage, limits, and caveats
 
@@ -17,7 +17,7 @@ Blank records are **not skipped**. One final CRLF, LF, or CR ends the last recor
 | Header / cell / filter substring | 256 / 16,384 / 16,384 UTF-16 code units |
 | Preview | 100 data rows and 2,000 rendered cells **including headers**; wide files show fewer rows |
 | Individual preview value | 256 UTF-16 code units, without splitting surrogate pairs |
-| Full CSV or JSON download | 32 MiB (33,554,432 UTF-8 bytes) |
+| Full CSV, TSV, or JSON download | 32 MiB (33,554,432 UTF-8 bytes) |
 | Each worker run | 30 seconds, including reads and export generation |
 
 The parser checks row/cell limits as it reads records, aborts on the first failure, and discards partial data. Preview truncation affects only the table; Jellybox shows exact preview/total counts and the number of shortened values. Parsed headers, previews, and options stay in tab memory. Original files are retained only when [automatic file saving](../privacy.md#settings-and-saved-files) is enabled; CSV created by Smart Paste is never retained.
@@ -28,9 +28,9 @@ Transforms run in this order: **substring filter, optional exact-row deduplicati
 
 Preview once to populate the column selectors. Each explicit preview or download reparses the source in a short-lived worker. Changing files, separators, or options cancels pending work and clears stale results and download URLs; navigation also terminates the worker. New files reset transformations and column selections while keeping the input separator. Separator changes reset selected columns. Late worker replies and pending downloads cannot replace current results.
 
-Downloads contain **all transformed rows and full values**, not just the preview. CSV uses comma separators, quoted fields, doubled internal quotes, and CRLF record endings. JSON contains an array of objects with string values and safe own keys, including prototype-looking names; a header-only file produces `[]`. The worker writes bounded chunks and checks encoded byte counts before accepting each chunk. It checks the export cap before stringifying a whole dataset and keeps full exports out of textareas.
+Downloads contain **all transformed rows and full values**, not just the preview. Choose **Download CSV**, **Download TSV**, or **Download JSON** independently of the selected input separator. CSV uses commas; TSV uses tabs. Both quote all fields, double internal quotes, and use CRLF record endings, preserving embedded tabs/newlines and BOM characters that are data. TSV downloads use the `.tsv` extension and `text/tab-separated-values;charset=utf-8` MIME type. CSV/TSV downloads contain the header even when no rows match. JSON contains an array of objects with string values and safe own keys, including prototype-looking names; a header-only file produces `[]`. The worker writes bounded chunks and checks encoded byte counts before accepting each chunk. It checks the export cap before stringifying a whole dataset and keeps full exports out of textareas. Generated downloads stay outside automatic file saving.
 
-**Spreadsheet warning:** spreadsheet applications may execute formula-like CSV fields. Jellybox preserves raw values by default. An unchecked-by-default option prefixes headers and cells beginning with `=`, `+`, `-`, `@`, tab, or CR with an apostrophe in CSV downloads only. If prefixing would create duplicate headers, the export fails with guidance to choose raw CSV or JSON. It does not claim complete spreadsheet safety, including for fields with leading whitespace. JSON remains raw data regardless of this option. Open only data you trust.
+**Spreadsheet warning:** spreadsheet applications may execute formula-like CSV/TSV fields. Jellybox preserves raw values by default. An unchecked-by-default option prefixes headers and cells beginning with `=`, `+`, `-`, `@`, tab, or CR with an apostrophe in CSV and TSV downloads only. If prefixing would create duplicate headers, the export fails with guidance to turn off prefixing or download JSON. It does not claim complete spreadsheet safety, including for fields with leading whitespace. JSON remains raw data regardless of this option. Open only data you trust.
 
 [File intake and browser requirements](../browser-files.md)
 

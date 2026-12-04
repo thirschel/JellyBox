@@ -257,22 +257,22 @@ class ExportWriter {
   }
 }
 
-export function exportCsv(data: CsvData, escapeFormulas: boolean): Blob {
+export function exportCsv(data: CsvData, escapeFormulas: boolean, delimiter: CsvDelimiter = ','): Blob {
   const writer = new ExportWriter()
   const csvValue = (value: string) => escapeFormulas && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
   if (new Set(data.headers.map(csvValue)).size !== data.headers.length) {
-    throw new Error('CSV formula prefixing would create duplicate headers. Turn off prefixing or download JSON; no headers were renamed.')
+    throw new Error(`${delimiter === '\t' ? 'TSV' : 'CSV'} formula prefixing would create duplicate headers. Turn off prefixing or download JSON; no headers were renamed.`)
   }
   function writeRow(row: string[]) {
     row.forEach((value, column) => {
-      if (column) writer.append(',')
+      if (column) writer.append(delimiter)
       writer.append(quoted(csvValue(value)))
     })
     writer.append('\r\n')
   }
   writeRow(data.headers)
   data.rows.forEach(writeRow)
-  return writer.finish('text/csv;charset=utf-8')
+  return writer.finish(delimiter === '\t' ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8')
 }
 
 export function exportJson(data: CsvData): Blob {
@@ -311,7 +311,12 @@ export async function processCsv(operation: CsvOperation, onStage: (stage: CsvSt
   const metadata = { counts: transformed.counts, sourceProfile, preview: previewCsv(transformed.data) }
   if (operation.action === 'preview') return { kind: 'preview', ...metadata }
   onStage('exporting')
-  return operation.action === 'export-csv'
-    ? { kind: 'export', format: 'csv', blob: exportCsv(transformed.data, operation.settings.escapeFormulas), filename: 'jellybox-csv.csv', ...metadata }
-    : { kind: 'export', format: 'json', blob: exportJson(transformed.data), filename: 'jellybox-csv.json', ...metadata }
+  switch (operation.action) {
+    case 'export-csv':
+      return { kind: 'export', format: 'csv', blob: exportCsv(transformed.data, operation.settings.escapeFormulas), filename: 'jellybox-csv.csv', ...metadata }
+    case 'export-tsv':
+      return { kind: 'export', format: 'tsv', blob: exportCsv(transformed.data, operation.settings.escapeFormulas, '\t'), filename: 'jellybox-csv.tsv', ...metadata }
+    case 'export-json':
+      return { kind: 'export', format: 'json', blob: exportJson(transformed.data), filename: 'jellybox-csv.json', ...metadata }
+  }
 }
