@@ -14,9 +14,13 @@ class RecipeWorker {
   onmessage: ((event: MessageEvent<RecipeWorkerResponse>) => void) | null = null
   terminate() {}
 
-  postMessage({ id, tool, input, steps }: RecipeWorkerRequest) {
+  postMessage(request: RecipeWorkerRequest) {
+    const { id, tool } = request
     const emit = (data: RecipeWorkerResponse) => this.onmessage?.(new MessageEvent('message', { data }))
-    void runRecipe(input, steps, (index) => emit({ id, tool, kind: 'stage', stage: stepStage(index) })).then(
+    void runRecipe(request, {
+      onStep: (index) => emit({ id, tool, kind: 'stage', stage: stepStage(index) }),
+      onIntermediate: (progress) => emit({ id, tool, kind: 'progress', progress }),
+    }).then(
       (result) => emit({ id, tool, kind: 'result', result }),
       (failure: Error) => emit({ id, tool, kind: 'error', message: failure.message }),
     )
@@ -139,4 +143,55 @@ it('commits a drag across steps only on an in-list drop', async () => {
   await user.click(screen.getByRole('button', { name: 'Save tool' }))
   expect(JSON.parse(window.localStorage.getItem(RECIPE_STORAGE_KEY) ?? 'null').recipes[0].steps)
     .toEqual([{ operation: 'yaml-to-json' }, { operation: 'json-sort' }, { operation: 'json-minify' }])
+})
+
+it('shows full outputs in order only when Debug is enabled for the run, without saving them', async () => {
+  const user = userEvent.setup()
+  const { recipe } = saveRecipe('Trace recipe', [
+    { operation: 'case', mode: 'upper' }, { operation: 'url-encode' }, { operation: 'url-decode' },
+  ], null)
+  window.history.replaceState(null, '', `/${recipeHref(recipe.id)}`)
+  const stored = window.localStorage.getItem(RECIPE_STORAGE_KEY)
+  render(<App />)
+  const input = screen.getByRole('textbox', { name: 'Input' })
+  const value = 'a b'.repeat(2_000)
+  fireEvent.change(input, { target: { value } })
+  await user.click(screen.getByRole('button', { name: 'Run recipe' }))
+  expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' })).value).toBe(value.toUpperCase())
+  expect(screen.queryByRole('list', { name: 'Debug trace' })).toBeNull()
+
+  const debug = screen.getByRole('checkbox', { name: 'Debug' })
+  await user.click(debug)
+  expect(screen.queryByRole('list', { name: 'Debug trace' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Run recipe' }))
+  const trace = within(await screen.findByRole('list', { name: 'Debug trace' }))
+  expect(trace.getAllByRole('listitem')).toHaveLength(3)
+  expect(trace.getByRole<HTMLTextAreaElement>('textbox', { name: 'Step 1: Case converter' }).value).toBe(value.toUpperCase())
+  expect(trace.getByRole<HTMLTextAreaElement>('textbox', { name: 'Step 2: URL component encode' }).value).toBe('A%20B'.repeat(2_000))
+  expect(trace.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).toBe(value.toUpperCase())
+  expect(window.localStorage.getItem(RECIPE_STORAGE_KEY)).toBe(stored)
+  await user.click(debug)
+  expect(screen.queryByRole('list', { name: 'Debug trace' })).toBeNull()
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).toBe(value.toUpperCase())
+})
+
+it('keeps completed debug steps on failure and clears them when the input changes', async () => {
+  const user = userEvent.setup()
+  const { recipe } = saveRecipe('Failed trace', [
+    { operation: 'case', mode: 'upper' }, { operation: 'yaml-to-json' }, { operation: 'json-minify' },
+  ], null)
+  window.history.replaceState(null, '', `/${recipeHref(recipe.id)}`)
+  render(<App />)
+  const input = screen.getByRole('textbox', { name: 'Input' })
+  fireEvent.change(input, { target: { value: '[broken' } })
+  await user.click(screen.getByRole('checkbox', { name: 'Debug' }))
+  await user.click(screen.getByRole('button', { name: 'Run recipe' }))
+  const trace = within(await screen.findByRole('list', { name: 'Debug trace' }))
+  expect(trace.getByRole<HTMLTextAreaElement>('textbox', { name: 'Step 1: Case converter' }).value).toBe('[BROKEN')
+  expect(trace.getByText('Step 2: YAML to JSON')).toBeTruthy()
+  expect(trace.getByText(/No final output/)).toBeTruthy()
+  expect(trace.getAllByRole('listitem')).toHaveLength(2)
+  expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+  fireEvent.change(input, { target: { value: 'ready: true' } })
+  expect(screen.queryByRole('list', { name: 'Debug trace' })).toBeNull()
 })

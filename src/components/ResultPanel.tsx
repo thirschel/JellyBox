@@ -23,7 +23,7 @@ class JsonTreeBoundary extends Component<{ source: string; children: ReactNode }
   }
 }
 
-export function ResultPanel({ result, busy, glyph, placeholder, status = 'Working in your browser...', downloadName, contentType = 'text/plain;charset=utf-8', outputKind = 'text', isCurrentResult = () => true }: {
+export function ResultPanel({ result, busy, glyph, placeholder, status = 'Working in your browser...', downloadName, contentType = 'text/plain;charset=utf-8', outputKind = 'text', heading, isCurrentResult = () => true }: {
   result: ToolResult | null
   busy: boolean
   glyph: string
@@ -32,6 +32,7 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   downloadName: string
   contentType?: string
   outputKind?: 'text' | 'qr' | 'whitespace'
+  heading?: string
   isCurrentResult?: () => boolean
 }) {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
@@ -114,7 +115,7 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
 
   return <section className="editor-panel result-panel" aria-label="Result" aria-busy={busy}>
     <div className="editor-heading">
-      <span className="editor-label">{isWhitespace ? 'Whitespace view' : 'Result'}</span>
+      <span className="editor-label">{heading ?? (isWhitespace ? 'Whitespace view' : 'Result')}</span>
       <div className="compact-actions">
         {outputKind === 'qr' ? <>
           <button className="text-button icon-text" type="button" onClick={() => downloadQr('png')} disabled={!result?.qr || exporting}><Icon name="download" />PNG</button>

@@ -12,7 +12,10 @@ worker.onmessage = async ({ data }) => {
   const reply = { id, tool: 'recipe' as const }
   try {
     if (!Number.isSafeInteger(id) || id < 1 || data.tool !== 'recipe') throw new Error('The recipe request is invalid.')
-    const result = await runRecipe(data.input, data.steps, (step) => worker.postMessage({ ...reply, kind: 'stage', stage: stepStage(step) }))
+    const result = await runRecipe(data, {
+      onStep: (step) => worker.postMessage({ ...reply, kind: 'stage', stage: stepStage(step) }),
+      onIntermediate: (progress) => worker.postMessage({ ...reply, kind: 'progress', progress }),
+    })
     worker.postMessage({ ...reply, kind: 'result', result })
   } catch (failure) {
     worker.postMessage({

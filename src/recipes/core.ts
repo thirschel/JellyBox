@@ -5,6 +5,7 @@ import { convertYaml } from '../tools/yaml'
 import { RECIPE_OPERATIONS, RECIPE_OUTPUT_LIMIT } from './model'
 import type { RecipeStep } from './model'
 import { validateRecipeRun } from './protocol'
+import type { RecipeProgress, RecipeRun } from './protocol'
 
 function runStep(step: RecipeStep, input: string): string | Promise<string> {
   switch (step.operation) {
@@ -23,8 +24,12 @@ function runStep(step: RecipeStep, input: string): string | Promise<string> {
   }
 }
 
-export async function runRecipe(input: string, steps: RecipeStep[], onStep?: (step: number) => void): Promise<string> {
-  validateRecipeRun({ tool: 'recipe', input, steps })
+export async function runRecipe(run: RecipeRun, { onStep, onIntermediate }: {
+  onStep?: (step: number) => void
+  onIntermediate?: (progress: RecipeProgress) => void
+} = {}): Promise<string> {
+  validateRecipeRun(run)
+  const { input, steps, debug } = run
   let text = input
   for (const [index, step] of steps.entries()) {
     onStep?.(index + 1)
@@ -39,6 +44,7 @@ export async function runRecipe(input: string, steps: RecipeStep[], onStep?: (st
         : 'This operation could not complete. Check the input and step options.'
       throw new Error(`Step ${index + 1}: ${RECIPE_OPERATIONS[step.operation].name}. ${detail}`, { cause: failure })
     }
+    if (debug && index + 1 < steps.length) onIntermediate?.({ step: index + 1, text })
   }
   return text
 }

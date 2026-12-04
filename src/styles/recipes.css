@@ -6,9 +6,16 @@
     gap: var(--space-md);
   }
   .recipe-io { display: grid; min-width: 0; gap: var(--space-md); }
-  .recipe-save { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm) var(--space-md); }
-  .recipe-save > .field { flex: 0 1 24rem; max-width: 100%; }
-  .recipe-save-actions { flex-wrap: wrap; }
+  .recipe-save {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) auto;
+    grid-template-areas: "name actions" "debug debug";
+    justify-content: start;
+    align-items: end;
+    gap: var(--space-sm) var(--space-md);
+  }
+  .recipe-save > .field { grid-area: name; min-width: 0; }
+  .recipe-save-actions { grid-area: actions; flex-wrap: wrap; }
 }
 
 @layer components {
@@ -120,6 +127,30 @@
   }
   .recipe-io .code-editor, .recipe-io .result-placeholder { min-height: 13rem; }
   .recipe-workspace .option-note, .recipe-library-note { margin: 0; padding: 0; }
+  .recipe-output { min-width: 0; }
+  .recipe-debug-bar {
+    grid-area: debug;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-md);
+  }
+  .recipe-trace { margin: 0; padding: 0; list-style: none; }
+  .recipe-trace .editor-heading { flex-wrap: wrap; }
+  .recipe-trace-arrow {
+    display: grid;
+    min-height: 2rem;
+    place-items: center;
+    color: var(--color-on-surface-variant);
+  }
+  .recipe-trace-arrow svg { transform: rotate(90deg); }
+  .recipe-trace-failed { border-color: var(--color-error); }
+  .recipe-trace-failed strong { color: var(--color-error); }
+  .recipe-trace-failed p {
+    padding: var(--space-sm) var(--space-md);
+    color: var(--color-on-surface);
+    overflow-wrap: anywhere;
+  }
   .recipe-library-list {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -138,7 +169,14 @@
 }
 
 @layer responsive {
+  .recipe-io .code-editor.recipe-trace-text { min-height: 7rem; }
   @media (max-width: 900px) {
     .recipe-layout { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 520px) {
+    .recipe-save {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "name" "debug" "actions";
+    }
   }
 }
