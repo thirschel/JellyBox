@@ -683,6 +683,8 @@ All color property names are listed below. Foregrounds prefixed `on-` are intend
 | State motion | `--duration-state` 120ms; `--ease-state` ease-out; `--delay-state` 0ms |
 | Enter motion | `--duration-enter` 180ms; `--ease-enter` cubic-bezier(0.2, 0, 0, 1); `--delay-enter` 0ms |
 | Exit motion | `--duration-exit` 120ms; `--ease-exit` cubic-bezier(0.3, 0, 1, 1); `--delay-exit` 0ms |
+| Tool disclosures | `--duration-disclosure` 420ms; `--ease-disclosure` ease-in-out |
+| Text field focus | `--duration-field-focus` 240ms; ease-in-out |
 
 Type sizes and leading use rem units; the table gives their pixel equivalents at the default 16px root size. Tracking is in pixels. Body and UI text use the sans family; code and uppercase metadata use mono.
 
@@ -729,7 +731,7 @@ WCAG text contrast checks against the reference colors pass AA without changing 
 | On-primary / primary hover | 7.48:1 | 8.00:1 |
 | Minimum across 28 intended foreground/background pairings per theme | 4.54:1 | 4.56:1 |
 
-`base.css` supplies a 2px primary focus outline with 2px offset, theme-aware selection, and reduced-motion overrides. Editor and scroll-region focus rings retain their inset offsets.
+Text fields and search boxes fade a fixed-width focus ring in and out. Editor and scroll-region rings retain their inset offsets. Tool suites and the mobile Tools menu slide open and closed, reversing from their current height if toggled again. Dialogs and their backdrops fade, and details sections reveal their contents on opening. Reduced motion makes all of these changes immediate.
 
 ### Shared primitives
 
@@ -788,10 +790,11 @@ All maps cover the 62 real tools: 59 browser tools and 3 native PDF tools. `Nati
 ### Shell and Home
 
 - Routes: `/`, `/#`, and `/#home` open Home; `/#<tool-id>` opens a tool; other fragments show "Tool not found". After navigation, focus moves to the page `h1`.
-- Sidebar: search (`/` focuses it, Escape clears it), Home, Favorites (filters to saved favorites), and one disclosure per category suite with its tool count. The active tool's suite starts expanded. A search or the Favorites filter expands every suite with matches; suites stay toggleable.
+- Sidebar: `/` focuses **Find a tool**. Type a search, then press `Enter` to open the first visible match, or `Esc` to clear the search. Favorites filters to saved tools. Each suite shows its tool count; the active tool's suite starts expanded. A search or the Favorites filter expands every suite with matches; suites stay toggleable.
+- Choose **Shortcuts** in the sidebar or press `?` outside a text field for the keyboard reference, including `Ctrl`/`Cmd` + `Enter` to run a supported text editor. Close it with `Esc` or the Close button to return without leaving the tool or clearing its work.
 - Top bar: Home link and catalog-derived suite breadcrumb, a non-interactive route-aware status chip, and the theme toggle. Home and browser routes show "Browser · Local only"; native PDF routes reuse "Processed on this server" and explain that uploads require fresh consent and the labelled server action.
 - Home: hero, featured tools, quick launch, and an all-tools directory with a text filter, suite chips, A–Z sorting, and favorite toggles. Counts derive from the catalogs. Browser tools keep inputs in this tab; the 3 native PDF tools send files to this Jellybox server only after consent. The hero, sidebar, and workspace footers distinguish those paths instead of promising app-wide zero network activity.
 - Smart Paste runs only when you paste plain text into its box on Home. It inspects the whole paste locally (up to 100,000 UTF-16 code units), not tokens embedded inside other text. JSON containers, recognizable JWTs, and consistent multi-row CSV open their workspaces with the original input; nothing is converted or exported automatically. Flat record arrays that the JSON to CSV tool accepts offer that tool as an alternative. Recognizable malformed JSON or JWT opens unchanged with a diagnostic. JWT recognition does not verify signatures.
 - A single CSV row, uneven CSV rows, and a bare ten-digit number offer choices on Home. When no format matches or inspection is skipped for size, the complete paste remains available for a manual choice. The selected tool's own limits still apply. The paste stays in tab memory, never in the URL or browser storage, and Back does not restore it.
-- Placeholders: Recent, Air-Gap Audit, Shortcuts, Settings, and the "Most used" sort are disabled and marked "Soon". They read nothing and show no invented metrics.
+- Placeholders: Recent, Air-Gap Audit, Settings, and the "Most used" sort are disabled and marked "Soon". They read nothing and show no invented metrics.
 - Workspaces: `data-workspace-navigation` routes leaving links through the App-owned navigation-intent provider. ZIP and image work stop and release owned URLs; native PDF work aborts local transport and requests authenticated server cleanup. Unconfirmed cleanup notices remain visible after navigation, including on Home.

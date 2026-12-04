@@ -102,6 +102,9 @@
     --duration-exit: 120ms;
     --ease-exit: cubic-bezier(0.3, 0, 1, 1);
     --delay-exit: 0ms;
+    --duration-disclosure: 420ms;
+    --ease-disclosure: ease-in-out;
+    --duration-field-focus: 240ms;
 
     --page: var(--color-surface);
     --surface: var(--color-surface-container-lowest);

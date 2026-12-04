@@ -276,6 +276,16 @@
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
+  @media (forced-colors: none) {
+    .search-field, .field input, .field select, .alphabet-field textarea, .paste-input, .code-editor {
+      outline: 2px solid transparent;
+      outline-offset: 2px;
+      transition: outline-color var(--duration-field-focus) ease-in-out, border-color var(--duration-field-focus) ease-in-out;
+    }
+    .search-field:focus-within, .field :is(input, select, textarea):focus, .paste-input:focus, .code-editor:focus {
+      outline-color: var(--color-primary);
+    }
+  }
   .field :disabled { cursor: not-allowed; opacity: .48; }
   .alphabet-field textarea, .paste-input { resize: vertical; font-family: var(--font-mono); }
   .number-field { min-width: 110px; width: 110px; }

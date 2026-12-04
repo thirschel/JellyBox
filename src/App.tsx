@@ -5,6 +5,7 @@ import { loadPreferences, savePreferences } from './preferences'
 import { Icon } from './components/Icon'
 import { BrandMark } from './components/BrandMark'
 import { HomeScreen } from './components/HomeScreen'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
 import type { PasteHandoff } from './smart-paste/SmartPaste'
 import { ToolWorkspace } from './components/ToolWorkspace'
 import { FileWorkspace } from './components/FileWorkspace'
@@ -43,6 +44,8 @@ export default function App() {
   const [storageNotice, setStorageNotice] = useState(initialPreferences.notice)
   const [nativeCleanup, setNativeCleanup] = useState<{ items: NativeCleanupNotice[]; olderUnconfirmed: boolean }>({ items: [], olderUnconfirmed: false })
   const searchRef = useRef<HTMLInputElement>(null)
+  const suitesRef = useRef<HTMLElement>(null)
+  const shortcutsRef = useRef<HTMLDialogElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const focusFrame = useRef(0)
   const normalizedQuery = query.trim().toLowerCase()
@@ -79,11 +82,16 @@ export default function App() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target
-      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey
-        && !(target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable))) {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.ctrlKey || event.metaKey || event.altKey
+        || shortcutsRef.current?.open
+        || (target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable))) return
+      if (event.key === '/') {
         event.preventDefault()
         setNavigationOpen(true)
         window.requestAnimationFrame(() => searchRef.current?.focus())
+      } else if (event.key === '?') {
+        event.preventDefault()
+        shortcutsRef.current?.showModal()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -138,7 +146,16 @@ export default function App() {
           <div className="search-field">
             <Icon name="search" />
             <input ref={searchRef} type="search" placeholder="Find a tool" aria-label="Find a tool" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+              if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
               if (event.key === 'Escape') setQuery('')
+              if (event.key === 'Enter' && normalizedQuery && !event.repeat) {
+                const match = suitesRef.current?.querySelector<HTMLAnchorElement>('.suite-tools:not([inert]) .tool-link')
+                if (match) {
+                  event.preventDefault()
+                  match.click()
+                  if (match.getAttribute('aria-current') === 'page') headingRef.current?.focus()
+                }
+              }
             }} />
             <kbd aria-hidden="true">/</kbd>
           </div>
@@ -153,7 +170,7 @@ export default function App() {
             <h2 className="mono-label" id="suite-heading">Tool suites</h2>
             <button className="text-button" type="button" aria-pressed={!favoritesOnly} onClick={() => setFavoritesOnly(false)}>All tools</button>
           </div>
-          <nav className="suite-navigation" aria-label="Tool suites">
+          <nav ref={suitesRef} className="suite-navigation" aria-label="Tool suites">
             {CATEGORIES.map((category) => {
               const items = visibleTools.filter((item) => item.category === category)
               const meta = CATEGORY_META[category]
@@ -164,7 +181,7 @@ export default function App() {
                   <span className="rail-item-label"><span className={`suite-icon tone-${meta.tone}`}><Icon name={meta.icon} /></span><span>{meta.label}</span></span>
                   <span className="suite-trailing" aria-hidden="true"><span className="rail-count">{items.length}</span><span className="suite-chevron"><Icon name="expand_more" size={16} /></span></span>
                 </button>
-                <ul className="suite-tools" id={suiteId} hidden={!expanded}>
+                <ul className="suite-tools" id={suiteId} inert={!expanded} aria-hidden={!expanded}>
                   {items.map((item) => <li key={item.id}><a className={`tool-link${tool?.id === item.id ? ' active' : ''}`} data-workspace-navigation href={`#${item.id}`} aria-current={tool?.id === item.id ? 'page' : undefined} onClick={() => setNavigationOpen(false)}>
                     <span>{item.name}</span>
                     {preferences.favorites.includes(item.id) && <span className="nav-favorite"><Icon name="star" filled size={14} /></span>}
@@ -179,9 +196,9 @@ export default function App() {
             </div>}
           </nav>
           <footer className="sidebar-footer">
-            <div className="sidebar-utilities" role="group" aria-label="Coming soon">
+            <div className="sidebar-utilities" role="group" aria-label="Utilities">
               <button className="rail-item" type="button" disabled aria-label="Air-Gap Audit (coming soon)"><span className="rail-item-label"><Icon name="shield_lock" />Air-Gap Audit</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
-              <button className="rail-item" type="button" disabled aria-label="Shortcuts (coming soon)"><span className="rail-item-label"><Icon name="keyboard" />Shortcuts</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
+              <button className="rail-item" type="button" aria-haspopup="dialog" onClick={() => shortcutsRef.current?.showModal()}><span className="rail-item-label"><Icon name="keyboard" />Shortcuts</span><kbd aria-hidden="true">?</kbd></button>
               <button className="rail-item" type="button" disabled aria-label="Settings (coming soon)"><span className="rail-item-label"><Icon name="tune" />Settings</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
             </div>
             <p className="sidebar-privacy">Browser tools keep inputs in this tab. The {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.</p>
@@ -189,6 +206,7 @@ export default function App() {
         </div>
       </aside>
 
+      <ShortcutsDialog ref={shortcutsRef} />
       <div className="main-column">
         <header className="topbar" aria-label="Workspace status">
           <div className="topbar-location">
