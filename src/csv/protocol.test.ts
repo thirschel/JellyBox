@@ -14,8 +14,8 @@ const response = (result: unknown) => ({ id: 1, tool: 'csv', kind: 'result', res
 
 describe('bounded CSV worker messages', () => {
   it('accepts actual preview and full Blob outputs from the core', async () => {
-    for (const action of ['preview', 'export-csv', 'export-tsv', 'export-json'] as const) {
-      for (const source of ['__proto__,constructor\n001,900719925474099312345', 'id,value\r\n', 'id,value\n001,\n002, \n003,keep']) {
+    for (const action of ['preview', 'find-duplicates', 'export-csv', 'export-tsv', 'export-json', 'export-duplicates'] as const) {
+      for (const source of ['__proto__,constructor\n001,900719925474099312345', 'id,value\r\n', 'id,value\n001,\n002, \n003,keep\n001,']) {
         const result = await processCsv({
           tool: 'csv', file: new File([source], 'synthetic.csv'),
           settings: { ...DEFAULT_CSV_SETTINGS, filter: { column: null, query: 'keep', caseSensitive: true } }, action,
@@ -69,5 +69,51 @@ describe('bounded CSV worker messages', () => {
     Object.defineProperty(huge, 'size', { value: MAX_EXPORT_BYTES + 1 })
     invalid.push({ ...preview(), kind: 'export', format: 'json', filename: 'jellybox-csv.json', blob: huge })
     for (const value of invalid) expect(isCsvWorkerResponse(response(value))).toBe(false)
+  })
+
+  it('rejects inconsistent or unbounded duplicate groups and record numbers, and enforces the distinct report Blob contract', async () => {
+    const result = await processCsv({
+      tool: 'csv', file: new File(['id\nb\na\na\nb\nb\nunique'], 'groups.csv'),
+      action: 'export-duplicates', settings: DEFAULT_CSV_SETTINGS,
+    }, () => {})
+    if (result.kind !== 'duplicate-export') throw new Error('Expected duplicate report metadata')
+    expect(isCsvWorkerResponse({ id: 1, tool: 'csv', kind: 'stage', stage: 'finding' })).toBe(true)
+    const { duplicates } = result
+    const [first, second] = duplicates.groups
+    if (!first || !second) throw new Error('Expected two duplicate groups')
+    const invalid = [
+      null, {}, { ...duplicates, groupCount: 4 }, { ...duplicates, repeatedRows: 7 },
+      { ...duplicates, extraOccurrences: 1 }, { ...duplicates, renderedCells: 1 },
+      { ...duplicates, truncatedCells: 3 }, { ...duplicates, groups: [] },
+      { ...duplicates, groups: [...duplicates.groups, first] },
+      { ...duplicates, groups: [null, second] },
+      { ...duplicates, groups: [{ ...first, count: 1 }, second] },
+      { ...duplicates, groups: [{ ...first, count: 3.5 }, second] },
+      { ...duplicates, groups: [{ ...first, values: ['x'.repeat(257)] }, second] },
+      { ...duplicates, groups: [{ ...first, values: ['x', 'extra'] }, second] },
+      { ...duplicates, groups: [{ ...first, records: [2, 5] }, second] },
+      { ...duplicates, groups: [{ ...first, records: [2, 5, 6, 7] }, second] },
+      { ...duplicates, groups: [{ ...first, records: [1, 5, 6] }, second] },
+      { ...duplicates, groups: [{ ...first, records: [2, 6, 5] }, second] },
+      { ...duplicates, groups: [{ ...first, records: [2, 2, 6] }, second] },
+      { ...duplicates, groups: [{ ...first, records: [2, 5, 8] }, second] },
+      { ...duplicates, groups: [{ ...first, records: [2, 5, '6'] }, second] },
+      { ...duplicates, groups: [first, { ...second, records: [3, 5] }] },
+      { ...duplicates, groups: [second, first] },
+      { ...duplicates, groups: [{ ...first, count: 2, records: [2, 5] }, second] },
+    ]
+    for (const value of invalid) expect(isCsvWorkerResponse(response({ ...result, duplicates: value }))).toBe(false)
+    const huge = new Blob(['x'], { type: 'application/json;charset=utf-8' })
+    Object.defineProperty(huge, 'size', { value: MAX_EXPORT_BYTES + 1 })
+    for (const value of [
+      { ...result, kind: 'duplicates' },
+      { ...result, duplicates: undefined },
+      { ...result, filename: 'jellybox-csv.json' },
+      { ...result, filename: '../report.json' },
+      { ...result, format: 'tsv' },
+      { ...result, blob: new Blob(['{}'], { type: 'text/plain' }) },
+      { ...result, blob: new Blob([], { type: 'application/json;charset=utf-8' }) },
+      { ...result, blob: huge },
+    ]) expect(isCsvWorkerResponse(response(value))).toBe(false)
   })
 })

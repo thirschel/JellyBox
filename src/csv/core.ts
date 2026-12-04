@@ -2,10 +2,13 @@ import Papa from 'papaparse'
 import { MAX_FILE_BYTES } from '../files/core'
 import {
   MAX_CSV_CELLS, MAX_CSV_CELL_UNITS, MAX_CSV_COLUMNS, MAX_CSV_HEADER_UNITS, MAX_CSV_ROWS,
-  MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
+  MAX_DUPLICATE_PREVIEW_RECORDS, MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
   validateCsvOperation, validateCsvSettings,
 } from './model'
-import type { CsvColumnProfile, CsvCounts, CsvData, CsvDelimiter, CsvOperation, CsvPreview, CsvResult, CsvSettings, CsvStage } from './model'
+import type {
+  CsvColumnProfile, CsvCounts, CsvData, CsvDelimiter, CsvDuplicateGroup, CsvDuplicatePreview,
+  CsvOperation, CsvPreview, CsvResult, CsvSettings, CsvStage,
+} from './model'
 
 function rowError(row: number, column: number, message: string): Error {
   return new Error(`Row ${row}, column ${column}: ${message}`)
@@ -175,6 +178,57 @@ export function profileCsv(data: CsvData): CsvColumnProfile[] {
   return columns
 }
 
+function exactRowKey(row: string[]): string {
+  return JSON.stringify(row)
+}
+
+export function findCsvDuplicates(data: CsvData): CsvDuplicateGroup[] {
+  const seen = new Map<string, CsvDuplicateGroup>()
+  data.rows.forEach((values, index) => {
+    const key = exactRowKey(values)
+    const group = seen.get(key)
+    if (group) {
+      group.count += 1
+      group.records.push(index + 2)
+    } else {
+      seen.set(key, { values, count: 1, records: [index + 2] })
+    }
+  })
+  return [...seen.values()].filter((group) => group.count > 1)
+}
+
+function duplicateCounts(groups: CsvDuplicateGroup[]) {
+  const repeatedRows = groups.reduce((total, group) => total + group.count, 0)
+  return { groupCount: groups.length, repeatedRows, extraOccurrences: repeatedRows - groups.length }
+}
+
+function previewValue(value: string): string {
+  if (value.length <= MAX_PREVIEW_UNITS) return value
+  let end = MAX_PREVIEW_UNITS - 1
+  const last = value.charCodeAt(end - 1)
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1
+  return `${value.slice(0, end)}\u2026`
+}
+
+export function previewCsvDuplicates(groups: CsvDuplicateGroup[], columns: number): CsvDuplicatePreview {
+  const width = columns + 2
+  const count = Math.min(MAX_PREVIEW_ROWS, Math.floor(MAX_PREVIEW_CELLS / width) - 1)
+  let truncatedCells = 0
+  const preview = groups.slice(0, count).map((group) => ({
+    count: group.count,
+    records: group.records.slice(0, MAX_DUPLICATE_PREVIEW_RECORDS),
+    values: group.values.map((value) => {
+      const shortened = previewValue(value)
+      if (shortened !== value) truncatedCells += 1
+      return shortened
+    }),
+  }))
+  return {
+    ...duplicateCounts(groups), groups: preview,
+    renderedCells: (preview.length + 1) * width, truncatedCells,
+  }
+}
+
 export function transformCsv(data: CsvData, settings: CsvSettings): { data: CsvData; counts: CsvCounts } {
   validateCsvSettings(settings)
   for (const column of [settings.filter.column, settings.sort.column]) {
@@ -192,7 +246,7 @@ export function transformCsv(data: CsvData, settings: CsvSettings): { data: CsvD
   if (settings.deduplicate) {
     const seen = new Set<string>()
     rows = matched.filter((row) => {
-      const key = JSON.stringify(row)
+      const key = exactRowKey(row)
       if (seen.has(key)) return false
       seen.add(key)
       return true
@@ -215,12 +269,9 @@ export function previewCsv(data: CsvData): CsvPreview {
   const count = Math.min(MAX_PREVIEW_ROWS, Math.floor(MAX_PREVIEW_CELLS / data.headers.length) - 1)
   let truncatedCells = 0
   const rows = data.rows.slice(0, count).map((row) => row.map((value) => {
-    if (value.length <= MAX_PREVIEW_UNITS) return value
-    truncatedCells += 1
-    let end = MAX_PREVIEW_UNITS - 1
-    const last = value.charCodeAt(end - 1)
-    if (last >= 0xd800 && last <= 0xdbff) end -= 1
-    return `${value.slice(0, end)}\u2026`
+    const shortened = previewValue(value)
+    if (shortened !== value) truncatedCells += 1
+    return shortened
   }))
   return { headers: data.headers, rows, renderedCells: (rows.length + 1) * data.headers.length, truncatedCells }
 }
@@ -232,10 +283,12 @@ class ExportWriter {
   private used = 0
   private total = 0
 
+  constructor(private readonly limitMessage = 'The full export exceeds 32 MiB (33554432 bytes). Filter the rows or use a smaller source; no partial file was kept.') {}
+
   append(value: string) {
     const bytes = this.encoder.encode(value)
     if (this.total + bytes.byteLength > MAX_EXPORT_BYTES) {
-      throw new Error('The full export exceeds 32 MiB (33554432 bytes). Filter the rows or use a smaller source; no partial file was kept.')
+      throw new Error(this.limitMessage)
     }
     this.total += bytes.byteLength
     let offset = 0
@@ -293,6 +346,25 @@ export function exportJson(data: CsvData): Blob {
   return writer.finish('application/json;charset=utf-8')
 }
 
+export function exportCsvDuplicates(data: CsvData, groups: CsvDuplicateGroup[]): Blob {
+  const writer = new ExportWriter('The complete duplicate report exceeds 32 MiB (33554432 bytes). Use a smaller source file; filters do not limit this report. No partial report was kept.')
+  writer.append(`{"headers":${JSON.stringify(data.headers)},"sourceRows":${data.rows.length},`)
+  writer.append('"recordNumbering":"1-based logical CSV records; header is record 1; embedded newlines do not increment record numbers",')
+  const counts = duplicateCounts(groups)
+  writer.append(`"groupCount":${counts.groupCount},"repeatedRows":${counts.repeatedRows},"extraOccurrences":${counts.extraOccurrences},"groups":[`)
+  groups.forEach((group, index) => {
+    if (index) writer.append(',')
+    writer.append('{"values":[')
+    group.values.forEach((value, column) => {
+      if (column) writer.append(',')
+      writer.append(JSON.stringify(value))
+    })
+    writer.append(`],"count":${group.count},"records":${JSON.stringify(group.records)}}`)
+  })
+  writer.append(']}')
+  return writer.finish('application/json;charset=utf-8')
+}
+
 export async function processCsv(operation: CsvOperation, onStage: (stage: CsvStage) => void): Promise<CsvResult> {
   validateCsvOperation(operation)
   onStage('reading')
@@ -305,13 +377,25 @@ export async function processCsv(operation: CsvOperation, onStage: (stage: CsvSt
   if (bytes.byteLength !== operation.file.size) throw new Error('The file byte count changed while reading. Select the file again.')
   onStage('parsing')
   const parsed = parseCsv(new Uint8Array(bytes), operation.settings.delimiter)
+  const finding = operation.action === 'find-duplicates' || operation.action === 'export-duplicates'
+  if (finding) onStage('finding')
+  const duplicateGroups = finding ? findCsvDuplicates(parsed) : []
   onStage('transforming')
   const sourceProfile = profileCsv(parsed)
   const transformed = transformCsv(parsed, operation.settings)
   const metadata = { counts: transformed.counts, sourceProfile, preview: previewCsv(transformed.data) }
   if (operation.action === 'preview') return { kind: 'preview', ...metadata }
+  if (operation.action === 'find-duplicates') {
+    return { kind: 'duplicates', duplicates: previewCsvDuplicates(duplicateGroups, parsed.headers.length), ...metadata }
+  }
   onStage('exporting')
   switch (operation.action) {
+    case 'export-duplicates':
+      return {
+        kind: 'duplicate-export', format: 'json', filename: 'jellybox-csv-duplicates.json',
+        duplicates: previewCsvDuplicates(duplicateGroups, parsed.headers.length),
+        blob: exportCsvDuplicates(parsed, duplicateGroups), ...metadata,
+      }
     case 'export-csv':
       return { kind: 'export', format: 'csv', blob: exportCsv(transformed.data, operation.settings.escapeFormulas), filename: 'jellybox-csv.csv', ...metadata }
     case 'export-tsv':

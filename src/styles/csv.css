@@ -4,11 +4,11 @@
   .csv-controls .field :is(input, select) { font-family: var(--font-mono); font-size: var(--text-mono-md); line-height: var(--leading-mono-md); }
   .csv-wide { grid-column: 1 / -1; }
   .csv-help { color: var(--color-on-surface-variant); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); overflow-wrap: anywhere; }
-  .csv-profile, .csv-preview { margin-top: var(--space-lg); }
+  .csv-profile, .csv-preview, .csv-duplicates { margin-top: var(--space-lg); }
   .csv-profile > .editor-heading { flex-wrap: wrap; }
   .csv-profile-note { padding: 0 var(--space-md) var(--space-md); }
-  .csv-preview > .editor-heading { flex-wrap: wrap; }
-  .csv-preview .compact-actions { flex-wrap: wrap; }
+  .csv-preview > .editor-heading, .csv-duplicates > .editor-heading { flex-wrap: wrap; }
+  .csv-preview .compact-actions, .csv-duplicates .compact-actions { flex-wrap: wrap; }
   .csv-preview .result-placeholder { min-height: 190px; }
   .csv-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-sm); padding: var(--space-md); }
   .csv-counts > div {
@@ -56,6 +56,7 @@
   .csv-table tbody tr:nth-child(even) td { background: var(--color-surface-container-low); }
   .csv-profile-table tbody th { position: static; text-transform: none; letter-spacing: normal; }
   .csv-profile-table :is(th, td):not(:first-child) { min-width: 6rem; text-align: end; font-variant-numeric: tabular-nums; }
+  .csv-duplicate-table :is(th, td):first-child { min-width: 6rem; text-align: end; font-variant-numeric: tabular-nums; }
   .csv-export-options { display: grid; gap: var(--space-sm); padding: var(--space-md); border-top: 1px solid var(--color-outline-variant); }
   .csv-limits { margin-top: var(--space-lg); color: var(--color-on-surface-variant); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); }
   .csv-limits summary {
@@ -77,6 +78,6 @@
   }
   @media (max-width: 480px) {
     .csv-controls { grid-template-columns: minmax(0, 1fr); }
-    .csv-preview .compact-actions { gap: var(--space-sm); }
+    .csv-preview .compact-actions, .csv-duplicates .compact-actions { gap: var(--space-sm); }
   }
 }

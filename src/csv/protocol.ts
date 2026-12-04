@@ -1,7 +1,7 @@
 import type { LocalWorkerRequest, LocalWorkerResponse } from '../workers/useLocalWorker'
 import {
   MAX_CSV_CELLS, MAX_CSV_COLUMNS, MAX_CSV_HEADER_UNITS, MAX_CSV_ROWS,
-  MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
+  MAX_DUPLICATE_PREVIEW_RECORDS, MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
 } from './model'
 import type { CsvOperation, CsvResult, CsvStage } from './model'
 
@@ -14,6 +14,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function count(value: unknown, maximum: number): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximum
+}
+
+function isDuplicatePreview(value: unknown, sourceRows: number, columns: number): boolean {
+  if (!isRecord(value) || !count(value.groupCount, Math.floor(sourceRows / 2))
+    || !count(value.repeatedRows, sourceRows) || value.repeatedRows < value.groupCount * 2
+    || (value.groupCount === 0 && value.repeatedRows !== 0)
+    || value.extraOccurrences !== value.repeatedRows - value.groupCount) return false
+  const width = columns + 2
+  const rows = Math.min(value.groupCount, MAX_PREVIEW_ROWS, Math.floor(MAX_PREVIEW_CELLS / width) - 1)
+  if (!Array.isArray(value.groups) || value.groups.length !== rows
+    || value.renderedCells !== (rows + 1) * width
+    || !count(value.truncatedCells, rows * columns)) return false
+  let previousFirst = 1
+  let previewOccurrences = 0
+  const seen = new Set<number>()
+  for (const group of value.groups) {
+    if (!isRecord(group) || !count(group.count, value.repeatedRows) || group.count < 2
+      || !Array.isArray(group.values) || group.values.length !== columns
+      || !group.values.every((cell: unknown) => typeof cell === 'string' && cell.length <= MAX_PREVIEW_UNITS)
+      || !Array.isArray(group.records) || group.records.length !== Math.min(group.count, MAX_DUPLICATE_PREVIEW_RECORDS)) return false
+    let previous = 1
+    for (const record of group.records) {
+      if (!count(record, sourceRows + 1) || record <= previous || seen.has(record)) return false
+      previous = record
+      seen.add(record)
+    }
+    if (group.records[0] <= previousFirst) return false
+    previousFirst = group.records[0]
+    previewOccurrences += group.count
+  }
+  return rows === value.groupCount ? previewOccurrences === value.repeatedRows
+    : previewOccurrences + (value.groupCount - rows) * 2 <= value.repeatedRows
 }
 
 function isCsvResult(value: unknown): value is CsvResult {
@@ -41,8 +73,15 @@ function isCsvResult(value: unknown): value is CsvResult {
     || preview.renderedCells !== (rows + 1) * columns
     || !count(preview.truncatedCells, rows * columns)) return false
   if (value.kind === 'preview') return !('blob' in value)
-  if (value.kind !== 'export' || typeof Blob !== 'function' || !(value.blob instanceof Blob)
+  if (value.kind === 'duplicates' || value.kind === 'duplicate-export') {
+    if (!isDuplicatePreview(value.duplicates, counts.sourceRows, columns)) return false
+    if (value.kind === 'duplicates') return !('blob' in value)
+  }
+  if ((value.kind !== 'export' && value.kind !== 'duplicate-export') || typeof Blob !== 'function' || !(value.blob instanceof Blob)
     || value.blob.size === 0 || value.blob.size > MAX_EXPORT_BYTES) return false
+  if (value.kind === 'duplicate-export') {
+    return value.format === 'json' && value.filename === 'jellybox-csv-duplicates.json' && value.blob.type === 'application/json;charset=utf-8'
+  }
   switch (value.format) {
     case 'csv':
       return value.filename === 'jellybox-csv.csv' && value.blob.type === 'text/csv;charset=utf-8'
@@ -59,7 +98,7 @@ export function isCsvWorkerResponse(value: unknown): value is CsvWorkerResponse 
   if (!isRecord(value) || !count(value.id, Number.MAX_SAFE_INTEGER) || value.id === 0 || value.tool !== 'csv') return false
   switch (value.kind) {
     case 'stage':
-      return value.stage === 'reading' || value.stage === 'parsing' || value.stage === 'transforming' || value.stage === 'exporting'
+      return value.stage === 'reading' || value.stage === 'parsing' || value.stage === 'finding' || value.stage === 'transforming' || value.stage === 'exporting'
     case 'result':
       return isCsvResult(value.result)
     case 'error':

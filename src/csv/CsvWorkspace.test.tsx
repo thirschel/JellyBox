@@ -108,6 +108,20 @@ function delimitedExport(format: 'csv' | 'tsv'): CsvResult {
   }
 }
 
+function duplicateResult(download = false): CsvResult {
+  const metadata = {
+    ...preview(['id', 'value'], [['001', 'private-value-4739'], ['1', 'private-value-4739'], ['001', 'private-value-4739']]),
+    duplicates: {
+      groupCount: 1, repeatedRows: 2, extraOccurrences: 1, renderedCells: 8, truncatedCells: 0,
+      groups: [{ values: ['001', 'private-value-4739'], count: 2, records: [2, 4] }],
+    },
+  }
+  return download ? {
+    ...metadata, kind: 'duplicate-export', format: 'json', filename: 'jellybox-csv-duplicates.json',
+    blob: new Blob(['{"groups":[{"values":["001","private-value-4739"],"count":2,"records":[2,4]}]}'], { type: 'application/json;charset=utf-8' }),
+  } : { ...metadata, kind: 'duplicates' }
+}
+
 function openCsv() {
   window.history.replaceState(null, '', '/#csv')
   return render(<App />)
@@ -170,17 +184,18 @@ afterEach(() => {
 })
 
 describe('CSV adapter and shared worker lifecycle', () => {
-  it('uses the real shared hook with a module worker and an absolute 30-second deadline across stages', () => {
+  it.each(['preview', 'find-duplicates', 'export-duplicates'] as const)('uses the shared module worker and an absolute 30-second deadline for %s across stages', (action) => {
     vi.useFakeTimers()
     const { result } = renderHook(useCsvWorker)
-    act(() => result.current.run({ tool: 'csv', file: csvFile(), action: 'preview', settings: DEFAULT_CSV_SETTINGS }))
+    act(() => result.current.run({ tool: 'csv', file: csvFile(), action, settings: DEFAULT_CSV_SETTINGS }))
     const worker = lastWorker()
     expect(worker.url.pathname).toContain('csv.worker.ts')
     expect(worker.options).toMatchObject({ type: 'module', name: 'jellybox-csv' })
     expect(worker.request.settings).toEqual(DEFAULT_CSV_SETTINGS)
     act(() => vi.advanceTimersByTime(LOCAL_TASK_TIMEOUT_MS - 1))
-    act(() => worker.send({ id: worker.request.id, tool: 'csv', kind: 'stage', stage: 'parsing' }))
-    expect(result.current.state).toEqual({ status: 'running', stage: 'parsing' })
+    const stage = action === 'preview' ? 'parsing' : 'finding'
+    act(() => worker.send({ id: worker.request.id, tool: 'csv', kind: 'stage', stage }))
+    expect(result.current.state).toEqual({ status: 'running', stage })
     act(() => vi.advanceTimersByTime(1))
     expect(result.current.state).toMatchObject({ status: 'error', message: expect.stringContaining('30 seconds') })
     expect(worker.terminate).toHaveBeenCalledOnce()
@@ -221,6 +236,150 @@ describe('CSV adapter and shared worker lifecycle', () => {
 })
 
 describe('CSV workspace controls, downloads and privacy', () => {
+  it('finds original source records only on explicit action, without changing filters, removal, or saved data', async () => {
+    const user = userEvent.setup()
+    openCsv()
+    const reportButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Download complete report (JSON)' })
+    expect(reportButton.disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Find duplicate rows' }).disabled).toBe(true)
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    await user.type(screen.getByRole('textbox', { name: 'Contains substring' }), 'absent')
+    await user.click(screen.getByRole('checkbox', { name: /Remove exact duplicate rows/ }))
+    expect(TestWorker.instances).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Find duplicate rows' }))
+    expect(lastWorker().request.action).toBe('find-duplicates')
+    expect(lastWorker().request.settings).toMatchObject({ deduplicate: true, filter: { query: 'absent' } })
+    const result = duplicateResult()
+    result.counts = { sourceRows: 3, matchedRows: 0, duplicatesRemoved: 0, outputRows: 0 }
+    result.preview = { headers: ['id', 'value'], rows: [], renderedCells: 2, truncatedCells: 0 }
+    act(() => lastWorker().finish(result))
+    const finder = screen.getByRole('region', { name: 'CSV duplicate row finder' })
+    expect(within(finder).getByText(/header, so data starts at record 2/)).toBeTruthy()
+    expect(within(finder).getByText(/Showing 1 of 1 duplicate groups in first-occurrence source order/)).toBeTruthy()
+    expect(within(finder).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['2', '2, 4', '001', 'private-value-4739'])
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Contains substring' }).value).toBe('absent')
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Remove exact duplicate rows/ }).checked).toBe(true)
+    expect(screen.getByText(/No output rows/)).toBeTruthy()
+    expect(reportButton.disabled).toBe(false)
+    expect(createUrl).not.toHaveBeenCalled()
+    expect(localStorage.getItem(PREFERENCES_KEY)).not.toContain('private-value-4739')
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it.each([true, false])('distinguishes an empty duplicate result for header-only=%s from worker errors', async (headerOnly) => {
+    const user = userEvent.setup()
+    openCsv()
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    await user.click(screen.getByRole('button', { name: 'Find duplicate rows' }))
+    act(() => lastWorker().finish({
+      ...preview(['id'], headerOnly ? [] : [['001']]), kind: 'duplicates',
+      duplicates: { groupCount: 0, repeatedRows: 0, extraOccurrences: 0, groups: [], renderedCells: 3, truncatedCells: 0 },
+    }))
+    expect(screen.getByText(headerOnly ? /Header-only file: no source data records/ : /No exact duplicate source rows found/)).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Find duplicate rows' }))
+    const worker = lastWorker()
+    act(() => worker.send({ id: worker.request.id, tool: 'csv', kind: 'error', message: 'Row 2, column 1: malformed quoted field.' }))
+    expect(screen.getByRole('alert').textContent).toContain('malformed quoted field')
+    expect(screen.queryByText(/No exact duplicate source rows found|Header-only file: no source data records/)).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download complete report (JSON)' }).disabled).toBe(true)
+  })
+
+  it('downloads the typed complete report only on request, and releases its owned URL and report on option changes', async () => {
+    const user = userEvent.setup()
+    const filenames: string[] = []
+    vi.mocked(HTMLAnchorElement.prototype.click).mockImplementation(function (this: HTMLAnchorElement) {
+      filenames.push(this.download)
+    })
+    openCsv()
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    await user.click(screen.getByRole('button', { name: 'Find duplicate rows' }))
+    act(() => lastWorker().finish(duplicateResult()))
+    expect(createUrl).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Download complete report (JSON)' }))
+    expect(lastWorker().request.action).toBe('export-duplicates')
+    const result = duplicateResult(true)
+    if (result.kind !== 'duplicate-export') throw new Error('Expected duplicate report Blob')
+    act(() => lastWorker().finish(result))
+    expect(createUrl).toHaveBeenCalledExactlyOnceWith(result.blob)
+    expect(filenames).toEqual(['jellybox-csv-duplicates.json'])
+    expect(screen.getByText(/Download requested for the complete report: 1 duplicate groups/)).toBeTruthy()
+    await user.click(screen.getByRole('checkbox', { name: /Prefix formula-like fields/ }))
+    expect(revokeUrl).toHaveBeenCalledWith('blob:csv-owned')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download complete report (JSON)' }).disabled).toBe(true)
+  })
+
+  it.each(['report-for-data', 'data-for-report'])('rejects a mismatched typed download: %s', async (kind) => {
+    const user = userEvent.setup()
+    openCsv()
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    await user.click(screen.getByRole('button', { name: 'Find duplicate rows' }))
+    act(() => lastWorker().finish(duplicateResult()))
+    await user.click(screen.getByRole('button', { name: kind === 'report-for-data' ? 'Download JSON' : 'Download complete report (JSON)' }))
+    act(() => lastWorker().finish(kind === 'report-for-data' ? duplicateResult(true) : delimitedExport('csv')))
+    expect(screen.getByRole('alert').textContent).toContain('wrong download format')
+    expect(createUrl).not.toHaveBeenCalled()
+  })
+
+  it.each((['find', 'download'] as const).flatMap((action) => (['cancel', 'replace', 'navigate'] as const).map((change) => ({
+    action, change,
+  }))))('discards late duplicate $action replies after $change', async ({ action, change }) => {
+    const user = userEvent.setup()
+    openCsv()
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    await user.click(screen.getByRole('button', { name: 'Find duplicate rows' }))
+    if (action === 'download') {
+      act(() => lastWorker().finish(duplicateResult()))
+      await user.click(screen.getByRole('button', { name: 'Download complete report (JSON)' }))
+    }
+    const old = lastWorker()
+    const queued = old.onmessage
+    if (change === 'cancel') await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    else if (change === 'replace') await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    else {
+      await user.click(toolLink('JSON'))
+      await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    }
+    expect(old.terminate).toHaveBeenCalledOnce()
+    act(() => queued?.(new MessageEvent('message', { data: {
+      id: old.request.id, tool: 'csv', kind: 'result', result: duplicateResult(action === 'download'),
+    } })))
+    expect(createUrl).not.toHaveBeenCalled()
+    expect(screen.queryByRole('table', { name: 'Duplicate source rows' })).toBeNull()
+  })
+
+  it.each(['replace', 'navigate', 'prevent', 'prevent-and-replace'] as const)('preserves duplicate report revision/ownership barriers when a layout effect triggers %s', async (kind) => {
+    const user = userEvent.setup()
+    openCsv()
+    await user.upload(screen.getByLabelText('Open local file'), csvFile())
+    await user.click(screen.getByRole('button', { name: 'Find duplicate rows' }))
+    act(() => lastWorker().finish(duplicateResult()))
+    await user.click(screen.getByRole('button', { name: 'Download complete report (JSON)' }))
+    race.replaceBeforeEffects = kind === 'replace'
+    race.navigateBeforeEffects = kind !== 'replace'
+    race.cancelNavigation = kind === 'prevent' || kind === 'prevent-and-replace'
+    race.replaceOnCancel = kind === 'prevent-and-replace'
+    const result = duplicateResult(true)
+    if (result.kind !== 'duplicate-export') throw new Error('Expected duplicate report Blob')
+    act(() => lastWorker().finish(result))
+    expect(createUrl).not.toHaveBeenCalled()
+    if (kind === 'navigate') {
+      await screen.findByRole('heading', { name: 'JSON', level: 1 })
+      expect(createUrl).not.toHaveBeenCalled()
+    } else if (kind === 'prevent') {
+      await waitFor(() => expect(createUrl).toHaveBeenCalledExactlyOnceWith(result.blob))
+      expect(screen.getByRole('table', { name: 'Duplicate source rows' })).toBeTruthy()
+      expect(window.location.hash).toBe('#csv')
+    } else {
+      await act(async () => { await new Promise((resolve) => window.setTimeout(resolve, 0)) })
+      expect(createUrl).not.toHaveBeenCalled()
+      expect(screen.getByText('replacement.csv')).toBeTruthy()
+      expect(screen.queryByRole('table')).toBeNull()
+      expect(screen.queryAllByRole('option', { name: '2: value' })).toHaveLength(0)
+    }
+  })
+
   it('adds one typed workspace without losing existing tools and renders cells/headers as inert text', async () => {
     const user = userEvent.setup()
     openCsv()
