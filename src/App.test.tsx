@@ -25,7 +25,57 @@ async function expandToolSuite(user: ReturnType<typeof userEvent.setup>, name: s
   if (suite.getAttribute('aria-expanded') === 'false') await user.click(suite)
 }
 
+function visibleToolLinks() {
+  return within(screen.getByRole('navigation', { name: 'Tool suites' })).getAllByRole('link')
+    .filter((link) => link.classList.contains('tool-link'))
+}
+
 describe('shell navigation', () => {
+  it.each(catalog.CATEGORIES)('opens the %s category from a direct link', (category) => {
+    window.history.replaceState(null, '', `/#${catalog.CATEGORY_ROUTES[category]}`)
+    render(<App />)
+    const meta = catalog.CATEGORY_META[category]
+    const tools = catalog.TOOLS.filter((tool) => tool.category === category)
+    expect(screen.getByRole('heading', { level: 1, name: meta.label })).toBeTruthy()
+    expect(document.title).toBe(`${meta.label} | Jellybox`)
+    const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
+    expect(navigation.getByRole('link', { name: meta.label }).getAttribute('aria-current')).toBe('page')
+    expect(navigation.getByRole('button', { name: meta.label }).getAttribute('aria-expanded')).toBe('true')
+    expect(within(screen.getByRole('region', { name: 'All tools' })).getAllByRole('article')).toHaveLength(tools.length)
+    expect(screen.queryByRole('textbox', { name: 'Smart paste router' })).toBeNull()
+    expect(screen.getByText(category === 'Native PDF (server)' ? 'Processed on this server' : 'Browser · Local only')).toBeTruthy()
+  })
+
+  it('navigates between category pages, workspaces, Home, and history without confusing disclosures', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
+    await user.click(navigation.getByRole('button', { name: 'Data & formats' }))
+    expect(window.location.hash).toBe('')
+    await user.click(screen.getByRole('button', { name: 'Tools' }))
+    await user.click(navigation.getByRole('link', { name: 'Data & formats' }))
+    const dataHeading = await screen.findByRole('heading', { level: 1, name: 'Data & formats' })
+    await waitFor(() => expect(document.activeElement).toBe(dataHeading))
+    expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+    await user.click(screen.getByRole('button', { name: 'Tools' }))
+    await user.click(navigation.getByRole('link', { name: 'Data & formats' }))
+    expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+    await user.type(screen.getByRole('searchbox', { name: `Filter ${catalog.TOOLS.filter((tool) => tool.category === 'Data').length} tools` }), 'json')
+    await user.click(navigation.getByRole('link', { name: 'Images' }))
+    await screen.findByRole('heading', { level: 1, name: 'Images' })
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Filter 5 tools' }).value).toBe('')
+    act(() => { window.history.back() })
+    await screen.findByRole('heading', { level: 1, name: 'Data & formats' })
+    await user.click(navigation.getByRole('link', { name: 'JSON' }))
+    await screen.findByRole('heading', { level: 1, name: 'JSON' })
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Data & formats' }))
+    await screen.findByRole('heading', { level: 1, name: 'Data & formats' })
+    await user.click(screen.getByRole('link', { name: 'Back to Home' }))
+    await screen.findByRole('heading', { level: 1, name: 'Browser workbench' })
+    await user.click(within(screen.getByRole('region', { name: 'Browse categories' })).getByRole('link', { name: 'Text' }))
+    await screen.findByRole('heading', { level: 1, name: 'Text' })
+  })
+
   it.each(['/', '/#', '/#home'])('opens Home at %s with its heading and home title', (path) => {
     window.history.replaceState(null, '', path)
     render(<App />)
@@ -87,7 +137,7 @@ describe('shell navigation', () => {
     const search = screen.getByRole('searchbox', { name: 'Find a tool' })
     await waitFor(() => expect(document.activeElement).toBe(search))
     await user.type(search, '  jSoN  ')
-    const matches = within(screen.getByRole('navigation', { name: 'Tool suites' })).getAllByRole('link')
+    const matches = visibleToolLinks()
     expect(matches.length).toBeGreaterThan(1)
     expect(matches[0]?.getAttribute('href')).toBe('#json')
     await user.keyboard('{Enter}')
@@ -108,9 +158,9 @@ describe('shell navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Favorites' }))
     await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'time')
     const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
-    expect(navigation.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#units', '#timestamp'])
+    expect(visibleToolLinks().map((link) => link.getAttribute('href'))).toEqual(['#units', '#timestamp'])
     if (collapseFirstSuite) await user.click(navigation.getByRole('button', { name: 'Converters' }))
-    expect(navigation.getAllByRole('link')[0]?.getAttribute('href')).toBe(hash)
+    expect(visibleToolLinks()[0]?.getAttribute('href')).toBe(hash)
     await user.click(screen.getByRole('searchbox', { name: 'Find a tool' }))
     await user.keyboard('{Enter}')
     await screen.findByRole('heading', { name, level: 1 })
@@ -148,7 +198,7 @@ describe('shell navigation', () => {
     await user.click(favorites)
     expect(favorites.getAttribute('aria-pressed')).toBe('true')
     const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
-    expect(navigation.getAllByRole('link')).toHaveLength(2)
+    expect(visibleToolLinks()).toHaveLength(2)
     expect(navigation.getByRole('button', { name: 'Time' }).getAttribute('aria-expanded')).toBe('true')
     expect(navigation.getByRole('link', { name: 'Timestamp converter' })).toBeTruthy()
     expect(navigation.queryByRole('button', { name: 'Text' })).toBeNull()
@@ -391,7 +441,7 @@ describe('workspace interactions and privacy', () => {
     for (const suite of navigation.getAllByRole('button')) {
       if (suite.getAttribute('aria-expanded') === 'false') await user.click(suite)
     }
-    const links = navigation.getAllByRole('link')
+    const links = visibleToolLinks()
     expect(links.map((link) => link.getAttribute('href')?.slice(1)).sort()).toEqual(catalog.TOOLS.map((tool) => tool.id).sort())
     expect(screen.getByText('Browser · Local only')).toBeTruthy()
     await user.click(screen.getByRole('link', { name }))

@@ -42,6 +42,17 @@ import type { IconName } from '../components/Icon'
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images', 'Native PDF (server)'] as const
 export type Category = typeof CATEGORIES[number]
 
+export const CATEGORY_ROUTES: Record<Category, string> = {
+  Data: 'category/data',
+  Text: 'category/text',
+  Generators: 'category/generators',
+  Converters: 'category/converters',
+  Time: 'category/time',
+  Files: 'category/files',
+  Images: 'category/images',
+  'Native PDF (server)': 'category/native-pdf',
+}
+
 export const CATEGORY_META: Record<Category, { label: string; icon: IconName; tone: 'primary' | 'secondary' | 'tertiary'; blurb: string }> = {
   Data: { label: 'Data & formats', icon: 'data_object', tone: 'primary', blurb: 'Format, inspect, and compare structured text, encode values, generate HMACs, and prepare SQL or CSV.' },
   Text: { label: 'Text', icon: 'text_fields', tone: 'primary', blurb: 'Count, transform, clean up, compare, and test patterns against text.' },
@@ -250,6 +261,17 @@ export const TOOL_FORMATS: Record<ToolId, readonly string[]> = {
 
 export const FEATURED_TOOL_IDS: readonly ToolId[] = ['json', 'csv', 'diff']
 export const QUICK_LAUNCH_TOOL_IDS: readonly ToolId[] = ['jwt', 'base64', 'regex', 'timestamp']
+
+export const CATEGORY_FEATURED_TOOL_IDS: Record<Category, readonly ToolId[]> = {
+  Data: ['json', 'csv', 'base64'],
+  Text: ['diff', 'cleanup', 'regex'],
+  Generators: ['uuid', 'password', 'qr'],
+  Converters: ['units'],
+  Time: ['timestamp'],
+  Files: ['file-inspector', 'file-checksum', 'zip-create'],
+  Images: ['image-resize', 'image-convert', 'image-crop'],
+  'Native PDF (server)': ['pdf-merge', 'pdf-extract', 'pdf-reorder'],
+}
 
 export function isToolId(value: unknown): value is ToolId {
   return typeof value === 'string' && TOOLS.some((tool) => tool.id === value)
