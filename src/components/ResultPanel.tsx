@@ -5,6 +5,7 @@ import { qrPngBlob, qrSvgBlob } from '../tools/qr'
 import { useWorkspaceNavigation } from '../navigation'
 import { Icon } from './Icon'
 import { QrPreview } from './QrPreview'
+import { ContrastPreview } from './ContrastPreview'
 import { useLocalDownload } from './useLocalDownload'
 
 const JsonTreePreview = lazy(() => import('./JsonTreePreview'))
@@ -124,7 +125,13 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
     {result ? <div className="result-content">
       {result.metrics && <dl className="metrics">{result.metrics.map((metric) => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value.toLocaleString()}</dd></div>)}</dl>}
       {outputKind === 'qr' && result.qr ? <QrPreview qr={result.qr} />
-        : result.jsonTree ? <JsonTreeBoundary source={result.text}>
+        : result.contrast ? <>
+          <ContrastPreview report={result.contrast} />
+          <details className="contrast-report">
+            <summary>JSON report</summary>
+            <textarea id="tool-output" className="code-editor output-editor" value={result.text} readOnly spellCheck={false} autoComplete="off" aria-label="Result text" />
+          </details>
+        </> : result.jsonTree ? <JsonTreeBoundary source={result.text}>
           <Suspense fallback={<p className="result-message" role="status">Loading JSON tree preview...</p>}>
             <JsonTreePreview node={result.jsonTree} source={result.text} />
           </Suspense>

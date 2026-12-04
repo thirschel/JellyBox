@@ -149,7 +149,7 @@ describe('Home screen', () => {
 
     await user.click(directory().getByRole('button', { name: 'A–Z' }))
     await user.click(directory().getByRole('button', { name: 'Images' }))
-    await user.type(filter, 'json')
+    await user.type(filter, 'no-such-tool')
     expect(directory().queryAllByRole('article')).toHaveLength(0)
     expect(directory().getByRole('heading', { name: 'No matching tools' })).toBeDefined()
     expect(directory().getByRole('status').textContent).toBe(`Showing 0 of ${TOOLS.length} tools`)
