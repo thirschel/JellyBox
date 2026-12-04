@@ -55,6 +55,8 @@ Open `http://localhost:8080`, or choose another unused host port through `JELLYB
 
 These are ceilings, not measured low-memory guarantees. Node's old-space cap does not bound total RSS, native allocations, subprocesses, or tmpfs usage. The image contains qpdf as its only PDF engine, with its linked distribution libraries. It installs no Office suite, Poppler, fonts, or browser tooling.
 
+See [Container footprint](docs/container-footprint.md) for before/after measurements, the idle benchmark, and what to check before adding runtime dependencies or timers.
+
 The service and qpdf share a UID/container trust domain. These controls are **not an Internet-facing or multi-tenant native-code sandbox**. Do not publish a LAN/wildcard interface or expose an unauthenticated reverse proxy. Adding authenticated HTTPS alone would not establish native-code isolation; broader exposure needs a separate design. `localhost` supplies the browser secure context needed by Web Crypto and clipboard features. Jellybox reports missing browser capabilities instead of using weaker randomness.
 
 To stop and remove only this Compose project's containers and network:
@@ -595,21 +597,9 @@ sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
 
 The measured Linux/amd64 manifest is `sha256:efb444a6c8b45a1ebdd70974912147dc2be917714174f52334e236aa23c0e3a6`, from the [official image recipe at revision 124c150](https://github.com/nodejs/docker-node/tree/124c15078a1583bc7507428f416af056abb0ee2b/24/trixie-slim). It contains Node **24.23.0** and Debian **13 (trixie)**. The runtime pins qpdf/libqpdf30 **12.2.0-1**, util-linux **2.41.5-0+deb13u1** (`prlimit`), and tini **0.19.0-3+b8**, with no recommended packages.
 
-The measured package set adds ten packages to the pinned base:
+The release image starts `FROM scratch`. `runtime/stage-native-runtime.mjs` copies Node, qpdf, prlimit, tini, the startup/probe utilities, and their loaders and linked libraries from the pinned packaging stage. The image keeps Debian release and package records for scanners, without apt, npm, Yarn, Node headers, or the build toolchain.
 
-| Added binary package | Version |
-| --- | --- |
-| qpdf / libqpdf30 | 12.2.0-1 |
-| tini | 0.19.0-3+b8 |
-| libgnutls30t64 | 3.8.9-3+deb13u4 |
-| libjpeg62-turbo | 1:2.1.5-4 |
-| libp11-kit0 | 0.25.5-3 |
-| libffi8 | 3.4.8-2 |
-| libidn2-0 | 2.3.8-2 |
-| libtasn1-6 | 4.20.0-2+deb13u1 |
-| libunistring5 | 1.3-2 |
-
-The container publishes separate `/native-notices.txt` and `/native-runtime-inventory.txt` files. Build-time generation preserves the browser notices byte-for-byte, concatenates **exact installed notice/license bytes** with path/hash delimiters, and retains the originals under `/usr/share/doc`, `/usr/share/common-licenses`, and `/usr/local/LICENSE`. The inventory records all installed Debian binary/source versions and versioned source references, inherited Node tooling packages, Node's bundled component versions, `ldd` output for Node/qpdf/prlimit/tini, file-owning packages, and SHA-256 hashes of the included notice files. It bounds notices to 8 MiB and the inventory to 256 KiB.
+The container publishes `/native-notices.txt` and `/native-runtime-inventory.txt`. Build-time generation preserves the browser notices byte-for-byte, concatenates **exact installed notice/license bytes** with path/hash delimiters, and retains originals under `/usr/share/doc`, `/usr/share/common-licenses`, and `/usr/local/LICENSE`. The inventory records the Debian binary/source versions that supply runtime files, versioned source references, Node's bundled components, executable linkage and ownership, and notice hashes. It bounds notices to 8 MiB and the inventory to 256 KiB.
 
 qpdf's Apache-2.0 label does **not** describe the whole runtime. Its actual dependency closure includes GnuTLS, libjpeg-turbo, p11-kit, libidn2, libunistring, libtasn1, nettle/hogweed, GMP, libffi, zlib, glibc, and GCC runtime libraries; `prlimit` also links libsmartcols. The installed copyrights include LGPL/GPL terms and exceptions, IJG/BSD-style terms, and other component licenses. Node uses MIT plus its bundled-component notices, and tini uses MIT/Expat. Read the exact files and their per-file scopes rather than assigning one license to the image.
 
