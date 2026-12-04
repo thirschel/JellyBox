@@ -21,6 +21,19 @@ describe('tool directory contracts', () => {
 })
 
 describe('browser tool result contracts', () => {
+  it.each([
+    ['2026-03-08', '2026-03-08', '0'],
+    ['2026-03-08', '2026-03-09', '+1'],
+    ['2026-03-09', '2026-03-08', '-1'],
+    ['0000-01-01', '9999-12-31', '+3652424'],
+  ])('exports exact dates and signed end-minus-start days for %s to %s', async (startDate, endDate, signed) => {
+    const result = await runTool('date-difference', startDate, { ...DEFAULT_SETTINGS, 'date-difference': { endDate } })
+    expect(result.text).toBe(`Start date: ${startDate}\nEnd date: ${endDate}\nCalendar days (end - start): ${signed}`)
+    expect(result.download).toBeUndefined()
+    expect(result.message).toContain('Proleptic Gregorian')
+    await expect(runTool('date-difference', startDate, DEFAULT_SETTINGS)).rejects.toThrow('End date:')
+  })
+
   it('keeps lowercase as the case converter default and returns plain text', async () => {
     const result = await runTool('case', '<B>HTTPServer</B>', DEFAULT_SETTINGS)
     expect(result.text).toBe('<b>httpserver</b>')

@@ -377,6 +377,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
           <p className="option-note">Choose the unit; Jellybox does not guess. ISO input needs seconds and a timezone. Unix seconds allow up to 3 decimal places.</p>
         </div>
       </>
+    case 'date-difference':
+      return <div className="options-notes" id="date-difference-scope">
+        <p className="option-note">Signed calendar days = end date minus start date. Same date: 0; next date: +1; an earlier end date: negative. Uses the proleptic Gregorian calendar for years 0000-9999, including leap-year rules before 1582. Year 0000 means 1 BCE.</p>
+        <p className="option-note">Enter date-only YYYY-MM-DD text in both fields. No format guessing, time zones, timestamps, daylight-saving shifts, business-day filtering, or counting both endpoints. Compare, copy, and download only when you choose.</p>
+      </div>
     case 'qr':
       return <>
         <Select label="Export size" value={settings.qr.dimension.toString()} options={QR_DIMENSIONS.map((dimension) => ({

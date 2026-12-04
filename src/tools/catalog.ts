@@ -60,7 +60,7 @@ export const CATEGORY_META: Record<Category, { label: string; icon: IconName; to
   Text: { label: 'Text', icon: 'text_fields', tone: 'primary', blurb: 'Count, transform, clean up, compare, and test patterns against text.' },
   Generators: { label: 'Generators', icon: 'casino', tone: 'secondary', blurb: 'Create UUID v4 or v7 values, random passwords, and QR codes locally.' },
   Converters: { label: 'Converters', icon: 'straighten', tone: 'tertiary', blurb: 'Convert measurements and decimal or binary storage units.' },
-  Time: { label: 'Time', icon: 'schedule', tone: 'tertiary', blurb: 'Convert Unix timestamps and timezone-qualified ISO dates.' },
+  Time: { label: 'Time', icon: 'schedule', tone: 'tertiary', blurb: 'Convert Unix timestamps or compare ISO calendar dates without time zones.' },
   Files: { label: 'Files', icon: 'description', tone: 'secondary', blurb: 'Inspect local files, calculate checksums, and create or extract ZIP archives.' },
   Images: { label: 'Images', icon: 'image', tone: 'primary', blurb: 'Check text color contrast, or resize, convert, crop, rotate, and re-encode static PNG, JPEG, and WebP images.' },
   'Native PDF (server)': { label: 'Native PDF (server)', icon: 'description', tone: 'tertiary', blurb: 'Merge PDFs, extract pages, or reorder pages on this Jellybox server only after fresh consent. Page assembly is not sanitization.' },
@@ -105,6 +105,7 @@ export const TEXT_TOOLS = [
   { id: 'hmac', name: 'HMAC generator', glyph: 'MAC', category: 'Data', description: 'Generate an HMAC-SHA-256, SHA-384, or SHA-512 message authentication code with a separate secret key.', action: 'Generate HMAC', hasInput: true, inputHint: 'Message: up to 100,000 UTF-16 code units and 100,000 UTF-8 bytes, inclusive. Empty text is valid.' },
   { id: 'hash', name: 'Text hashing', glyph: '#', category: 'Data', description: 'Calculate a SHA-256, SHA-384, or SHA-512 digest of UTF-8 text in your browser.', action: 'Calculate hash', hasInput: true },
   { id: 'timestamp', name: 'Timestamp converter', glyph: 's', category: 'Time', description: 'Convert Unix seconds, Unix milliseconds, and timezone-qualified ISO timestamps.', action: 'Convert timestamp', hasInput: true },
+  { id: 'date-difference', name: 'Date Difference', glyph: 'd', category: 'Time', description: 'Compare two ISO calendar dates as signed end-minus-start days, without time zones or daylight-saving shifts.', action: 'Compare dates', hasInput: true, inputHint: 'Two exact YYYY-MM-DD dates, 10 ASCII characters each. Years 0000-9999, inclusive; no surrounding whitespace, times, or time zones.' },
   { id: 'qr', name: 'QR generator', glyph: 'QR', category: 'Generators', description: 'Encode text or a URL as a QR code, then download a local PNG or SVG.', action: 'Generate QR code', hasInput: true, inputHint: 'Up to 2,000 UTF-8 bytes; no truncation.' },
   { id: 'units', name: 'Unit converter', glyph: '1:1', category: 'Converters', description: 'Convert length, mass, temperature, time, speed, and decimal or binary storage units.', action: 'Convert units', hasInput: true, inputHint: 'Enter one finite decimal or scientific-notation number.' },
   { id: 'jwt', name: 'JWT decoder', glyph: 'JWT', category: 'Data', description: 'Inspect a compact JWS header and claims as unverified JSON. Does not verify signatures.', action: 'Decode JWT', hasInput: true, inputHint: 'Up to 65,536 code units. Compact JWS only; encrypted JWE is unsupported.' },
@@ -172,6 +173,7 @@ export const TOOL_ICONS: Record<ToolId, IconName> = {
   hmac: 'enhanced_encryption',
   hash: 'tag',
   timestamp: 'schedule',
+  'date-difference': 'schedule',
   qr: 'qr_code',
   units: 'straighten',
   jwt: 'key',
@@ -239,6 +241,7 @@ export const TOOL_FORMATS: Record<ToolId, readonly string[]> = {
   hmac: ['HMAC', 'SHA-256', 'SHA-384', 'SHA-512'],
   hash: ['SHA-256', 'SHA-384', 'SHA-512'],
   timestamp: ['UNIX', 'ISO 8601'],
+  'date-difference': ['YYYY-MM-DD', 'CALENDAR DAYS'],
   qr: ['TEXT', 'PNG', 'SVG'],
   units: ['UNITS'],
   jwt: ['JWT', 'JSON'],
@@ -275,7 +278,7 @@ export const CATEGORY_FEATURED_TOOL_IDS: Record<Category, readonly ToolId[]> = {
   Text: ['diff', 'cleanup', 'regex'],
   Generators: ['uuid', 'password', 'qr'],
   Converters: ['units'],
-  Time: ['timestamp'],
+  Time: ['timestamp', 'date-difference'],
   Files: ['file-inspector', 'file-checksum', 'zip-create'],
   Images: ['image-resize', 'image-convert', 'image-crop'],
   'Native PDF (server)': ['pdf-merge', 'pdf-extract', 'pdf-reorder'],
@@ -324,6 +327,7 @@ export interface ToolSettings {
   hmac: HmacOptions
   hash: { algorithm: ShaAlgorithm }
   timestamp: { source: TimestampSource }
+  'date-difference': { endDate: string }
   qr: { dimension: QrDimension }
   units: { category: UnitCategory; from: string; to: string }
   jwt: Record<string, never>
@@ -376,6 +380,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   hmac: { algorithm: 'SHA-256', key: '', keyEncoding: 'utf8' },
   hash: { algorithm: 'SHA-256' },
   timestamp: { source: 'seconds' },
+  'date-difference': { endDate: '' },
   qr: { dimension: 512 },
   units: { category: 'length', ...defaultUnitPair('length') },
   jwt: {},
@@ -716,6 +721,15 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
       const result = convertTimestamp(input, settings.timestamp.source)
       return { text: `ISO (UTC): ${result.iso}\nUnix seconds: ${result.seconds}\nUnix milliseconds: ${result.milliseconds}`, message: 'Timezone offsets are converted to UTC. Fractional seconds preserve milliseconds.' }
     }
+    case 'date-difference': {
+      const { calendarDayDifference } = await import('./date-difference')
+      const endDate = settings['date-difference'].endDate
+      const days = calendarDayDifference(input, endDate)
+      return {
+        text: `Start date: ${input}\nEnd date: ${endDate}\nCalendar days (end - start): ${days > 0 ? '+' : ''}${days}`,
+        message: 'Proleptic Gregorian calendar, years 0000-9999 (0000 is 1 BCE). Signed end minus start: same date = 0, next date = +1. No time zones, daylight-saving arithmetic, business-day filtering, or inclusive-both-endpoints counting. Copy/download keeps this complete plain-text report.',
+      }
+    }
     case 'qr':
       return { text: '', qr: generateQr(input, settings.qr.dimension), message: 'Encoded the complete payload with medium error correction and a white quiet zone. URLs are not opened or fetched.' }
     case 'units':
@@ -844,6 +858,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'hmac': return 'what do ya want for nothing?'
     case 'hash': return 'Hello, Jellybox!'
     case 'timestamp': return settings.timestamp.source === 'iso' ? '2026-01-01T00:00:00Z' : settings.timestamp.source === 'seconds' ? '1767225600' : '1767225600000'
+    case 'date-difference': return '2026-03-07'
     case 'qr': return 'https://example.com/'
     case 'units': return '1'
     case 'jwt': return 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJleGFtcGxlIiwibmFtZSI6IkplbGx5Ym94In0.'

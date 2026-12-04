@@ -275,7 +275,7 @@
     overflow-wrap: anywhere;
   }
   .action-notice.failed { color: var(--color-on-error-container); background: var(--color-error-container); }
-  .contrast-inputs {
+  .contrast-inputs, .date-inputs {
     display: grid;
     flex: 1;
     align-content: start;
@@ -283,7 +283,7 @@
     padding: var(--space-lg) var(--space-md);
     background: var(--color-surface-container-lowest);
   }
-  .contrast-inputs input { font-family: var(--font-mono); }
+  .contrast-inputs input, .date-inputs input { font-family: var(--font-mono); }
   .contrast-preview {
     display: grid;
     gap: var(--space-md);

@@ -28,7 +28,9 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
   const result = completed?.result ?? null
   const isContrast = tool.id === 'contrast-checker'
   const isJsonPath = tool.id === 'json-path'
-  const secondaryInput = isContrast ? settings['contrast-checker'].background : isJsonPath ? settings['json-path'].query : ''
+  const isDateDifference = tool.id === 'date-difference'
+  const secondaryInput = isContrast ? settings['contrast-checker'].background
+    : isJsonPath ? settings['json-path'].query : isDateDifference ? settings['date-difference'].endDate : ''
   const format = result?.download ?? {
     extension: tool.id === 'json' ? 'json' : 'txt',
     mimeType: tool.id === 'json' ? 'application/json' : 'text/plain',
@@ -66,12 +68,14 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
       setSettings((previous) => ({ ...previous, 'contrast-checker': { background: '#FFFFFF' } }))
     }
     if (isJsonPath) setSettings((previous) => ({ ...previous, 'json-path': { query: '$.items[*].value' } }))
+    if (isDateDifference) setSettings((previous) => ({ ...previous, 'date-difference': { endDate: '2026-03-09' } }))
   }
 
   function clearInput() {
     changeInput('')
     if (isContrast) setSettings((previous) => ({ ...previous, 'contrast-checker': { background: '' } }))
     if (isJsonPath) setSettings((previous) => ({ ...previous, 'json-path': { query: '' } }))
+    if (isDateDifference) setSettings((previous) => ({ ...previous, 'date-difference': { endDate: '' } }))
   }
 
   function runShortcut(event: KeyboardEvent<HTMLElement>) {
@@ -144,7 +148,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
       <div className={`workspace-grid${tool.hasInput ? '' : ' output-only'}`}>
         {tool.hasInput && <section className="editor-panel" aria-label="Input editor">
           <div className="editor-heading">
-            {isContrast ? <span className="editor-label">Colors</span> : <label htmlFor="tool-input">{isJsonPath ? 'JSON document' : 'Input'}</label>}
+            {isContrast || isDateDifference ? <span className="editor-label">{isContrast ? 'Colors' : 'Dates'}</span> : <label htmlFor="tool-input">{isJsonPath ? 'JSON document' : 'Input'}</label>}
             <div className="compact-actions">
               <button className="text-button" type="button" onClick={loadExample}>{tool.id === 'hmac' ? 'Use public example' : 'Use example'}</button>
               <button className="text-button" type="button" onClick={clearInput} disabled={!input && !secondaryInput}>Clear</button>
@@ -180,6 +184,36 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
                 aria-describedby={error ? 'input-hint contrast-scope workspace-error' : 'input-hint contrast-scope'}
               />
             </label>
+          </div> : isDateDifference ? <div className="date-inputs" onKeyDown={runShortcut}>
+            <label className="field">
+              <span>Start date (YYYY-MM-DD)</span>
+              <input
+                id="tool-input"
+                type="text"
+                value={input}
+                onChange={(event) => changeInput(event.target.value)}
+                placeholder="YYYY-MM-DD"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'input-hint date-difference-scope workspace-error' : 'input-hint date-difference-scope'}
+              />
+            </label>
+            <label className="field">
+              <span>End date (YYYY-MM-DD)</span>
+              <input
+                type="text"
+                value={settings['date-difference'].endDate}
+                onChange={(event) => update('date-difference', { endDate: event.target.value })}
+                placeholder="YYYY-MM-DD"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'input-hint date-difference-scope workspace-error' : 'input-hint date-difference-scope'}
+              />
+            </label>
           </div> : <textarea
             id="tool-input"
             className="code-editor"
@@ -194,7 +228,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
             onKeyDown={runShortcut}
           />}
           <div className="editor-footer">
-            <span className="input-length">{(input.length + (isContrast ? settings['contrast-checker'].background.length : 0)).toLocaleString()} code units{isContrast ? ' total' : ''}</span>
+            <span className="input-length">{(input.length + (isContrast || isDateDifference ? secondaryInput.length : 0)).toLocaleString()} code units{isContrast || isDateDifference ? ' total' : ''}</span>
             {alternative && onOpenCsvAlternative && <button className="text-button" type="button" onClick={() => onOpenCsvAlternative(input)}>Open in JSON to CSV</button>}
             {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
             <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow_forward" /></button>
