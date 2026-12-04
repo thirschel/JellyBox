@@ -13,6 +13,10 @@ export interface CleanupOptions {
   sort: LineSort
 }
 
+export const DEFAULT_CLEANUP_OPTIONS: CleanupOptions = {
+  trimLines: true, collapseSpaces: false, removeBlankLines: false, deduplicate: false, sort: 'none',
+}
+
 export function assertWellFormed(text: string): void {
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index)

@@ -2,6 +2,7 @@
 
 - `src/navigation.tsx`: App-owned navigation intent and workspace publication/cancellation hooks.
 - `src/tools`: pure transformations, cryptographic wrappers, tool catalog, settings, and focused tests.
+- `src/recipes`: explicit operation allowlist, sequential local worker, recipe workspace, and versioned browser-local tool definitions. Recipe execution calls the underlying transforms, not the standalone tools' presentation layer.
 - `src/files`: file validation/inspection/checksum core, typed dedicated-worker messages, catalog, and bounded worker lifecycle.
 - `src/archives`: bounded ZIP metadata/creation/selective extraction, strict paths/CRC/streaming, worker protocol, catalog, and workspaces.
 - `src/csv`: strict UTF-8 CSV/TSV core, bounded transforms/exports, worker protocol/adapter, catalog, and table workspace.

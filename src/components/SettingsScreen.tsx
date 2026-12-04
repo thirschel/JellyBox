@@ -86,21 +86,21 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
           Promise.resolve().then(onReset),
         ])
         if (copies.status === 'rejected') {
-          const preferencesResult = settings.status === 'fulfilled' ? 'Preferences were reset.' : `Preferences could not be reset: ${savedFilesError(settings.reason)}`
+          const preferencesResult = settings.status === 'fulfilled' ? 'Preferences were reset and saved tools deleted.' : `Local data reset was incomplete: ${savedFilesError(settings.reason)}`
           throw new Error(`${preferencesResult} Saved-file deletion and disabling could not be confirmed. ${savedFilesError(copies.reason)} Check browser storage permissions and retry.`)
         }
         if (settings.status === 'rejected') {
-          throw new Error(`Saved copies were deleted and saving is off, but preferences could not be reset. ${savedFilesError(settings.reason)}`)
+          throw new Error(`Saved copies were deleted and saving is off, but local data reset was incomplete. ${savedFilesError(settings.reason)}`)
         }
       }
-    }, action.kind === 'reset' ? 'Jellybox preferences reset and saved copies deleted. Automatic saving is off.'
+    }, action.kind === 'reset' ? 'Jellybox preferences reset. Saved tools and file copies deleted. Automatic saving is off.'
       : action.kind === 'disable' ? 'Automatic saving is off. Saved copies were deleted.'
         : action.kind === 'clear' ? 'All saved copies were deleted.' : 'Saved copy deleted.')
   }
 
   const fileBytes = snapshot?.files.reduce((sum, file) => sum + file.size, 0) ?? 0
   const confirmationText = confirmation?.kind === 'reset'
-    ? 'Reset theme to System, remove favorites, clear recent tools, turn off automatic saving, and delete all saved file copies? This affects only Jellybox data in this browser, not files on your device or temporary server files.'
+    ? 'Reset theme to System, remove favorites, clear recent tools, delete saved tools, turn off automatic saving, and delete all saved file copies? This affects only Jellybox data in this browser, not files on your device or temporary server files.'
     : confirmation?.kind === 'disable'
       ? 'Turn off automatic saving and delete all saved copies? Original files on your device are not changed.'
       : confirmation?.kind === 'clear'
@@ -206,7 +206,7 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
         <div><h3>Browser tools</h3><p>Processing happens in this tab, without uploading inputs. Text inputs and generated outputs are not saved. File inputs are saved only when automatic saving is on.</p></div>
         <div><h3>Native PDF tools</h3><p>Selected PDFs are sent to this Jellybox server only after fresh consent and the labelled server action. They are never added to saved files. Resetting local data does not delete server jobs; their cleanup is separate.</p></div>
       </div>
-      <p className="settings-hint">Jellybox has no accounts, database on the server, or telemetry. Saved copies use this browser&apos;s IndexedDB storage; theme, favorites, and recent tools use local storage. Anyone using this browser profile may be able to access saved files and tool history.</p>
+      <p className="settings-hint">Jellybox has no accounts, database on the server, or telemetry. Saved copies use this browser&apos;s IndexedDB storage. Theme, favorites, recent tools, and saved tool definitions use local storage. Anyone using this browser profile may be able to access this saved data.</p>
     </section>
 
     <section className="settings-section" aria-labelledby="about-heading">

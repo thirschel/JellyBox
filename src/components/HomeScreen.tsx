@@ -5,12 +5,15 @@ import {
 } from '../tools/catalog'
 import type { Category, Tool, ToolId } from '../tools/catalog'
 import { NATIVE_PDF_TOOLS } from '../native-pdf/catalog'
+import { recipeHref } from '../recipes/model'
+import type { SavedRecipe } from '../recipes/model'
 import { Icon } from './Icon'
 import { SmartPaste } from '../smart-paste/SmartPaste'
 import type { PasteHandoff } from '../smart-paste/SmartPaste'
 
 export interface HomeScreenProps {
   favorites: readonly ToolId[]
+  savedTools?: readonly SavedRecipe[]
   onToggleFavorite: (id: ToolId) => void
   onOpenPaste: (paste: PasteHandoff) => void
   headingRef?: Ref<HTMLHeadingElement>
@@ -100,7 +103,7 @@ function ToolCard({ tool, featured = false, favorite = false, onToggleFavorite }
   </article>
 }
 
-export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRef, category }: HomeScreenProps) {
+export function HomeScreen({ favorites, savedTools, onToggleFavorite, onOpenPaste, headingRef, category }: HomeScreenProps) {
   const [query, setQuery] = useState('')
   const [suite, setSuite] = useState<Category | 'all'>('all')
   const [sort, setSort] = useState<'recommended' | 'name'>('recommended')
@@ -149,6 +152,18 @@ export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRe
       </div>
       {!category && <SmartPaste onOpen={onOpenPaste} />}
     </section>
+
+    {!category && savedTools && <section className="home-section" aria-labelledby="home-my-tools-heading">
+      <div className="home-directory-header">
+        <div className="section-header"><h2 id="home-my-tools-heading">My Tools</h2></div>
+        <a className="button" href={recipeHref()} data-workspace-navigation>Create a tool<Icon name="arrow_forward" size={16} /></a>
+      </div>
+      {savedTools.length ? <ul className="recipe-library-list">{savedTools.map(({ id, name, steps }) => <li key={id}>
+        <a className="card-interactive" data-workspace-navigation href={recipeHref(id)} aria-label={`Open ${name}`}>
+          <span>{name}</span><span className="mono-label">{steps.length} {steps.length === 1 ? 'step' : 'steps'}</span>
+        </a>
+      </li>)}</ul> : <p className="option-note recipe-library-note">Save a recipe to keep a set of steps you run often.</p>}
+    </section>}
 
     <section className="home-section" aria-labelledby="home-featured-heading">
       <div className="section-header"><h2 id="home-featured-heading">Featured tools</h2></div>

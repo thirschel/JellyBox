@@ -4,6 +4,14 @@ Jellybox has **66 tools: 63 browser tools and 3 native PDF tools**. Browser tool
 
 Each page describes supported behavior and limits. Read [shared limits](../limits.md), [file intake requirements](../browser-files.md), and [privacy](../privacy.md) for the common rules.
 
+## Build-A-Tool
+
+Add supported text transforms to a recipe in the order you want them to run. The picker offers Text Cleanup, Case Converter, YAML/JSON conversion, JSON sorting/formatting/minifying, Base64 and URL component encoding/decoding, and text hashing. For example, run **YAML to JSON**, **Sort JSON keys**, then **Minify JSON** on a YAML document to get compact JSON with sorted keys.
+
+Drag a step by its handle, or use its **Move up** and **Move down** buttons. Press **Escape** or drop outside the list to cancel a drag. Reorder animations respect your reduced-motion setting.
+
+Select **Save tool** to keep the recipe and reopen it in the editor from **My Tools** on Home. File, image, server PDF, and secret-key operations are not recipe steps. See [recipe limits](../limits.md) and [what is saved](../privacy.md).
+
 ## Data
 
 - [JSON](json.md)
