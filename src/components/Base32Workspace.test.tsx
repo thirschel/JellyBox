@@ -9,6 +9,7 @@ import { encodeBase32 } from '../tools/base32'
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(() => {

@@ -1,6 +1,6 @@
 # Date Difference
 
-Compare two ISO calendar dates in the **Time** workspace (`#date-difference`). Enter a **Start date** and an **End date**, then choose **Compare dates**. Use example fills both fields without running. Editing either field or choosing Clear removes the old result and disables its exports.
+Compare two ISO calendar dates in the **Time** workspace (`#date-difference`). Enter a **Start date** and an **End date**, or choose **Use example**; the comparison updates after a 300 ms pause. Turn on **Settings > Explicit run button** to use **Compare dates** instead. Editing either field removes the old result until the next run; Clear empties both fields and removes the result.
 
 ## Calendar and input
 

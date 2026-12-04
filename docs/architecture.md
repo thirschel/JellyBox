@@ -22,6 +22,12 @@
 
 Run `npm test` for transformations, edge cases, and workspace/privacy regressions. `npm run build` performs strict frontend/server TypeScript checking and produces `dist` plus `build`.
 
+## Text execution
+
+`src/useAutomaticRun.ts` schedules text runs after a 300 ms debounce and cancels pending timers/publications on edits, explicit execution, Clear, composition, or navigation. Both text workspaces use the navigation publication guard before starting automatic work. They invalidate existing work synchronously when inputs change; asynchronous transforms also check their original revision before publishing. Automatic validation errors stay inline without moving keyboard focus.
+
+`Preferences.explicitRunButton` defaults to false and migrates older preference records without losing theme or favorites. Turning it on restores manual text execution. Ctrl / Cmd + Enter can run either mode immediately. Text inputs totaling more than 50,000 UTF-16 code units and generation batches estimated above that size remain manual. Regex and diff retain worker cancellation/deadlines; file, image, CSV, archive, native PDF, and recipe workspaces retain explicit execution.
+
 ## Worker lifecycle
 
 Use `src/workers/useLocalWorker.ts` for short-lived dedicated workers with a **30-second absolute deadline**, cancellation, and stale-response protection. Processing stays in the worker.

@@ -1,10 +1,10 @@
 # Whitespace Visualizer
 
-Choose **Visualize whitespace** to inspect editor text without changing its spaces, tabs, or Unicode spelling. The read-only view shows boxed `SP` for U+0020, `TAB` for U+0009, and `LF` for a line feed. `xN` gives the length of a repeated space/tab run. Dashed boxes mark trailing spaces and tabs, including whitespace-only lines. Literal text stays unboxed, even when it spells `SP`, `TAB`, `LF`, or `EOF`.
+Type or paste text to inspect it after a **300 ms pause**, without changing its spaces, tabs, or Unicode spelling. Turn on **Settings > Explicit run button** to use **Visualize whitespace** instead. The read-only view shows boxed `SP` for U+0020, `TAB` for U+0009, and `LF` for a line feed. `xN` gives the length of a repeated space/tab run. Dashed boxes mark trailing spaces and tabs, including whitespace-only lines. Literal text stays unboxed, even when it spells `SP`, `TAB`, `LF`, or `EOF`.
 
 ## Input and line endings
 
-This workspace accepts typed or pasted text in a browser textarea, without file intake. Browsers normalize CRLF and lone CR to LF before the change handler reads the value. Home Smart Paste can hand off raw clipboard text through **Choose a local tool**; it does not run the tool. The run boundary applies the same LF normalization to that handoff and other programmatic input. The view reports **editor LF endings**, not original file endings. It cannot recover CR versus CRLF, original encoding, or original bytes.
+This workspace accepts typed or pasted text in a browser textarea, without file intake. Browsers normalize CRLF and lone CR to LF before the change handler reads the value. Home Smart Paste can hand off raw clipboard text through **Choose a local tool**; automatic mode runs that input after the same pause. The run boundary applies the same LF normalization to that handoff and other programmatic input. The view reports **editor LF endings**, not original file endings. It cannot recover CR versus CRLF, original encoding, or original bytes.
 
 The tool preserves other Unicode, including combining sequences, nonbreaking spaces, and a leading U+FEFF. It annotates only U+0020, TAB, and LF; it does not classify other whitespace or control characters. Unpaired UTF-16 surrogates fail because UTF-8 downloads cannot preserve them.
 

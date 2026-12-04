@@ -8,6 +8,7 @@ import { PREFERENCES_KEY } from '../preferences'
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
 })
 afterEach(() => {
   cleanup()
@@ -110,7 +111,7 @@ describe('SemVer calculator workspace', () => {
     expect(open).not.toHaveBeenCalled()
     expect(window.location.hash).toBe('#semver')
     expect(window.location.search).toBe('')
-    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools'])
+    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools', 'explicitRunButton'])
     expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}').recentTools).toEqual([{ id: 'semver', lastUsed: expect.any(Number) }])
     expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toContain('private-marker')
     await user.click(screen.getByRole('button', { name: 'Use example' }))

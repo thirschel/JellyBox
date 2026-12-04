@@ -9,6 +9,7 @@ import * as catalog from '../tools/catalog'
 beforeEach(() => {
   window.history.replaceState(null, '', '/#contrast-checker')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(() => {
@@ -40,7 +41,7 @@ describe('Contrast Checker workspace', () => {
     await user.click(within(screen.getByRole('main')).getByRole('link', { name: /Contrast Checker/ }))
     await screen.findByRole('heading', { name: 'Contrast Checker', level: 1 })
     const saved = JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')
-    expect(Object.keys(saved).sort()).toEqual(['favorites', 'recentTools', 'theme'])
+    expect(Object.keys(saved).sort()).toEqual(['explicitRunButton', 'favorites', 'recentTools', 'theme'])
     expect(saved.favorites).toEqual(['contrast-checker'])
     expect(saved.recentTools).toEqual([{ id: 'contrast-checker', lastUsed: expect.any(Number) }])
     expect(foreground().value).toBe('')

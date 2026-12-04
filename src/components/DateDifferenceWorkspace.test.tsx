@@ -9,6 +9,7 @@ import * as catalog from '../tools/catalog'
 beforeEach(() => {
   window.history.replaceState(null, '', '/#date-difference')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(() => {
@@ -50,7 +51,7 @@ describe('Date Difference workspace', () => {
     await user.click(within(screen.getByRole('main')).getByRole('link', { name: /Date Difference/ }))
     await screen.findByRole('heading', { name: 'Date Difference', level: 1 })
     const saved = JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')
-    expect(Object.keys(saved).sort()).toEqual(['favorites', 'recentTools', 'theme'])
+    expect(Object.keys(saved).sort()).toEqual(['explicitRunButton', 'favorites', 'recentTools', 'theme'])
     expect(saved.favorites).toEqual(['date-difference'])
     expect(saved.recentTools).toEqual([{ id: 'date-difference', lastUsed: expect.any(Number) }])
     expect(startDate().value).toBe('')

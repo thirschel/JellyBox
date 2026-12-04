@@ -26,10 +26,11 @@ function bytes(value: number) {
   return `${(value / (1024 * 1024)).toFixed(1)} MiB`
 }
 
-export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset, onOpenFile, headingRef }: {
+export function SettingsScreen({ preferences, preferenceBytes, onTheme, onExplicitRunButton, onReset, onOpenFile, headingRef }: {
   preferences: Preferences
   preferenceBytes: number | null
   onTheme: (theme: Theme) => void
+  onExplicitRunButton: (enabled: boolean) => void
   onReset: () => void
   onOpenFile: (tool: ToolId, file: File) => void
   headingRef: Ref<HTMLHeadingElement>
@@ -100,7 +101,7 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
 
   const fileBytes = snapshot?.files.reduce((sum, file) => sum + file.size, 0) ?? 0
   const confirmationText = confirmation?.kind === 'reset'
-    ? 'Reset theme to System, remove favorites, clear recent tools, delete saved tools, turn off automatic saving, and delete all saved file copies? This affects only Jellybox data in this browser, not files on your device or temporary server files.'
+    ? 'Reset theme to System, turn off Explicit run button, remove favorites, clear recent tools, delete saved tools, turn off automatic saving, and delete all saved file copies? This affects only Jellybox data in this browser, not files on your device or temporary server files.'
     : confirmation?.kind === 'disable'
       ? 'Turn off automatic saving and delete all saved copies? Original files on your device are not changed.'
       : confirmation?.kind === 'clear'
@@ -129,6 +130,21 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
             <span className="theme-option-label"><Icon name={theme.icon} size={16} />{theme.label}</span>
           </label>)}
         </fieldset>
+      </div>
+    </section>
+
+    <section className="settings-section" aria-labelledby="execution-heading">
+      <h2 id="execution-heading">Tool behavior</h2>
+      <div className="settings-row">
+        <div className="settings-copy"><h3 id="explicit-run-heading">Explicit run button</h3>
+          <p id="explicit-run-description">Off by default. Text tools (including regex and diff) and generators run after a 300 ms pause in edits. Turn on to require a button or Ctrl / Cmd + Enter.</p>
+          <p>In automatic mode, generators also run on open and keep Generate for fresh values. File-based tools, PDFs, recipes, and inputs or generation batches over 50,000 UTF-16 code units stay manual.</p>
+        </div>
+        <label className="settings-toggle">
+          <input type="checkbox" role="switch" aria-labelledby="explicit-run-heading" aria-describedby="explicit-run-description"
+            checked={preferences.explicitRunButton} onChange={(event) => onExplicitRunButton(event.target.checked)} />
+          <span>{preferences.explicitRunButton ? 'On' : 'Off'}</span>
+        </label>
       </div>
     </section>
 
@@ -182,7 +198,7 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
       <div className="settings-row">
         <div className="settings-copy"><h3>Stored by Jellybox</h3>
           <p>{preferenceBytes === null ? 'Preference storage usage is unavailable. Check your browser storage permissions.' : `${bytes(preferenceBytes)} of preference data (estimated)`}{snapshot ? ` and ${bytes(fileBytes)} of saved file contents${storage.notice ? ' (last loaded)' : ''}.` : '.'}</p>
-          <p>Preferences include theme, {preferences.favorites.length} favorites, and {preferences.recentTools.length} recent tools with last-opened times. File metadata and browser database overhead are additional. Data is not synced.</p>
+          <p>Preferences include theme, tool behavior, {preferences.favorites.length} favorites, and {preferences.recentTools.length} recent tools with last-opened times. File metadata and browser database overhead are additional. Data is not synced.</p>
         </div>
         <button className="button settings-danger" type="button" disabled={busy} onClick={() => setConfirmation({ kind: 'reset' })}>Reset Jellybox data</button>
       </div>
@@ -206,7 +222,7 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
         <div><h3>Browser tools</h3><p>Processing happens in this tab, without uploading inputs. Text inputs and generated outputs are not saved. File inputs are saved only when automatic saving is on.</p></div>
         <div><h3>Native PDF tools</h3><p>Selected PDFs are sent to this Jellybox server only after fresh consent and the labelled server action. They are never added to saved files. Resetting local data does not delete server jobs; their cleanup is separate.</p></div>
       </div>
-      <p className="settings-hint">Jellybox has no accounts, database on the server, or telemetry. Saved copies use this browser&apos;s IndexedDB storage. Theme, favorites, recent tools, and saved tool definitions use local storage. Anyone using this browser profile may be able to access this saved data.</p>
+      <p className="settings-hint">Jellybox has no accounts, database on the server, or telemetry. Saved copies use this browser&apos;s IndexedDB storage. Theme, tool behavior, favorites, recent tools, and saved tool definitions use local storage. Anyone using this browser profile may be able to access this saved data.</p>
     </section>
 
     <section className="settings-section" aria-labelledby="about-heading">

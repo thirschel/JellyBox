@@ -8,6 +8,7 @@ import { PREFERENCES_KEY } from '../preferences'
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(cleanup)
@@ -102,7 +103,7 @@ describe('JSON key sorter workspace', () => {
     expect(request).not.toHaveBeenCalled()
     expect(window.location.hash).toBe('#json-sort')
     expect(window.history.state).toBeNull()
-    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'json-sort', lastUsed: expect.any(Number) }] })
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'json-sort', lastUsed: expect.any(Number) }], explicitRunButton: true })
     expect(window.sessionStorage.length).toBe(0)
     await user.click(screen.getByRole('link', { name: 'JSON' }))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })

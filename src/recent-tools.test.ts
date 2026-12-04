@@ -5,11 +5,30 @@ import { formatLastUsed } from './recent-tools'
 
 beforeEach(() => window.localStorage.clear())
 
+describe('tool execution preferences', () => {
+  it('defaults Explicit run button to off in a new browser profile', () => {
+    expect(loadPreferences().preferences.explicitRunButton).toBe(false)
+  })
+
+  it('round-trips an explicit-run opt-in without saving tool content', () => {
+    const { preferences } = loadPreferences()
+    expect(savePreferences({ ...preferences, explicitRunButton: true })).toBe('')
+    expect(loadPreferences().preferences.explicitRunButton).toBe(true)
+  })
+
+  it.each(['true', 1, null])('reports an invalid explicit-run preference (%s) and restores the default', (explicitRunButton) => {
+    window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'dark', favorites: [], explicitRunButton }))
+    const loaded = loadPreferences()
+    expect(loaded.notice).toContain('could not be read')
+    expect(loaded.preferences.explicitRunButton).toBe(false)
+  })
+})
+
 describe('recent tool preferences', () => {
   it('loads older preferences without losing theme or favorites', () => {
     window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'dark', favorites: ['json'] }))
     expect(loadPreferences()).toEqual({
-      preferences: { theme: 'dark', favorites: ['json'], recentTools: [] },
+      preferences: { theme: 'dark', favorites: ['json'], recentTools: [], explicitRunButton: false },
       notice: '',
     })
   })

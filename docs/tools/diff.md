@@ -4,6 +4,8 @@ Line-based comparison of two LF-normalized texts. Complete standard unified patc
 
 ## Usage, limits, and caveats
 
+The comparison updates after a **300 ms pause** in edits. Turn on **Settings > Explicit run button** for manual runs. Inputs totaling more than 50,000 UTF-16 code units require **Compare text** in either mode. Ctrl / Cmd + Enter runs immediately.
+
 Each comparison runs in a short-lived same-origin module worker with a **30-second absolute deadline**. Cancel, input/options changes, and navigation terminate old work. Input/render revision guards prevent stale replies and pending copy/download feedback from publishing after a change. The tool has no main-thread, upload, or native fallback.
 
 Enter two texts to compare. The worker normalizes CRLF and CR to LF, matching browser textarea behavior. It preserves other whitespace, Unicode spelling, and final-newline differences; it does not compare original file bytes. UTF-8 patch downloads cannot preserve unpaired UTF-16 surrogates, so the worker rejects those with an error.

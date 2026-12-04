@@ -8,6 +8,7 @@ import { PREFERENCES_KEY } from '../preferences'
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(() => cleanup())
@@ -122,7 +123,7 @@ describe('Unicode code-point inspector workspace', () => {
     expect(window.location.hash).toBe('#code-points')
     expect(window.history.state).toBeNull()
     expect(window.localStorage.length).toBe(1)
-    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'code-points', lastUsed: expect.any(Number) }] })
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'code-points', lastUsed: expect.any(Number) }], explicitRunButton: true })
     expect(window.sessionStorage.length).toBe(0)
   })
 })

@@ -9,6 +9,7 @@ import * as catalog from '../tools/catalog'
 beforeEach(() => {
   window.history.replaceState(null, '', '/#json-path')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(() => {
@@ -43,7 +44,7 @@ describe('JSONPath Tester workspace', () => {
     await user.click(within(screen.getByRole('main')).getByRole('link', { name: /JSONPath Tester/ }))
     await screen.findByRole('heading', { name: 'JSONPath Tester', level: 1 })
     const saved = JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')
-    expect(Object.keys(saved).sort()).toEqual(['favorites', 'recentTools', 'theme'])
+    expect(Object.keys(saved).sort()).toEqual(['explicitRunButton', 'favorites', 'recentTools', 'theme'])
     expect(saved.favorites).toEqual(['json-path'])
     expect(saved.recentTools).toEqual([{ id: 'json-path', lastUsed: expect.any(Number) }])
     expect(documentInput().value).toBe('')

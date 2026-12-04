@@ -4,6 +4,8 @@ Jellybox has **66 tools: 63 browser tools and 3 native PDF tools**. Browser tool
 
 Each page describes supported behavior and limits. Read [shared limits](../limits.md), [file intake requirements](../browser-files.md), and [privacy](../privacy.md) for the common rules.
 
+Text tools, including regex and diff, update after a **300 ms pause** in typing or option changes. Generators also run on open and keep Generate for fresh values. **Settings > Explicit run button** is off by default; turn it on to require a button or Ctrl / Cmd + Enter. Inputs or generation batches over 50,000 UTF-16 code units, file-based tools, native PDF, and recipes remain manual.
+
 ## Build-A-Tool
 
 Add supported text transforms to a recipe in the order you want them to run. The picker offers Text Cleanup, Case Converter, YAML/JSON conversion, JSON sorting/formatting/minifying, Base64 and URL component encoding/decoding, and text hashing. For example, run **YAML to JSON**, **Sort JSON keys**, then **Minify JSON** on a YAML document to get compact JSON with sorted keys.

@@ -9,6 +9,7 @@ import * as catalog from '../tools/catalog'
 beforeEach(() => {
   window.history.replaceState(null, '', '/#uuid')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(() => {

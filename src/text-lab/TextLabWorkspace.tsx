@@ -3,7 +3,9 @@ import { Icon } from '../components/Icon'
 import { ResultPanel } from '../components/ResultPanel'
 import type { ToolResult } from '../tools/catalog'
 import { useWorkspaceNavigation } from '../navigation'
+import { AUTO_RUN_LIMIT, useAutomaticRun } from '../useAutomaticRun'
 import type { TextLabTool } from './catalog'
+import type { TextLabOperation } from './model'
 import { textLabCapabilityError, useTextLabWorker } from './useTextLabWorker'
 import type { TextLabProcessingState } from './useTextLabWorker'
 
@@ -18,16 +20,24 @@ function stageLabel(state: TextLabProcessingState): string {
   }
 }
 
-export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
+export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabTool; explicitRunButton: boolean }) {
   const [input, setInput] = useState('')
   const [after, setAfter] = useState('')
   const [pattern, setPattern] = useState('')
   const [flags, setFlags] = useState('g')
+  const [hasChanges, setHasChanges] = useState(false)
+  const [composing, setComposing] = useState(false)
+  const focusError = useRef(explicitRunButton)
   const { state, run, cancel, reset } = useTextLabWorker()
   const revision = useRef(0)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
   const isRegex = tool.id === 'regex'
+  const largeRun = input.length + (isRegex ? pattern.length : after.length) > AUTO_RUN_LIMIT
+  const manualRun = explicitRunButton || largeRun
+  const operation = useMemo<TextLabOperation>(() => isRegex
+    ? { tool: 'regex', input, pattern, flags } : { tool: 'diff', before: input, after },
+  [isRegex, input, pattern, flags, after])
   const busy = state.status === 'running'
   const capabilityError = textLabCapabilityError()
   const error = (state.status === 'error' ? state.message : '') || capabilityError
@@ -46,16 +56,37 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
   } : null, [completed])
 
   useEffect(() => () => { revision.current += 1 }, [])
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => {
+    if (error && focusError.current) {
+      focusError.current = false
+      errorRef.current?.focus()
+    }
+  }, [error, renderedRevision])
 
   function invalidate() {
+    cancelAutomaticRun()
+    focusError.current = false
     revision.current += 1
     reset()
   }
   const { isCurrent } = useWorkspaceNavigation(invalidate)
+  const cancelAutomaticRun = useAutomaticRun(operation, !manualRun && !composing && !capabilityError && hasChanges,
+    (request) => execute(request, false))
+
+  function change() {
+    invalidate()
+    setHasChanges(true)
+  }
+
+  function execute(request: TextLabOperation, focusOnError: boolean) {
+    invalidate()
+    setHasChanges(false)
+    focusError.current = focusOnError
+    run(request)
+  }
 
   function example() {
-    invalidate()
+    change()
     if (isRegex) {
       setPattern('(?<word>[A-Za-z]+)')
       setFlags('g')
@@ -68,21 +99,29 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
 
   function clear() {
     invalidate()
+    setHasChanges(false)
     setInput('')
     setAfter('')
     setPattern('')
   }
 
   const runControls = <>
-    {busy && <button className="button" type="button" onClick={() => { revision.current += 1; cancel() }}>Cancel</button>}
-    <button className="button primary" type="submit" disabled={busy || Boolean(capabilityError)}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
+    {busy && <button className="button" type="button" onClick={() => {
+      cancelAutomaticRun()
+      setHasChanges(false)
+      revision.current += 1
+      cancel()
+    }}>Cancel</button>}
+    {manualRun && <button className="button primary" type="submit" disabled={busy || Boolean(capabilityError)}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>}
   </>
 
   const resultPanel = <ResultPanel
     result={result}
     busy={busy}
     glyph={tool.glyph}
-    placeholder={isRegex ? 'Enter a pattern and test text, then select Test pattern. Empty patterns and empty test text are valid.' : 'Enter both texts, then select Compare text. Empty text is valid on either side.'}
+    placeholder={manualRun
+      ? isRegex ? 'Enter a pattern and test text, then select Test pattern. Empty patterns and empty test text are valid.' : 'Enter both texts, then select Compare text. Empty text is valid on either side.'
+      : isRegex ? 'Enter a pattern and test text. Results update automatically; empty patterns and text are valid.' : 'Enter texts to compare. Results update automatically; either side can be empty.'}
     status={stageLabel(state)}
     downloadName={isRegex ? 'jellybox-regex.json' : 'jellybox-diff.patch'}
     contentType={isRegex ? 'application/json;charset=utf-8' : 'text/x-patch;charset=utf-8'}
@@ -92,10 +131,9 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
   return <form className="tool-form text-lab-workspace" ref={formRef} autoComplete="off" noValidate onSubmit={(event) => {
     event.preventDefault()
     if (busy) return
-    invalidate()
-    run(isRegex ? { tool: 'regex', input, pattern, flags } : { tool: 'diff', before: input, after })
-  }} onKeyDown={(event) => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    execute(operation, true)
+  }} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} onKeyDown={(event) => {
+    if (!event.nativeEvent.isComposing && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
       formRef.current?.requestSubmit()
     }
@@ -105,12 +143,12 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
         <label className="field text-lab-pattern">
           <span className="mono-label">Pattern (no / delimiters)</span>
           <textarea className="code-editor" rows={2} value={pattern} spellCheck={false} autoCapitalize="off"
-            aria-describedby="text-lab-guidance" onChange={(event) => { invalidate(); setPattern(event.target.value) }} />
+            aria-describedby="text-lab-guidance" onChange={(event) => { change(); setPattern(event.target.value) }} />
         </label>
         <label className="field text-lab-flags">
           <span className="mono-label">Flags</span>
           <input type="text" value={flags} spellCheck={false} autoCapitalize="off" aria-describedby="text-lab-guidance"
-            onChange={(event) => { invalidate(); setFlags(event.target.value) }} />
+            onChange={(event) => { change(); setFlags(event.target.value) }} />
         </label>
         <p className="option-note full-width" id="text-lab-guidance">ECMAScript RegExp, not PCRE or .NET. Supported flags: g i m s u y. No flag: first match only. g: successive matches. y: consecutive matches starting at index 0, stopping at the first gap. Empty matches advance one UTF-16 unit, or one Unicode code point with u. Slashes are literal pattern characters, not delimiters.</p>
       </> : <p className="option-note stand-alone" id="text-lab-guidance">Textareas and this comparison normalize CRLF / CR line endings to LF. All other whitespace and the final newline are significant. This is text comparison, not byte-for-byte file comparison.</p>}
@@ -130,7 +168,7 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
         <textarea id="text-lab-input" className="code-editor" value={input} spellCheck={false} autoCapitalize="off"
           placeholder={isRegex ? 'Type or paste text to search...' : 'Type or paste the original text...'}
           aria-invalid={Boolean(error)} aria-describedby={error ? 'text-lab-guidance text-lab-error' : 'text-lab-guidance'}
-          onChange={(event) => { invalidate(); setInput(event.target.value) }} />
+          onChange={(event) => { change(); setInput(event.target.value) }} />
         <div className="editor-footer">
           <span className="input-length">{input.length.toLocaleString()} / {isRegex ? '100,000' : '200,000'} UTF-16 units</span>
           {isRegex && runControls}
@@ -142,7 +180,7 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
         <textarea id="text-lab-after" className="code-editor" value={after} spellCheck={false} autoCapitalize="off"
           placeholder="Type or paste the updated text..." aria-invalid={Boolean(error)}
           aria-describedby={error ? 'text-lab-guidance text-lab-error' : 'text-lab-guidance'}
-          onChange={(event) => { invalidate(); setAfter(event.target.value) }} />
+          onChange={(event) => { change(); setAfter(event.target.value) }} />
         <div className="editor-footer"><span className="input-length">{after.length.toLocaleString()} / 200,000 UTF-16 units</span></div>
       </section>}
     </div>
@@ -151,6 +189,9 @@ export function TextLabWorkspace({ tool }: { tool: TextLabTool }) {
       <div className="text-lab-run"><span className="input-length">Complete patch only. No shortened exports.</span>{runControls}</div>
       {resultPanel}
     </>}
+    <p className="input-hint">{manualRun
+      ? largeRun && !explicitRunButton ? 'Over 50,000 combined input code units: use the run button.' : 'Use the run button when ready.'
+      : 'Runs automatically after a 300 ms pause.'} Ctrl / Cmd + Enter to run now.</p>
     {state.status === 'cancelled' && <p className="action-notice" role="status">Cancelled. The worker stopped and discarded its result. Run again when ready.</p>}
     <details className="csv-limits">
       <summary>{isRegex ? 'Regex limits and matching rules' : 'Diff limits and patch rules'}</summary>
