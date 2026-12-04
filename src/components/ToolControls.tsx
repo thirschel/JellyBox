@@ -272,11 +272,18 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
         <p className="option-note stand-alone">A character is one Unicode code point, not a visual grapheme. Words split on whitespace. A final line break adds an empty line.</p>
       </div>
     case 'case':
-      return <Select label="Convert to" value={settings.case.mode} options={[
-        { value: 'lower', label: 'lowercase' }, { value: 'upper', label: 'UPPERCASE' },
-        { value: 'title', label: 'Title Case' }, { value: 'camel', label: 'camelCase' },
-        { value: 'snake', label: 'snake_case' }, { value: 'kebab', label: 'kebab-case' },
-      ]} onChange={(mode) => update('case', { mode })} />
+      return <>
+        <Select label="Convert to" value={settings.case.mode} options={[
+          { value: 'lower', label: 'lowercase' }, { value: 'upper', label: 'UPPERCASE' },
+          { value: 'title', label: 'Title Case' }, { value: 'camel', label: 'camelCase' },
+          { value: 'snake', label: 'snake_case' }, { value: 'kebab', label: 'kebab-case' },
+          { value: 'constant', label: 'CONSTANT_CASE' }, { value: 'dot', label: 'dot.case' },
+          { value: 'pascal', label: 'PascalCase' }, { value: 'path', label: 'path/case' },
+        ]} onChange={(mode) => update('case', { mode })} />
+        {settings.case.mode === 'path' && <div className="options-notes">
+          <p className="option-note">Path case produces slash-delimited text, not a filesystem-safe path.</p>
+        </div>}
+      </>
     case 'cleanup':
       return <>
         <fieldset className="checkbox-group">

@@ -142,8 +142,8 @@ export function createMcpServer(): McpServer {
     ({ text, form }) => normalizeUnicode(text, form).text)
   transform('regex_escape', 'Escape text as an ECMAScript regex literal fragment. Does not compile or run a pattern.', escapeRegexLiteral)
   transform('text_counts', 'Return word, Unicode code point, UTF-8 byte, and line counts as JSON.', (text) => JSON.stringify(countText(text)))
-  register('text_case', 'Convert case or produce camelCase, snake_case, or kebab-case identifiers.',
-    { text: inputText, mode: z.enum(['lower', 'upper', 'title', 'camel', 'snake', 'kebab']) },
+  register('text_case', 'Convert letter case or produce camelCase, snake_case, kebab-case, CONSTANT_CASE, dot.case, PascalCase, or path/case text. Path case is slash-delimited text, not a filesystem-safe path.',
+    { text: inputText, mode: z.enum(['lower', 'upper', 'title', 'camel', 'snake', 'kebab', 'constant', 'dot', 'pascal', 'path']) },
     ({ text, mode }) => convertCase(text, mode))
   register('text_cleanup', 'Apply the selected line cleanup steps and normalize line endings to LF.', {
     text: inputText,

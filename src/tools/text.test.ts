@@ -132,6 +132,53 @@ describe('text counts and case conversion', () => {
     expect(convertCase('caf\u00e9 d\u00e9j\u00e0', 'camel')).toBe('caf\u00e9D\u00e9j\u00e0')
     expect(convertCase('   !!! ', 'camel')).toBe('')
   })
+
+  it.each([
+    ['lower', 'httpserver foo-bar 42'],
+    ['upper', 'HTTPSERVER FOO-BAR 42'],
+    ['title', 'Httpserver Foo-Bar 42'],
+    ['camel', 'httpServerFooBar42'],
+    ['snake', 'http_server_foo_bar_42'],
+    ['kebab', 'http-server-foo-bar-42'],
+  ] as const)('preserves the existing %s mode', (mode, expected) => {
+    expect(convertCase('HTTPServer foo-bar 42', mode)).toBe(expected)
+  })
+
+  it.each([
+    {
+      input: 'XMLHttpRequest / foo-bar2',
+      constant: 'XML_HTTP_REQUEST_FOO_BAR2', dot: 'xml.http.request.foo.bar2',
+      pascal: 'XmlHttpRequestFooBar2', path: 'xml/http/request/foo/bar2',
+    },
+    {
+      input: 'd\u00e9j\u00e0Vu caf\u00e9',
+      constant: 'D\u00c9J\u00c0_VU_CAF\u00c9', dot: 'd\u00e9j\u00e0.vu.caf\u00e9',
+      pascal: 'D\u00e9j\u00e0VuCaf\u00e9', path: 'd\u00e9j\u00e0/vu/caf\u00e9',
+    },
+    {
+      input: 'e\u0301Mail \u0130STANBUL \u00dfeta \u{10428}name',
+      constant: 'E\u0301MAIL_I\u0307STANBUL_SSETA_\u{10400}NAME',
+      dot: 'e\u0301mail.i\u0307stanbul.\u00dfeta.\u{10428}name',
+      pascal: 'E\u0301mailI\u0307stanbulSSeta\u{10400}name',
+      path: 'e\u0301mail/i\u0307stanbul/\u00dfeta/\u{10428}name',
+    },
+    {
+      input: 'v2API / 42 foo9Bar',
+      constant: 'V2_API_42_FOO9_BAR', dot: 'v2.api.42.foo9.bar',
+      pascal: 'V2Api42Foo9Bar', path: 'v2/api/42/foo9/bar',
+    },
+    {
+      input: '../CON\\NUL .hidden C:\\Temp/My File',
+      constant: 'CON_NUL_HIDDEN_C_TEMP_MY_FILE', dot: 'con.nul.hidden.c.temp.my.file',
+      pascal: 'ConNulHiddenCTempMyFile', path: 'con/nul/hidden/c/temp/my/file',
+    },
+    { input: '', constant: '', dot: '', pascal: '', path: '' },
+    { input: ' / ._-! \t\r\n\u0301\u{1f34a}', constant: '', dot: '', pascal: '', path: '' },
+  ])('uses the existing identifier tokens and Unicode casing for $input', (example) => {
+    for (const mode of ['constant', 'dot', 'pascal', 'path'] as const) {
+      expect(convertCase(example.input, mode), mode).toBe(example[mode])
+    }
+  })
 })
 
 describe('explicit text cleanup', () => {
