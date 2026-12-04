@@ -23,6 +23,7 @@ import { NativePdfWorkspace } from './native-pdf/NativePdfWorkspace'
 import { isNativePdfTool, NATIVE_PDF_TOOLS } from './native-pdf/catalog'
 import type { NativeCleanupNotice } from './native-pdf/useNativePdfJob'
 import { SettingsScreen } from './components/SettingsScreen'
+import { RecentScreen } from './components/RecentScreen'
 import { SavedFilesProvider, useSavedFiles } from './saved-files/SavedFilesProvider'
 import { useTheme } from './useTheme'
 import type { Preferences } from './preferences'
@@ -32,6 +33,7 @@ function activeRoute() {
   return {
     home: id === '' || id === 'home',
     settings: id === 'settings',
+    recent: id === 'recent',
     category: CATEGORIES.find((category) => CATEGORY_ROUTES[category] === id) ?? null,
     tool: TOOLS.find((tool) => tool.id === id) ?? null,
   }
@@ -45,7 +47,7 @@ function AppShell() {
   const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff; file?: File }>(activeRoute)
   const pendingPaste = useRef<PasteHandoff | null>(null)
   const pendingFile = useRef<{ tool: ToolId; file: File } | null>(null)
-  const { home: isHome, settings: isSettings, tool, category } = route
+  const { home: isHome, settings: isSettings, recent: isRecent, tool, category } = route
   const activeCategory = category ?? tool?.category
   const [query, setQuery] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
@@ -56,6 +58,7 @@ function AppShell() {
   const resolvedTheme = useTheme(preferences.theme)
   const savedFiles = useSavedFiles()
   const [storageNotice, setStorageNotice] = useState(initialPreferences.notice)
+  const preferenceReadNotice = useRef(initialPreferences.notice)
   const [preferenceBytes, setPreferenceBytes] = useState<number | null>(null)
   const [nativeCleanup, setNativeCleanup] = useState<{ items: NativeCleanupNotice[]; olderUnconfirmed: boolean }>({ items: [], olderUnconfirmed: false })
   const searchRef = useRef<HTMLInputElement>(null)
@@ -77,7 +80,7 @@ function AppShell() {
 
   // The keyed workspace owns its input after mounting; keep no shell copy for Back or Clear.
   useEffect(() => {
-    if (route.paste || route.file) setRoute((current) => current === route ? { home: route.home, settings: route.settings, category: route.category, tool: route.tool } : current)
+    if (route.paste || route.file) setRoute((current) => current === route ? { home: route.home, settings: route.settings, recent: route.recent, category: route.category, tool: route.tool } : current)
   }, [route])
 
   useEffect(() => {
@@ -85,8 +88,20 @@ function AppShell() {
   }, [activeCategory, route.tool, normalizedQuery, favoritesOnly])
 
   useEffect(() => {
+    if (!tool) return
+    const lastUsed = Date.now()
+    setPreferences((previous) => ({
+      ...previous,
+      recentTools: [{ id: tool.id, lastUsed }, ...previous.recentTools.filter((item) => item.id !== tool.id)],
+    }))
+  }, [tool])
+
+  useEffect(() => {
     const notice = savePreferences(preferences)
-    setStorageNotice(notice || (preferences === initialPreferences.preferences ? initialPreferences.notice : ''))
+    if (preferences.theme !== initialPreferences.preferences.theme || preferences.favorites !== initialPreferences.preferences.favorites) {
+      preferenceReadNotice.current = ''
+    }
+    setStorageNotice(notice || preferenceReadNotice.current)
     try {
       const saved = window.localStorage.getItem(PREFERENCES_KEY)
       setPreferenceBytes(saved ? (PREFERENCES_KEY.length + saved.length) * 2 : 0)
@@ -96,8 +111,8 @@ function AppShell() {
   }, [preferences, initialPreferences])
 
   useEffect(() => {
-    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : category ? `${CATEGORY_META[category].label} | Jellybox` : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
-  }, [isHome, isSettings, tool, category])
+    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : isRecent ? 'Recent tools | Jellybox' : category ? `${CATEGORY_META[category].label} | Jellybox` : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
+  }, [isHome, isSettings, isRecent, tool, category])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -131,7 +146,7 @@ function AppShell() {
   }
 
   function resetPreferences() {
-    const defaults: Preferences = { theme: 'system', favorites: [] }
+    const defaults: Preferences = { theme: 'system', favorites: [], recentTools: [] }
     const notice = savePreferences(defaults)
     setPreferences(defaults)
     setStorageNotice(notice)
@@ -145,7 +160,7 @@ function AppShell() {
   const nativeTool = (tool && isNativePdfTool(tool)) || category === 'Native PDF (server)'
   const cleanupUnconfirmed = nativeCleanup.olderUnconfirmed || nativeCleanup.items.some((item) => item.state === 'unconfirmed')
   const suiteCount = activeCategory ? TOOLS.filter((item) => item.category === activeCategory).length : TOOLS.length
-  const breadcrumb = isSettings ? 'Settings' : `${activeCategory ? CATEGORY_META[activeCategory].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
+  const breadcrumb = isSettings ? 'Settings' : isRecent ? 'Recent tools' : `${activeCategory ? CATEGORY_META[activeCategory].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
 
   return (
     <WorkspaceNavigationProvider onNavigate={() => {
@@ -156,7 +171,7 @@ function AppShell() {
       pendingFile.current = null
       setRoute((current) => file && file.tool === next.tool?.id ? { ...next, file: file.file }
         : paste && paste.tool === next.tool?.id ? { ...next, paste }
-          : current.home === next.home && current.settings === next.settings && current.category === next.category && current.tool === next.tool ? current : next)
+          : current.home === next.home && current.settings === next.settings && current.recent === next.recent && current.category === next.category && current.tool === next.tool ? current : next)
       setNavigationOpen(false)
       window.cancelAnimationFrame(focusFrame.current)
       focusFrame.current = window.requestAnimationFrame(() => headingRef.current?.focus())
@@ -193,7 +208,7 @@ function AppShell() {
 
           <nav className="primary-nav" aria-label="Primary">
             <a className="rail-item" data-workspace-navigation href="#home" aria-current={isHome ? 'page' : undefined} onClick={() => setNavigationOpen(false)}><span className="rail-item-label"><Icon name="home" />Home</span></a>
-            <button className="rail-item" type="button" disabled aria-label="Recent (coming soon)"><span className="rail-item-label"><Icon name="history" />Recent</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
+            <a className="rail-item" data-workspace-navigation href="#recent" aria-current={isRecent ? 'page' : undefined}><span className="rail-item-label"><Icon name="history" />Recent</span><span className="rail-count" aria-hidden="true">{preferences.recentTools.length}</span></a>
             <button className="rail-item" type="button" aria-label="Favorites" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly((previous) => !previous)}><span className="rail-item-label"><Icon name="star" filled={favoritesOnly} />Favorites</span><span className="rail-count" aria-hidden="true">{preferences.favorites.length}</span></button>
           </nav>
 
@@ -276,7 +291,8 @@ function AppShell() {
               pendingFile.current = { tool: id, file }
               window.location.hash = id
             }} />
-            : isHome || category ? <HomeScreen key={category ?? 'home'} category={category ?? undefined} favorites={preferences.favorites} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste} headingRef={headingRef} /> : tool ? <div className="workspace">
+            : isRecent ? <RecentScreen recentTools={preferences.recentTools} headingRef={headingRef} />
+              : isHome || category ? <HomeScreen key={category ?? 'home'} category={category ?? undefined} favorites={preferences.favorites} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste} headingRef={headingRef} /> : tool ? <div className="workspace">
             <header className="workspace-heading">
               <div className="workspace-heading-top">
                 <a className="badge workspace-suite" data-workspace-navigation href={`#${CATEGORY_ROUTES[tool.category]}`}>{CATEGORY_META[tool.category].label}</a>
