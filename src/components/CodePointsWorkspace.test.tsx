@@ -122,7 +122,7 @@ describe('Unicode code-point inspector workspace', () => {
     expect(window.location.hash).toBe('#code-points')
     expect(window.history.state).toBeNull()
     expect(window.localStorage.length).toBe(1)
-    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [] })
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'code-points', lastUsed: expect.any(Number) }] })
     expect(window.sessionStorage.length).toBe(0)
   })
 })

@@ -30,7 +30,8 @@ describe('ASCII reference workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Look up ASCII' }))
     expect((await screen.findByRole('textbox', { name: 'Result text' }) as HTMLTextAreaElement).value.split('\n')).toHaveLength(129)
     expect(window.location.hash).toBe('#ascii')
-    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites'])
+    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools'])
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}').recentTools).toEqual([{ id: 'ascii', lastUsed: expect.any(Number) }])
   })
 
   it('focuses invalid-range errors without exposing a result, and recovers after editing', async () => {

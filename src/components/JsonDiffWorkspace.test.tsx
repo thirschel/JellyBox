@@ -104,7 +104,7 @@ describe('JSON semantic diff workspace', () => {
     expect(request).not.toHaveBeenCalled()
     expect(window.location.hash).toBe('#json-diff')
     expect(window.history.state).toBeNull()
-    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [] })
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'json-diff', lastUsed: expect.any(Number) }] })
     expect(window.sessionStorage.length).toBe(0)
     await user.click(screen.getByRole('link', { name: 'JSON' }))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })
