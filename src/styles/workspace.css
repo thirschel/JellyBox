@@ -18,6 +18,7 @@
     background: var(--color-surface-container-low);
   }
   .options .number-field { width: 136px; min-width: 128px; }
+  .options .json-path-query { flex: 1 1 32ch; min-width: 0; }
   .options .checkbox-group { flex: 1 1 320px; align-self: flex-start; }
   .options .checkbox { min-height: 40px; }
   .options-notes {

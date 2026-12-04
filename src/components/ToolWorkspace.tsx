@@ -27,6 +27,8 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
   const errorRef = useRef<HTMLParagraphElement>(null)
   const result = completed?.result ?? null
   const isContrast = tool.id === 'contrast-checker'
+  const isJsonPath = tool.id === 'json-path'
+  const secondaryInput = isContrast ? settings['contrast-checker'].background : isJsonPath ? settings['json-path'].query : ''
   const format = result?.download ?? {
     extension: tool.id === 'json' ? 'json' : 'txt',
     mimeType: tool.id === 'json' ? 'application/json' : 'text/plain',
@@ -63,11 +65,13 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
     if (isContrast) {
       setSettings((previous) => ({ ...previous, 'contrast-checker': { background: '#FFFFFF' } }))
     }
+    if (isJsonPath) setSettings((previous) => ({ ...previous, 'json-path': { query: '$.items[*].value' } }))
   }
 
   function clearInput() {
     changeInput('')
     if (isContrast) setSettings((previous) => ({ ...previous, 'contrast-checker': { background: '' } }))
+    if (isJsonPath) setSettings((previous) => ({ ...previous, 'json-path': { query: '' } }))
   }
 
   function runShortcut(event: KeyboardEvent<HTMLElement>) {
@@ -111,7 +115,22 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
 
   return (
     <form className="tool-form" ref={formRef} onSubmit={submit} noValidate autoComplete="off">
-      <section className="options" aria-label="Tool options">
+      <section className="options" aria-label="Tool options" onKeyDown={isJsonPath ? runShortcut : undefined}>
+        {isJsonPath && <label className="field json-path-query">
+          <span>JSONPath expression</span>
+          <textarea
+            className="paste-input"
+            rows={2}
+            value={settings['json-path'].query}
+            onChange={(event) => update('json-path', { query: event.target.value })}
+            placeholder="$.items[*].value"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'json-path-scope input-hint workspace-error' : 'json-path-scope input-hint'}
+          />
+        </label>}
         <ToolControls id={tool.id} settings={settings} update={update} />
       </section>
 
@@ -125,10 +144,10 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
       <div className={`workspace-grid${tool.hasInput ? '' : ' output-only'}`}>
         {tool.hasInput && <section className="editor-panel" aria-label="Input editor">
           <div className="editor-heading">
-            {isContrast ? <span className="editor-label">Colors</span> : <label htmlFor="tool-input">Input</label>}
+            {isContrast ? <span className="editor-label">Colors</span> : <label htmlFor="tool-input">{isJsonPath ? 'JSON document' : 'Input'}</label>}
             <div className="compact-actions">
               <button className="text-button" type="button" onClick={loadExample}>{tool.id === 'hmac' ? 'Use public example' : 'Use example'}</button>
-              <button className="text-button" type="button" onClick={clearInput} disabled={!input && !(isContrast && settings['contrast-checker'].background)}>Clear</button>
+              <button className="text-button" type="button" onClick={clearInput} disabled={!input && !secondaryInput}>Clear</button>
             </div>
           </div>
           {isContrast ? <div className="contrast-inputs" onKeyDown={runShortcut}>
@@ -166,7 +185,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
             className="code-editor"
             value={input}
             onChange={(event) => changeInput(event.target.value)}
-            placeholder={tool.id === 'timestamp' ? 'Enter a timestamp in the selected input format...' : 'Type or paste your text here...'}
+            placeholder={tool.id === 'timestamp' ? 'Enter a timestamp in the selected input format...' : isJsonPath ? 'Paste one JSON value, object, or array...' : 'Type or paste your text here...'}
             spellCheck={false}
             autoCapitalize="off"
             autoComplete="off"

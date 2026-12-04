@@ -120,6 +120,24 @@ describe('browser tool result contracts', () => {
     await expect(runTool('json-diff', '{"left":0}', DEFAULT_SETTINGS)).rejects.toThrow('exactly left and right')
   })
 
+  it('dispatches the JSONPath subset with a separate query and a complete typed lossless JSON report', async () => {
+    await expect(runTool('json-path', 'null', DEFAULT_SETTINGS)).rejects.toThrow('Start with $')
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, 'json-path': { query: '$.items[*].value' } }
+    const result = await runTool('json-path', toolExample('json-path', settings), settings)
+    expect(result.jsonPath?.matches.map((match) => [match.path, match.kind, match.json])).toEqual([
+      ['/items/0/value', 'number', '9007199254740993'],
+      ['/items/1/value', 'number', '1e400'],
+      ['/items/2/value', 'number', '-0'],
+      ['/items/3/value', 'null', 'null'],
+    ])
+    expect(JSON.parse(result.text)).toEqual(result.jsonPath)
+    expect(result.metrics).toEqual([{ label: 'Matches', value: 4 }])
+    expect(result.download).toEqual({ extension: 'json', mimeType: 'application/json' })
+    const missing = await runTool('json-path', '{}', settings)
+    expect(missing.jsonPath).toEqual({ query: settings['json-path'].query, matchCount: 0, matches: [] })
+    expect(missing.message).toContain('No matches')
+  })
+
   it('runs both literal JSON node-record examples as reversible downloadable JSON', async () => {
     const source = toolExample('json-flatten', DEFAULT_SETTINGS)
     const flat = await runTool('json-flatten', source, DEFAULT_SETTINGS)

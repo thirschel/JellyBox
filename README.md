@@ -1,8 +1,8 @@
 # Jellybox
 
-Jellybox is a self-hosted toolbox with **63 tools** for text, structured data, files, colors, images, and PDFs.
+Jellybox is a self-hosted toolbox with **64 tools** for text, structured data, files, colors, images, and PDFs.
 
-**60 tools run in your browser**, keeping processing local. Original file copies can be saved locally through an explicit opt-in in Settings. The **3 native PDF tools** merge, extract, and reorder pages on your Jellybox server after you consent to each upload. Jellybox has no accounts, server database, or telemetry.
+**61 tools run in your browser**, keeping processing local. Original file copies can be saved locally through an explicit opt-in in Settings. The **3 native PDF tools** merge, extract, and reorder pages on your Jellybox server after you consent to each upload. Jellybox has no accounts, server database, or telemetry.
 
 ## Run with Docker
 
@@ -41,7 +41,7 @@ Open the URL Vite prints. Vite does not start the native PDF or MCP service. Use
 
 ## Documentation
 
-- [Tool reference](docs/tools/README.md): all 63 tools, their behavior, limits, and caveats.
+- [Tool reference](docs/tools/README.md): all 64 tools, their behavior, limits, and caveats.
 - [MCP for agents](docs/mcp.md): enable the local endpoint or use stdio.
 - [Docker and Compose](docs/docker.md) and [source development](docs/development.md).
 - [Privacy and Settings](docs/privacy.md), [browser requirements](docs/browser-files.md), and [native PDF processing](docs/native-pdf.md).

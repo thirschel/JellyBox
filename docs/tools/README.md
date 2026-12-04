@@ -1,6 +1,6 @@
 # Tool reference
 
-Jellybox has **63 tools: 60 browser tools and 3 native PDF tools**. Browser tools process inputs in your tab; native PDF tools upload selected PDFs to this server after fresh consent.
+Jellybox has **64 tools: 61 browser tools and 3 native PDF tools**. Browser tools process inputs in your tab; native PDF tools upload selected PDFs to this server after fresh consent.
 
 Each page describes supported behavior and limits. Read [shared limits](../limits.md), [file intake requirements](../browser-files.md), and [privacy](../privacy.md) for the common rules.
 
@@ -11,6 +11,7 @@ Each page describes supported behavior and limits. Read [shared limits](../limit
 - [JSON flatten / unflatten](json-flatten.md)
 - [JSON semantic diff](json-diff.md)
 - [JSON tree viewer](json-tree.md)
+- [JSONPath Tester (child-selector subset)](json-path.md)
 - [XML formatter / validator](xml.md)
 - [JSON string escapes](json-string.md)
 - [JSON to CSV](json-csv.md)

@@ -131,7 +131,7 @@ Both font packages are exact-pinned at 5.3.0. They expose normal variable-weight
 - `FEATURED_TOOL_IDS: readonly ToolId[]`: `json`, `csv`, `diff`.
 - `QUICK_LAUNCH_TOOL_IDS: readonly ToolId[]`: `jwt`, `base64`, `regex`, `timestamp`.
 
-All maps cover the 63 real tools: 60 browser tools and 3 native PDF tools. `Native PDF (server)` has separate category metadata and `PDF · SERVER` format labels. New tools reuse the documented official Material Symbols, including `schema`, `http`, `enhanced_encryption`, and `shield_lock`; no additional icon paths are needed. Presentation metadata must not imply unsupported processing, verification, or file formats.
+All maps cover the 64 real tools: 61 browser tools and 3 native PDF tools. `Native PDF (server)` has separate category metadata and `PDF · SERVER` format labels. New tools reuse the documented official Material Symbols, including `schema`, `http`, `enhanced_encryption`, and `shield_lock`; no additional icon paths are needed. Presentation metadata must not imply unsupported processing, verification, or file formats. JSONPath Tester labels its child-selector subset and keeps the query separate from the JSON document; both edits invalidate the report.
 
 ## Shell and Home
 

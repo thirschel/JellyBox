@@ -86,6 +86,11 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       return <div className="options-notes">
         <p className="option-note stand-alone">The root starts expanded; nested containers start collapsed. Use each disclosure with a pointer, Enter, or Space. Preserves source key/array order and original primitive tokens. Rejects duplicate decoded keys and oversized trees instead of hiding nodes. Copy/download retain the full original JSON.</p>
       </div>
+    case 'json-path':
+      return <div className="options-notes" id="json-path-scope">
+        <p className="option-note">Supported subset only: <code>$</code>, <code>.name</code> (ASCII letters/underscore, then letters/digits/underscore), <code>{`["quoted key"]`}</code> or <code>{`['quoted key']`}</code>, non-negative <code>[0]</code>, and child <code>.*</code> / <code>[*]</code>. Quoted keys use JSON escapes; single quotes also allow <code>{`\\'`}</code>. Whitespace: around the query or inside brackets only.</p>
+        <p className="option-note">No recursive descent, negative indices, slices, unions, filters, scripts, or functions. Object wildcards keep source order; arrays keep index order. Duplicate decoded document keys fail. A valid missing path returns zero matches; null remains a typed match. The full report exports JSON Pointer paths and lossless JSON snapshot strings, not JavaScript-rounded values.</p>
+      </div>
     case 'json-string':
       return <>
         <Select label="Operation" value={settings['json-string'].direction} options={directions} onChange={(direction) => update('json-string', { direction })} />
