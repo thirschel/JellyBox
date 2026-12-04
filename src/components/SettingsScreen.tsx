@@ -100,7 +100,7 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
 
   const fileBytes = snapshot?.files.reduce((sum, file) => sum + file.size, 0) ?? 0
   const confirmationText = confirmation?.kind === 'reset'
-    ? 'Reset theme to System, remove favorites, turn off automatic saving, and delete all saved file copies? This affects only Jellybox data in this browser, not files on your device or temporary server files.'
+    ? 'Reset theme to System, remove favorites, clear recent tools, turn off automatic saving, and delete all saved file copies? This affects only Jellybox data in this browser, not files on your device or temporary server files.'
     : confirmation?.kind === 'disable'
       ? 'Turn off automatic saving and delete all saved copies? Original files on your device are not changed.'
       : confirmation?.kind === 'clear'
@@ -182,7 +182,7 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
       <div className="settings-row">
         <div className="settings-copy"><h3>Stored by Jellybox</h3>
           <p>{preferenceBytes === null ? 'Preference storage usage is unavailable. Check your browser storage permissions.' : `${bytes(preferenceBytes)} of preference data (estimated)`}{snapshot ? ` and ${bytes(fileBytes)} of saved file contents${storage.notice ? ' (last loaded)' : ''}.` : '.'}</p>
-          <p>Preferences include theme and {preferences.favorites.length} favorites. File metadata and browser database overhead are additional. Data is not synced.</p>
+          <p>Preferences include theme, {preferences.favorites.length} favorites, and {preferences.recentTools.length} recent tools with last-opened times. File metadata and browser database overhead are additional. Data is not synced.</p>
         </div>
         <button className="button settings-danger" type="button" disabled={busy} onClick={() => setConfirmation({ kind: 'reset' })}>Reset Jellybox data</button>
       </div>
@@ -206,7 +206,7 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
         <div><h3>Browser tools</h3><p>Processing happens in this tab, without uploading inputs. Text inputs and generated outputs are not saved. File inputs are saved only when automatic saving is on.</p></div>
         <div><h3>Native PDF tools</h3><p>Selected PDFs are sent to this Jellybox server only after fresh consent and the labelled server action. They are never added to saved files. Resetting local data does not delete server jobs; their cleanup is separate.</p></div>
       </div>
-      <p className="settings-hint">Jellybox has no accounts, database on the server, or telemetry. Saved copies use this browser&apos;s IndexedDB storage; theme and favorites use local storage. Anyone using this browser profile may be able to access saved files.</p>
+      <p className="settings-hint">Jellybox has no accounts, database on the server, or telemetry. Saved copies use this browser&apos;s IndexedDB storage; theme, favorites, and recent tools use local storage. Anyone using this browser profile may be able to access saved files and tool history.</p>
     </section>
 
     <section className="settings-section" aria-labelledby="about-heading">
