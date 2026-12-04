@@ -1,6 +1,6 @@
 # JSONPath Tester
 
-Query one JSON document with a **child-selector subset**, not full JSONPath support. Enter the document and expression in separate fields, then choose **Run JSONPath** or press Ctrl / Cmd + Enter in either field. Use example fills both fields without running; Clear clears both. Editing either field clears the previous result and disables its exports.
+Query one JSON document with a **child-selector subset**, not full JSONPath support. Enter the document and expression in separate fields, or choose **Use example**; results update after a 300 ms pause. Turn on **Settings > Explicit run button** to use **Run JSONPath** instead. Inputs totaling over 50,000 UTF-16 code units stay manual in either mode. Ctrl / Cmd + Enter runs immediately. Clear empties both fields. Editing either field clears the previous result and disables its exports until the next run.
 
 ## Supported grammar
 
@@ -60,6 +60,6 @@ Inclusive limits:
 
 The bounded parser, child-only traversal, and segment/match caps bound main-thread work. Intermediate selections keep path-segment references rather than expanding long ancestor keys into repeated pointer strings. Exceeding any bound fails with an explicit error and no partial or truncated report, even if a later selector could reduce an oversized intermediate selection.
 
-The query core loads on Run. Input edits, Clear, and confirmed navigation invalidate pending results and release owned download URLs; a prevented navigation keeps the current work. Copy/download require the current result. The document, query, and report stay in tab memory, outside network requests, storage, routes, and logs. Existing Recent stores only tool IDs/times; saved original files remain opt-in and unchanged.
+The query core loads on the first run. Input edits, Clear, and confirmed navigation invalidate pending results and release owned download URLs; a prevented navigation keeps the current work. Copy/download require the current result. The document, query, and report stay in tab memory, outside network requests, storage, routes, and logs. Existing Recent stores only tool IDs/times; saved original files remain opt-in and unchanged.
 
 [All tools](README.md) · [Privacy and browser behavior](../privacy.md) · [Shared limits](../limits.md)

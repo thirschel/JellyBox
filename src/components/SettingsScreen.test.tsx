@@ -39,6 +39,31 @@ async function navigate(hash: string) {
 }
 
 describe('settings', () => {
+  it('defaults to automatic execution, persists Explicit run button, and applies both modes after navigation', async () => {
+    const user = userEvent.setup()
+    const view = render(<App />)
+    const toggle = screen.getByRole<HTMLInputElement>('switch', { name: 'Explicit run button' })
+    expect(toggle.checked).toBe(false)
+    await user.click(toggle)
+    expect(loadPreferences().preferences.explicitRunButton).toBe(true)
+    view.unmount()
+    render(<App />)
+    expect(screen.getByRole<HTMLInputElement>('switch', { name: 'Explicit run button' }).checked).toBe(true)
+    await navigate('base64')
+    await screen.findByRole('heading', { name: 'Base64', level: 1 })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Input' }), { target: { value: 'Hello' } })
+    await user.click(screen.getByRole('button', { name: 'Convert text' }))
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' })).value).toBe('SGVsbG8=')
+    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    await user.click(await screen.findByRole('switch', { name: 'Explicit run button' }))
+    expect(loadPreferences().preferences.explicitRunButton).toBe(false)
+    await navigate('base64')
+    await screen.findByRole('heading', { name: 'Base64', level: 1 })
+    expect(screen.queryByRole('button', { name: 'Convert text' })).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Input' }), { target: { value: 'Hello' } })
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' })).value).toBe('SGVsbG8=')
+  })
+
   it('routes from a workspace, focuses the heading, and clears text when returning', async () => {
     const user = userEvent.setup()
     window.history.replaceState(null, '', '/#json')
@@ -74,7 +99,7 @@ describe('settings', () => {
     expect(document.documentElement.dataset.theme).toBe('light')
     act(() => { matches = true; events.dispatchEvent(new Event('change')) })
     expect(document.documentElement.dataset.theme).toBe('dark')
-    expect(loadPreferences().preferences).toEqual({ theme: 'system', favorites: ['json'], recentTools: [] })
+    expect(loadPreferences().preferences).toEqual({ theme: 'system', favorites: ['json'], recentTools: [], explicitRunButton: false })
     await user.click(screen.getByRole('radio', { name: 'Light' }))
     act(() => { events.dispatchEvent(new Event('change')) })
     expect(document.documentElement.dataset.theme).toBe('light')
@@ -117,7 +142,7 @@ describe('settings', () => {
     window.localStorage.setItem('another-app', 'untouched')
     saveRecipe('Sort JSON', [{ operation: 'json-sort' }], null)
     window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
-      theme: 'dark', favorites: ['json'], recentTools: [{ id: 'json', lastUsed: 1000 }],
+      theme: 'dark', favorites: ['json'], recentTools: [{ id: 'json', lastUsed: 1000 }], explicitRunButton: true,
     }))
     render(<App />)
     await user.click(await ready())
@@ -131,7 +156,7 @@ describe('settings', () => {
     await user.click(within(screen.getByRole('group', { name: 'Confirm deletion' })).getByRole('button', { name: 'Reset Jellybox data' }))
     await screen.findByText('Jellybox preferences reset. Saved tools and file copies deleted. Automatic saving is off.')
     expect(await readSavedFiles()).toMatchObject({ enabled: false, files: [] })
-    expect(loadPreferences().preferences).toEqual({ theme: 'system', favorites: [], recentTools: [] })
+    expect(loadPreferences().preferences).toEqual({ theme: 'system', favorites: [], recentTools: [], explicitRunButton: false })
     expect(window.localStorage.getItem(RECIPE_STORAGE_KEY)).toBeNull()
     expect(window.localStorage.getItem('another-app')).toBe('untouched')
   })
@@ -260,7 +285,7 @@ describe('settings', () => {
     await user.click(screen.getByRole('button', { name: 'Reset Jellybox data' }))
     await user.click(within(screen.getByRole('group', { name: 'Confirm deletion' })).getByRole('button', { name: 'Reset Jellybox data' }))
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Preferences were reset and saved tools deleted. Saved-file deletion and disabling could not be confirmed.'))
-    expect(loadPreferences().preferences).toEqual({ theme: 'system', favorites: [], recentTools: [] })
+    expect(loadPreferences().preferences).toEqual({ theme: 'system', favorites: [], recentTools: [], explicitRunButton: false })
     expect(window.localStorage.getItem('another-app')).toBe('untouched')
     expect(screen.queryByText('Jellybox preferences reset. Saved tools and file copies deleted. Automatic saving is off.')).toBeNull()
   })
@@ -285,9 +310,9 @@ describe('settings', () => {
     render(<StrictMode><App /></StrictMode>)
     await ready()
     expect(screen.getByText(/Saved preferences could not be read/)).toBeTruthy()
-    await user.click(screen.getByRole('radio', { name: 'Dark' }))
+    await user.click(screen.getByRole('switch', { name: 'Explicit run button' }))
     expect(screen.queryByText(/Saved preferences could not be read/)).toBeNull()
-    expect(loadPreferences().preferences.theme).toBe('dark')
+    expect(loadPreferences().preferences.explicitRunButton).toBe(true)
   })
 
   it('clears a preference-write error when a later change is persisted', async () => {

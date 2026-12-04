@@ -8,6 +8,7 @@ import { PREFERENCES_KEY } from '../preferences'
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(() => {
@@ -127,7 +128,7 @@ describe('Regex literal escape workspace', () => {
     expect(window.location.hash).toBe('#regex-escape')
     expect(window.history.state).toBeNull()
     expect(window.localStorage.length).toBe(1)
-    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'regex-escape', lastUsed: expect.any(Number) }] })
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'regex-escape', lastUsed: expect.any(Number) }], explicitRunButton: true })
     expect(window.sessionStorage.length).toBe(0)
   })
 })

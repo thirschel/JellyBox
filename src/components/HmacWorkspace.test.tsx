@@ -12,6 +12,7 @@ const publicMac = '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3
 beforeEach(() => {
   window.history.replaceState(null, '', '/#hmac')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
   vi.stubGlobal('crypto', webcrypto)
 })

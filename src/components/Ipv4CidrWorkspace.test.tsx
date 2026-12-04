@@ -8,6 +8,7 @@ import { PREFERENCES_KEY } from '../preferences'
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
 })
 afterEach(() => {
   cleanup()
@@ -113,7 +114,7 @@ describe('IPv4 / CIDR calculator workspace', () => {
     expect(log).not.toHaveBeenCalled()
     expect(window.location.hash).toBe('#ipv4-cidr')
     expect(window.location.search).toBe('')
-    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools'])
+    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools', 'explicitRunButton'])
     expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}').recentTools).toEqual([{ id: 'ipv4-cidr', lastUsed: expect.any(Number) }])
     expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toContain('private-marker')
     await user.click(screen.getByRole('button', { name: 'Use example' }))

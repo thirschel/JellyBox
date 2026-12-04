@@ -103,6 +103,7 @@ beforeEach(() => {
   race.currentAfterChange = true
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     downloaded.push({ href: this.href, filename: this.download })
@@ -353,5 +354,115 @@ describe('regex/diff workspaces and export ownership', () => {
     expect(screen.getByRole('alert').textContent).toContain('no main-thread or upload fallback')
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Test pattern' }).disabled).toBe(true)
     expect(TestWorker.instances).toHaveLength(0)
+  })
+})
+
+describe('automatic regex and diff execution', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    vi.useFakeTimers()
+  })
+
+  async function advance(milliseconds = 300) {
+    await act(async () => { vi.advanceTimersByTime(milliseconds) })
+  }
+
+  it.each(['regex', 'diff'] as const)('debounces %s edits and replaces obsolete workers without publishing their replies', async (tool) => {
+    open(tool)
+    expect(screen.queryByRole('button', { name: tool === 'regex' ? 'Test pattern' : 'Compare text' })).toBeNull()
+    const first = screen.getByRole('textbox', { name: tool === 'regex' ? 'Pattern (no / delimiters)' : 'Before text' })
+    const second = screen.getByRole('textbox', { name: tool === 'regex' ? 'Test text' : 'After text' })
+    fireEvent.change(first, { target: { value: tool === 'regex' ? 'hi' : 'before\n' } })
+    await advance(200)
+    fireEvent.change(second, { target: { value: 'hi\n' } })
+    await advance(299)
+    expect(TestWorker.instances).toHaveLength(0)
+    await advance(1)
+    expect(TestWorker.instances).toHaveLength(1)
+    const old = lastWorker()
+    const queued = old.onmessage
+    fireEvent.change(second, { target: { value: 'hi again\n' } })
+    expect(old.terminate).toHaveBeenCalledOnce()
+    act(() => queued?.(new MessageEvent('message', { data: {
+      id: old.request.id, tool, kind: 'result', result: tool === 'regex' ? regexResult() : diffResult(),
+    } })))
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    await advance()
+    expect(TestWorker.instances).toHaveLength(2)
+    const request = lastWorker().request
+    const result = request.tool === 'regex' ? testRegex(request) : compareLines(request)
+    act(() => lastWorker().finish(result))
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).toBe(result.text)
+    await advance(1000)
+    expect(TestWorker.instances).toHaveLength(2)
+  })
+
+  it('does not steal focus for automatic regex errors and recovers when the pattern changes', async () => {
+    open()
+    const pattern = screen.getByRole('textbox', { name: 'Pattern (no / delimiters)' })
+    pattern.focus()
+    fireEvent.change(pattern, { target: { value: '[' } })
+    await advance()
+    const worker = lastWorker()
+    act(() => worker.send({ id: worker.request.id, tool: 'regex', kind: 'error', message: 'Invalid ECMAScript pattern.' }))
+    expect(screen.getByRole('alert').textContent).toBe('Invalid ECMAScript pattern.')
+    expect(document.activeElement).toBe(pattern)
+    fireEvent.change(pattern, { target: { value: '^' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    await advance()
+    const request = lastWorker().request
+    if (request.tool !== 'regex') throw new Error('Expected a regex request')
+    act(() => lastWorker().finish(testRegex(request)))
+    expect(screen.getByRole('textbox', { name: 'Result text' })).toBeTruthy()
+    expect(document.activeElement).toBe(pattern)
+  })
+
+  it('requires an explicit comparison above 50,000 combined input units', async () => {
+    open('diff')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Before text' }), { target: { value: 'a'.repeat(25_000) } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'After text' }), { target: { value: 'b'.repeat(25_000) } })
+    await advance()
+    expect(TestWorker.instances).toHaveLength(1)
+    fireEvent.change(screen.getByRole('textbox', { name: 'After text' }), { target: { value: 'b'.repeat(25_001) } })
+    expect(lastWorker().terminate).toHaveBeenCalledOnce()
+    await advance(1000)
+    expect(TestWorker.instances).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Compare text' }))
+    expect(TestWorker.instances).toHaveLength(2)
+  })
+
+  it('focuses repeated explicit synchronous validation errors after an automatic failure', async () => {
+    open()
+    const flags = screen.getByRole('textbox', { name: 'Flags' })
+    flags.focus()
+    fireEvent.change(flags, { target: { value: 'z' } })
+    await advance()
+    expect(screen.getByRole('alert').textContent).toContain('Supported flags')
+    expect(document.activeElement).toBe(flags)
+    fireEvent.keyDown(flags, { key: 'Enter', ctrlKey: true })
+    expect(document.activeElement).toBe(screen.getByRole('alert'))
+    flags.focus()
+    fireEvent.keyDown(flags, { key: 'Enter', ctrlKey: true })
+    expect(document.activeElement).toBe(screen.getByRole('alert'))
+    expect(TestWorker.instances).toHaveLength(0)
+  })
+
+  it('keeps cancelled work stopped until another edit and clears pending automatic work on Clear', async () => {
+    open()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Test text' }), { target: { value: 'search me' } })
+    await advance()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(lastWorker().terminate).toHaveBeenCalledOnce()
+    await advance(1000)
+    expect(TestWorker.instances).toHaveLength(1)
+    const input = screen.getByRole('textbox', { name: 'Test text' })
+    fireEvent.compositionStart(input)
+    fireEvent.compositionEnd(input)
+    await advance(1000)
+    expect(TestWorker.instances).toHaveLength(1)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Flags' }), { target: { value: 'i' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear inputs' }))
+    await advance(1000)
+    expect(TestWorker.instances).toHaveLength(1)
   })
 })

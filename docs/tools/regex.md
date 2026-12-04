@@ -4,6 +4,8 @@ Browser ECMAScript RegExp patterns, explicit g/i/m/s/u/y flags, matches, numbere
 
 ## Usage, limits, and caveats
 
+The tester runs after a **300 ms pause** in edits. Turn on **Settings > Explicit run button** for manual runs. Combined pattern and test text above 50,000 UTF-16 code units require **Test pattern** in either mode. Ctrl / Cmd + Enter runs immediately. Automatic errors do not move focus from the editor.
+
 Each run uses one short-lived same-origin module worker with a **30-second absolute deadline**. Regex compilation and execution stay inside the worker, including catastrophic backtracking. Cancel, input/options changes, and navigation terminate old work. Input/render revision guards prevent stale replies and pending copy/download feedback from publishing after a change. The tool has no main-thread, upload, or native fallback.
 
 Enter an **ECMAScript pattern without `/` delimiters**. Slashes remain literal pattern characters. Supported flags are `g`, `i`, `m`, `s`, `u`, and `y`, each at most once. Without `g` or `y`, the tester returns the first match. `g` searches successive positions; `y` starts at index zero and repeats only while matches touch the previous end. With both, sticky anchoring applies. A zero-width match advances one UTF-16 code unit, or one Unicode code point with `u`; a match at the end appears once. Empty patterns and empty test text are valid. PCRE/.NET dialects, replacement expressions, arbitrary JavaScript, and pattern libraries are outside this version.

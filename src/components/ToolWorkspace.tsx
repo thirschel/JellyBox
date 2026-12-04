@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { DEFAULT_SETTINGS, runTool, toolExample } from '../tools/catalog'
 import type { TextTool, TextToolId, ToolResult, ToolSettings } from '../tools/catalog'
 import { convertTimestamp } from '../tools/timestamp'
 import { useWorkspaceNavigation } from '../navigation'
+import { AUTO_RUN_LIMIT, useAutomaticRun } from '../useAutomaticRun'
 import { Icon } from './Icon'
 import { ToolControls } from './ToolControls'
 import { ResultPanel } from './ResultPanel'
 import type { TextPaste } from '../smart-paste/SmartPaste'
 
-export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
+export function ToolWorkspace({ tool, explicitRunButton, initialPaste, onOpenCsvAlternative }: {
   tool: TextTool
+  explicitRunButton: boolean
   initialPaste?: TextPaste
   onOpenCsvAlternative?: (text: string) => void
 }) {
@@ -22,6 +24,9 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
   const [runError, setError] = useState('')
   const error = runError || pasteError
   const [busy, setBusy] = useState(false)
+  const [hasChanges, setHasChanges] = useState(!tool.hasInput || Boolean(initialPaste && !initialPaste.error))
+  const [composing, setComposing] = useState(false)
+  const focusError = useRef(Boolean(initialPaste?.error))
   const revision = useRef(0)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
@@ -32,24 +37,39 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
   const isWhitespace = tool.id === 'whitespace-visualizer'
   const secondaryInput = isContrast ? settings['contrast-checker'].background
     : isJsonPath ? settings['json-path'].query : isDateDifference ? settings['date-difference'].endDate : ''
+  const inputSize = input.length + secondaryInput.length + (tool.id === 'hmac' ? settings.hmac.key.length : 0)
+    + (tool.id === 'random-string' && settings['random-string'].preset === 'custom' ? settings['random-string'].alphabet.length : 0)
+  const generation = tool.id === 'password' ? settings.password : tool.id === 'random-string' ? settings['random-string'] : null
+  const symbolWidth = tool.id === 'random-string' && settings['random-string'].preset === 'custom'
+    && /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(settings['random-string'].alphabet) ? 2 : 1
+  const generationSize = generation ? Number(generation.count) * (Number(generation.length) * symbolWidth + 1) - 1 : 0
+  const largeRun = inputSize > AUTO_RUN_LIMIT || generationSize > AUTO_RUN_LIMIT
+  const manualRun = explicitRunButton || largeRun
+  const operation = useMemo(() => ({ id: tool.id, input, settings }), [tool.id, input, settings])
   const format = result?.download ?? {
     extension: tool.id === 'json' ? 'json' : 'txt',
     mimeType: tool.id === 'json' ? 'application/json' : 'text/plain',
   }
 
   useEffect(() => () => { revision.current += 1 }, [])
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => { if (error && focusError.current) errorRef.current?.focus() }, [error])
 
   function invalidate() {
+    cancelAutomaticRun()
+    focusError.current = false
     revision.current += 1
     setCompleted(null)
     setError('')
     setBusy(false)
   }
   const { publishWhenCurrent } = useWorkspaceNavigation(invalidate)
+  const cancelAutomaticRun = useAutomaticRun(operation,
+    !manualRun && !composing && !pasteError && hasChanges,
+    (request) => { void execute(request, false) })
 
   function changeInput(value: string) {
     invalidate()
+    setHasChanges(true)
     setPasteError('')
     setAlternative(undefined)
     setInput(value)
@@ -57,6 +77,8 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
 
   function update<K extends TextToolId>(id: K, value: ToolSettings[K]) {
     invalidate()
+    setHasChanges(true)
+    setPasteError('')
     setSettings((previous) => ({ ...previous, [id]: value }))
   }
 
@@ -74,28 +96,36 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
 
   function clearInput() {
     changeInput('')
+    setHasChanges(false)
     if (isContrast) setSettings((previous) => ({ ...previous, 'contrast-checker': { background: '' } }))
     if (isJsonPath) setSettings((previous) => ({ ...previous, 'json-path': { query: '' } }))
     if (isDateDifference) setSettings((previous) => ({ ...previous, 'date-difference': { endDate: '' } }))
   }
 
   function runShortcut(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
       formRef.current?.requestSubmit()
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
+    void execute(operation, true)
+  }
+
+  async function execute(request: typeof operation, focusOnError: boolean) {
+    cancelAutomaticRun()
+    setHasChanges(false)
+    focusError.current = focusOnError
     const currentRevision = ++revision.current
     setCompleted(null)
     setPasteError('')
     setError('')
     setBusy(true)
     try {
-      const next = await runTool(tool.id, input, settings)
+      const next = await runTool(request.id, request.input, request.settings)
       publishWhenCurrent(() => {
         if (revision.current === currentRevision) setCompleted({ result: next, revision: currentRevision })
       })
@@ -119,8 +149,9 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
   }
 
   return (
-    <form className="tool-form" ref={formRef} onSubmit={submit} noValidate autoComplete="off">
-      <section className="options" aria-label="Tool options" onKeyDown={isJsonPath ? runShortcut : undefined}>
+    <form className="tool-form" ref={formRef} onSubmit={submit} onKeyDown={runShortcut} noValidate autoComplete="off"
+      onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
+      <section className="options" aria-label="Tool options">
         {isJsonPath && <label className="field json-path-query">
           <span>JSONPath expression</span>
           <textarea
@@ -142,7 +173,9 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
       {error && <p className="error-message" id="workspace-error" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
 
       {!tool.hasInput && <div className="generator-run">
-        <p>Generate in this tab. Copy or download only when you choose.</p>
+        <p>{manualRun
+          ? largeRun && !explicitRunButton ? 'Large generation batch. Choose Generate when ready.' : 'Generate in this tab. Copy or download only when you choose.'
+          : 'Values update on open and when options change. Generate again for fresh values.'}</p>
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Generating...' : tool.action}<Icon name="arrow_forward" /></button>
       </div>}
 
@@ -155,7 +188,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
               <button className="text-button" type="button" onClick={clearInput} disabled={!input && !secondaryInput}>Clear</button>
             </div>
           </div>
-          {isContrast ? <div className="contrast-inputs" onKeyDown={runShortcut}>
+          {isContrast ? <div className="contrast-inputs">
             <label className="field">
               <span>Foreground hex color</span>
               <input
@@ -185,7 +218,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
                 aria-describedby={error ? 'input-hint contrast-scope workspace-error' : 'input-hint contrast-scope'}
               />
             </label>
-          </div> : isDateDifference ? <div className="date-inputs" onKeyDown={runShortcut}>
+          </div> : isDateDifference ? <div className="date-inputs">
             <label className="field">
               <span>Start date (YYYY-MM-DD)</span>
               <input
@@ -226,22 +259,25 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
             autoComplete="off"
             aria-invalid={Boolean(error)}
             aria-describedby={`input-hint${isWhitespace ? ' whitespace-scope' : ''}${error ? ' workspace-error' : ''}`}
-            onKeyDown={runShortcut}
           />}
           <div className="editor-footer">
             <span className="input-length">{(input.length + (isContrast || isDateDifference ? secondaryInput.length : 0)).toLocaleString()} code units{isContrast || isDateDifference ? ' total' : ''}</span>
             {alternative && onOpenCsvAlternative && <button className="text-button" type="button" onClick={() => onOpenCsvAlternative(input)}>Open in JSON to CSV</button>}
             {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
-            <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow_forward" /></button>
+            {manualRun && <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow_forward" /></button>}
           </div>
-          <p className="input-hint" id="input-hint">{'inputHint' in tool ? tool.inputHint : 'Up to 2 million code units.'} Ctrl / Cmd + Enter to run.</p>
+          <p className="input-hint" id="input-hint">{'inputHint' in tool ? tool.inputHint : 'Up to 2 million code units.'}{manualRun
+            ? largeRun && !explicitRunButton ? ' Over 50,000 input code units: use the run button.' : ''
+            : ' Runs automatically after a 300 ms pause.'} Ctrl / Cmd + Enter to run{manualRun ? '' : ' now'}.</p>
         </section>}
 
         <ResultPanel
           result={result}
           busy={busy}
           glyph={tool.glyph}
-          placeholder={tool.hasInput ? `Enter your input, then choose "${tool.action}".` : 'Choose your options, then generate.'}
+          placeholder={tool.hasInput
+            ? manualRun ? `Enter your input, then choose "${tool.action}".` : 'Type or paste input. Results update automatically.'
+            : manualRun ? 'Choose your options, then generate.' : 'Values generate automatically. Choose Generate for a fresh set.'}
           downloadName={`jellybox-${tool.id}${isWhitespace ? '-source' : ''}.${format.extension}`}
           contentType={`${format.mimeType};charset=utf-8`}
           outputKind={tool.id === 'qr' ? 'qr' : isWhitespace ? 'whitespace' : 'text'}

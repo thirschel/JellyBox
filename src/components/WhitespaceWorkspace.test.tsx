@@ -9,6 +9,7 @@ import * as catalog from '../tools/catalog'
 beforeEach(() => {
   window.history.replaceState(null, '', '/#whitespace-visualizer')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
   window.sessionStorage.clear()
 })
 afterEach(() => {
@@ -55,7 +56,7 @@ describe('Whitespace Visualizer workspace', () => {
     await user.click(within(screen.getByRole('main')).getByRole('link', { name: /Whitespace Visualizer/ }))
     await screen.findByRole('heading', { name: 'Whitespace Visualizer', level: 1 })
     expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({
-      theme: 'system', favorites: ['whitespace-visualizer'], recentTools: [{ id: 'whitespace-visualizer', lastUsed: expect.any(Number) }],
+      theme: 'system', favorites: ['whitespace-visualizer'], recentTools: [{ id: 'whitespace-visualizer', lastUsed: expect.any(Number) }], explicitRunButton: true,
     })
     expect(source().value).toBe('')
   })
@@ -232,7 +233,7 @@ describe('Whitespace Visualizer workspace', () => {
     expect(window.location.hash).toBe('#whitespace-visualizer')
     expect(window.history.state).toBeNull()
     expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({
-      theme: 'system', favorites: [], recentTools: [{ id: 'whitespace-visualizer', lastUsed: expect.any(Number) }],
+      theme: 'system', favorites: [], recentTools: [{ id: 'whitespace-visualizer', lastUsed: expect.any(Number) }], explicitRunButton: true,
     })
     expect(window.sessionStorage.length).toBe(0)
     await user.click(home())

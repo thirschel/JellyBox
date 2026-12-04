@@ -252,7 +252,7 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </>
     case 'whitespace-visualizer':
       return <div className="options-notes" id="whitespace-scope">
-        <p className="option-note stand-alone">Editor text only: browsers normalize pasted CRLF and CR to LF; this tool also applies that rule at run time. Original file endings cannot be recovered. The view annotates only U+0020 spaces, TAB, and LF; other Unicode stays unchanged. Source copy/download excludes annotations. Nothing runs until you choose Visualize whitespace.</p>
+        <p className="option-note stand-alone">Editor text only: browsers normalize pasted CRLF and CR to LF; this tool also applies that rule at run time. Original file endings cannot be recovered. The view annotates only U+0020 spaces, TAB, and LF; other Unicode stays unchanged. Source copy/download excludes annotations and requires a separate action.</p>
       </div>
     case 'code-points':
       return <div className="options-notes">
@@ -395,7 +395,7 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
     case 'date-difference':
       return <div className="options-notes" id="date-difference-scope">
         <p className="option-note">Signed calendar days = end date minus start date. Same date: 0; next date: +1; an earlier end date: negative. Uses the proleptic Gregorian calendar for years 0000-9999, including leap-year rules before 1582. Year 0000 means 1 BCE.</p>
-        <p className="option-note">Enter date-only YYYY-MM-DD text in both fields. No format guessing, time zones, timestamps, daylight-saving shifts, business-day filtering, or counting both endpoints. Compare, copy, and download only when you choose.</p>
+        <p className="option-note">Enter date-only YYYY-MM-DD text in both fields. No format guessing, time zones, timestamps, daylight-saving shifts, business-day filtering, or counting both endpoints. Copy and download only when you choose.</p>
       </div>
     case 'qr':
       return <>
@@ -465,7 +465,7 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       </div>
     case 'contrast-checker':
       return <div className="options-notes">
-        <p className="option-note stand-alone" id="contrast-scope">WCAG 2.2 text contrast for one opaque sRGB foreground/background pair. No alpha, CSS color names/functions, gradients, images, or page scanning. Enter both colors, then choose Check contrast. Editing either color clears the report.</p>
+        <p className="option-note stand-alone" id="contrast-scope">WCAG 2.2 text contrast for one opaque sRGB foreground/background pair. No alpha, CSS color names/functions, gradients, images, or page scanning. Enter both colors to compare text contrast. Editing either color clears the report.</p>
       </div>
     case 'number-base':
       return <>

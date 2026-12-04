@@ -112,7 +112,8 @@ function AppShell() {
 
   useEffect(() => {
     const notice = savePreferences(preferences)
-    if (preferences.theme !== initialPreferences.preferences.theme || preferences.favorites !== initialPreferences.preferences.favorites) {
+    if (preferences.theme !== initialPreferences.preferences.theme || preferences.favorites !== initialPreferences.preferences.favorites
+      || preferences.explicitRunButton !== initialPreferences.preferences.explicitRunButton) {
       preferenceReadNotice.current = ''
     }
     setStorageNotice(notice || preferenceReadNotice.current)
@@ -162,7 +163,7 @@ function AppShell() {
   }
 
   function resetPreferences() {
-    const defaults: Preferences = { theme: 'system', favorites: [], recentTools: [] }
+    const defaults: Preferences = { theme: 'system', favorites: [], recentTools: [], explicitRunButton: false }
     const notice = savePreferences(defaults)
     setPreferences(defaults)
     setStorageNotice(notice)
@@ -313,6 +314,7 @@ function AppShell() {
           </section>}
 
           {isSettings ? <SettingsScreen preferences={preferences} preferenceBytes={preferenceBytes} onTheme={(theme) => setPreferences((previous) => ({ ...previous, theme }))}
+            onExplicitRunButton={(explicitRunButton) => setPreferences((previous) => ({ ...previous, explicitRunButton }))}
             onReset={resetPreferences} headingRef={headingRef} onOpenFile={(id, file) => {
               pendingFile.current = { tool: id, file }
               window.location.hash = id
@@ -351,9 +353,9 @@ function AppShell() {
               : isFileTool(tool) ? <FileWorkspace tool={tool} initialFile={route.file} key={tool.id} />
               : isImageTool(tool) ? <ImageWorkspace tool={tool} initialFile={route.file} key={tool.id} />
                 : isCsvTool(tool) ? <CsvWorkspace tool={tool} initialFile={route.file ?? (route.paste?.tool === 'csv' ? route.paste.file : undefined)} key={tool.id} />
-                  : isTextLabTool(tool) ? <TextLabWorkspace tool={tool} key={tool.id} />
+                  : isTextLabTool(tool) ? <TextLabWorkspace tool={tool} explicitRunButton={preferences.explicitRunButton} key={tool.id} />
                     : isArchiveTool(tool) ? <ArchiveWorkspace tool={tool} initialFile={route.file} key={tool.id} />
-                      : <ToolWorkspace tool={tool} key={tool.id} initialPaste={route.paste?.tool === tool.id ? route.paste : undefined}
+                      : <ToolWorkspace tool={tool} explicitRunButton={preferences.explicitRunButton} key={tool.id} initialPaste={route.paste?.tool === tool.id ? route.paste : undefined}
                         onOpenCsvAlternative={(text) => openPaste({ tool: 'json-csv', text })} />}
             <footer className="workspace-footer">
               <Icon name="shield" />

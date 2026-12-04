@@ -8,6 +8,7 @@ import { PREFERENCES_KEY } from '../preferences'
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
 })
 afterEach(() => {
   cleanup()
@@ -110,7 +111,7 @@ describe('MIME / HTTP reference workspace', () => {
     expect(window.location.hash).toBe('#mime-http')
     expect(window.location.search).toBe('')
     expect(window.localStorage.length).toBe(1)
-    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools'])
+    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools', 'explicitRunButton'])
     expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}').recentTools).toEqual([{ id: 'mime-http', lastUsed: expect.any(Number) }])
     expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toContain('private-marker')
     await user.click(screen.getByRole('button', { name: 'Use example' }))

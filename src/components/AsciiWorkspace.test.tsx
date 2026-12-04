@@ -8,6 +8,7 @@ import { PREFERENCES_KEY } from '../preferences'
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   window.localStorage.clear()
+  window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'system', favorites: [], explicitRunButton: true }))
 })
 afterEach(() => cleanup())
 
@@ -30,7 +31,7 @@ describe('ASCII reference workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Look up ASCII' }))
     expect((await screen.findByRole('textbox', { name: 'Result text' }) as HTMLTextAreaElement).value.split('\n')).toHaveLength(129)
     expect(window.location.hash).toBe('#ascii')
-    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools'])
+    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}'))).toEqual(['theme', 'favorites', 'recentTools', 'explicitRunButton'])
     expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}').recentTools).toEqual([{ id: 'ascii', lastUsed: expect.any(Number) }])
   })
 

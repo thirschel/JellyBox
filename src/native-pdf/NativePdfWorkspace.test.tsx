@@ -174,7 +174,7 @@ describe('consented native PDF workspaces', () => {
     expect(consent().checked).toBe(false)
     expect(nativeFetch).not.toHaveBeenCalled()
     expect(window.sessionStorage.length).toBe(0)
-    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY)!))).toEqual(['theme', 'favorites', 'recentTools'])
+    expect(Object.keys(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY)!))).toEqual(['theme', 'favorites', 'recentTools', 'explicitRunButton'])
     expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY)!).recentTools).toEqual([{ id: 'pdf-extract', lastUsed: expect.any(Number) }])
   })
 

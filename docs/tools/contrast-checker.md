@@ -1,6 +1,6 @@
 # Contrast Checker
 
-Compare one opaque sRGB text color with one opaque background color in the **Images** suite (`#contrast-checker`). Choose **Check contrast** to calculate; entering colors or choosing **Use example** does not run or export anything.
+Compare one opaque sRGB text color with one opaque background color in the **Images** suite (`#contrast-checker`). Enter colors or choose **Use example** to calculate after a 300 ms pause. Turn on **Settings > Explicit run button** to use **Check contrast** instead. Copy and Download require separate actions.
 
 ## Input
 
