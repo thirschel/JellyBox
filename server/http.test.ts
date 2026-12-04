@@ -1,3 +1,4 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { randomBytes } from 'node:crypto'
 import { request } from 'node:http'
 import type { IncomingHttpHeaders, Server } from 'node:http'
@@ -5,6 +6,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createMcpHttpHandler } from '../mcp/http'
+import { isMcpSettings, MCP_PATH, MCP_SETTINGS_HEADER, MCP_SETTINGS_PATH } from '../shared/mcp'
 import { NATIVE_API, NATIVE_HEADER, PDF_POLICY, isNativeCreateResponse, isNativeStatus } from '../shared/native-pdf'
 import type { NativeCreateResponse } from '../shared/native-pdf'
 import { createNativeServer, singleRange } from './http'
@@ -26,7 +29,7 @@ afterEach(async () => {
     await rm(context.root, { recursive: true, force: true })
   }
 })
-async function setup(): Promise<Context> {
+async function setup(withMcp = false): Promise<Context> {
   const root = await mkdtemp(join(tmpdir(), 'jellybox-http-test-'))
   const assets = join(root, 'dist')
   const spool = new PrivateSpool(join(root, 'jobs'))
@@ -40,7 +43,7 @@ async function setup(): Promise<Context> {
     await writeFile(outputPath, RESULT, { mode: 0o600, flag: 'wx' })
     return { bytes: RESULT.length, pages: 1, inputPages: [1], engineVersion: 'qpdf 12.2.0', policy: PDF_POLICY }
   })
-  const server = await createNativeServer({ assetsRoot: assets, jobs })
+  const server = await createNativeServer({ assetsRoot: assets, jobs, createMcpHandler: withMcp ? createMcpHttpHandler : undefined })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('No fixture listener')
@@ -102,6 +105,81 @@ async function ready(context: Context) {
   }
   throw new Error('Fixture HTTP job did not finish')
 }
+
+describe('same-origin MCP HTTP boundary', () => {
+  const settingHeaders = { [MCP_SETTINGS_HEADER]: '1' }
+
+  it('starts off and only lets same-origin Settings requests enable it or read the connection key', async () => {
+    const context = await setup(true)
+    const endpoint = await call(context, 'POST', MCP_PATH, { owner: null, origin: null })
+    expect(endpoint.status).toBe(404)
+    const disabled = await call(context, 'GET', MCP_SETTINGS_PATH, { owner: null, headers: settingHeaders })
+    expect(disabled.json()).toEqual({ enabled: false })
+    expect(disabled.headers['cache-control']).toBe('no-store')
+
+    for (const options of [
+      { headers: {} },
+      { origin: 'https://other.invalid', headers: settingHeaders },
+      { origin: null, headers: settingHeaders },
+      { headers: { ...settingHeaders, 'Sec-Fetch-Site': 'cross-site' } },
+    ]) {
+      expect((await call(context, 'POST', MCP_SETTINGS_PATH, { owner: null, ...options })).status).toBe(403)
+    }
+    expect((await call(context, 'POST', MCP_SETTINGS_PATH, {
+      owner: null, headers: { ...settingHeaders, Host: 'other.invalid' },
+    })).status).toBe(421)
+
+    const enabled = await call(context, 'POST', MCP_SETTINGS_PATH, { owner: null, headers: settingHeaders })
+    const state = enabled.json()
+    if (!isMcpSettings(state) || !state.enabled) throw new Error('MCP enable did not return a key')
+    expect(enabled.headers['cache-control']).toBe('no-store')
+    expect((await call(context, 'GET', MCP_SETTINGS_PATH, { owner: null })).status).toBe(403)
+    for (const options of [
+      { owner: null, origin: null },
+      { owner: WRONG, origin: null },
+    ]) {
+      expect((await call(context, 'POST', MCP_PATH, options)).status).toBe(401)
+    }
+    const foreign = await call(context, 'POST', MCP_PATH, { owner: state.token, origin: 'https://other.invalid' })
+    expect(foreign.status).toBe(403)
+    expect(foreign.headers['access-control-allow-origin']).toBeUndefined()
+    expect((await call(context, 'POST', `${MCP_PATH}?key=not-supported`, { owner: null })).status).toBe(404)
+    expect((await call(context, 'POST', MCP_PATH, {
+      owner: state.token, origin: null, body: Buffer.alloc(1024 * 1024 + 1, 0x20),
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    })).status).toBe(413)
+  })
+
+  it('serves the shared tools to current and legacy clients, then revokes and rotates the key', async () => {
+    const context = await setup(true)
+    const settings = (method: string) => call(context, method, MCP_SETTINGS_PATH, { owner: null, headers: settingHeaders })
+    const first = (await settings('POST')).json()
+    if (!isMcpSettings(first) || !first.enabled) throw new Error('MCP enable did not return a key')
+    const endpoint = new URL(`http://${context.host}${MCP_PATH}`)
+    for (const mode of ['legacy', { pin: '2026-07-28' }] as const) {
+      const client = new Client({ name: 'jellybox-http-test', version: '1.0.0' }, { versionNegotiation: { mode } })
+      const transport = new StreamableHTTPClientTransport(endpoint, {
+        requestInit: { headers: { Authorization: `Bearer ${first.token}` } },
+      })
+      try {
+        await client.connect(transport)
+        const { tools } = await client.listTools()
+        expect(tools).toHaveLength(43)
+        expect(await client.callTool({ name: 'base32', arguments: { direction: 'decode', text: 'MZXW6===' } })).toMatchObject({
+          content: [{ type: 'text', text: 'foo' }],
+        })
+      } finally {
+        await client.close()
+      }
+    }
+    expect((await settings('DELETE')).json()).toEqual({ enabled: false })
+    expect((await call(context, 'POST', MCP_PATH, { owner: first.token, origin: null })).status).toBe(404)
+    const second = (await settings('POST')).json()
+    if (!isMcpSettings(second) || !second.enabled) throw new Error('MCP re-enable did not return a key')
+    expect(second.token).not.toBe(first.token)
+    expect((await call(context, 'POST', MCP_PATH, { owner: first.token, origin: null })).status).toBe(401)
+  })
+})
 
 describe('same-origin native HTTP boundary', () => {
   it('preserves real static MIME, cache, health, HEAD, conditional response and unknown-path behavior', async () => {

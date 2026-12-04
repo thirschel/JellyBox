@@ -124,10 +124,10 @@ export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRe
       <div className="home-intro">
         <div className="home-hero-badges">
           <span className="badge home-local-badge">Local toolbox</span>
-          <span className="home-network-note">Browser inputs stay in this tab</span>
+          <span className="home-network-note">Browser tools process locally</span>
         </div>
         <h1 id="home-heading" ref={headingRef} tabIndex={-1}>Browser workbench</h1>
-        <p className="home-hero-description">{TOOLS.length - NATIVE_PDF_TOOLS.length} browser tools keep inputs in this tab. The {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.</p>
+        <p className="home-hero-description">{TOOLS.length - NATIVE_PDF_TOOLS.length} browser tools process locally, with optional file copies in Settings. The {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.</p>
         <div className="home-hero-meta">
           <span className="home-tool-count">{TOOLS.length} tools</span>
           <span className="home-run-note"><Icon name="memory" size={16} />Browser tools run in this tab</span>

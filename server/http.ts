@@ -4,11 +4,14 @@ import { createReadStream } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { MCP_PATH, MCP_SETTINGS_PATH } from '../shared/mcp.js'
 import {
   NATIVE_API, NATIVE_ERRORS, NATIVE_HEADER, NATIVE_LIMITS, NativePdfError, isOpaqueId,
 } from '../shared/native-pdf.js'
 import type { NativeErrorCode } from '../shared/native-pdf.js'
 import type { NativeJobs } from './jobs.js'
+import { createMcpControl } from './mcp.js'
+import type { McpHttpHandler } from './mcp.js'
 
 export const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
@@ -140,10 +143,12 @@ function noBody(request: IncomingMessage) {
 export async function createNativeServer(options: {
   assetsRoot: string
   jobs: NativeJobs
+  createMcpHandler?: () => McpHttpHandler
   log?: (event: string) => void
 }) {
   const assets = await staticAssets(options.assetsRoot)
   const { jobs } = options
+  const mcp = options.createMcpHandler ? createMcpControl(options.createMcpHandler) : undefined
   const server = createServer({ maxHeaderSize: 16 * 1024 }, (request, response) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value)
     void route(request, response).catch((error: unknown) => {
@@ -160,6 +165,7 @@ export async function createNativeServer(options: {
     if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
     else socket.destroy()
   })
+  server.once('close', () => { void mcp?.disable().catch(() => options.log?.('mcp_shutdown_failed')) })
 
   async function route(request: IncomingMessage, response: ServerResponse) {
     const host = authority(request)
@@ -169,6 +175,12 @@ export async function createNativeServer(options: {
     if (/%(?:2f|5c|00)/i.test(rawPath)) throw new NativePdfError('not_found')
     let path: string
     try { path = decodeURIComponent(rawPath) } catch { throw new NativePdfError('not_found') }
+    if (path === MCP_PATH || path === MCP_SETTINGS_PATH) {
+      if (!mcp || raw !== path) throw new NativePdfError('not_found')
+      if (path === MCP_PATH) await mcp.handle(request, response, `http://${host}`)
+      else await mcp.settings(request, response, `http://${host}`)
+      return
+    }
     if (path === '/healthz') {
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new NativePdfError('method_not_allowed')
       const body = jobs.healthy ? 'ok\n' : 'unavailable\n'

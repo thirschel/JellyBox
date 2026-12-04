@@ -36,6 +36,9 @@ function problem(code: NativeErrorCode) { return { code, message: NATIVE_ERRORS[
 function asFailure(error: unknown): NativePdfError {
   return error instanceof NativePdfError ? error : new NativePdfError('native_unavailable')
 }
+function needsCleanupRetry(job: Job) {
+  return !job.removed && !job.nativeUnreaped && job.status.cleanupConfirmed === false && job.status.error?.code === 'cleanup_failed'
+}
 
 export class NativeJobs {
   private readonly jobs = new Map<string, Job>()
@@ -45,22 +48,13 @@ export class NativeJobs {
   private unhealthy = false
   private fatalCleanupFailure = false
   private closing = false
-  private readonly retry: NodeJS.Timeout
+  private retry?: NodeJS.Timeout
 
   constructor(
     private readonly spool: PrivateSpool,
     private readonly adapter: NativePdfAdapter,
     private readonly log: (event: string) => void = () => {},
-  ) {
-    this.retry = setInterval(() => {
-      for (const job of this.jobs.values()) {
-        if (!job.removed && !job.nativeUnreaped && job.status.cleanupConfirmed === false && !job.cleanup) {
-          void this.clean(job).catch(() => this.log('native_cleanup_failed'))
-        }
-      }
-    }, 5000)
-    this.retry.unref()
-  }
+  ) {}
 
   get healthy() { return !this.unhealthy && !this.closing }
   get accounting() { return { slots: this.slots, reservedBytes: this.reserved, active: this.active !== null } }
@@ -374,7 +368,26 @@ export class NativeJobs {
       this.pump()
     })()
     job.cleanup = cleaning
-    try { await cleaning } finally { job.cleanup = undefined }
+    try { await cleaning } finally {
+      job.cleanup = undefined
+      this.updateCleanupRetry()
+    }
+  }
+  private updateCleanupRetry() {
+    if (this.closing || ![...this.jobs.values()].some(needsCleanupRetry)) {
+      if (this.retry) clearInterval(this.retry)
+      this.retry = undefined
+      return
+    }
+    if (this.retry) return
+    this.retry = setInterval(() => {
+      for (const job of this.jobs.values()) {
+        if (needsCleanupRetry(job) && !job.cleanup) {
+          void this.clean(job).catch(() => this.log('native_cleanup_failed'))
+        }
+      }
+    }, 5000)
+    this.retry.unref()
   }
   private trimMetadata() {
     const removed = [...this.jobs.values()].filter((job) => job.removed)
@@ -386,7 +399,7 @@ export class NativeJobs {
 
   async close() {
     this.closing = true
-    clearInterval(this.retry)
+    this.updateCleanupRetry()
     const results = await Promise.allSettled([...this.jobs.values()].map(async (job) => {
       if (job.retention) clearTimeout(job.retention)
       if (!job.removed) await this.terminate(job, 'cancelled', 'cancelled')

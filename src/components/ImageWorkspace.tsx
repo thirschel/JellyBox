@@ -13,6 +13,7 @@ import { FileIntake } from './FileIntake'
 import { Icon } from './Icon'
 import { ImageResultPanel } from './ImageResultPanel'
 import { ImageSelectionPreview } from './ImageSelectionPreview'
+import { FileRetentionNote, useSavedFiles } from '../saved-files/SavedFilesProvider'
 
 function stageLabel(state: ImageProcessingState): string {
   if (state.status !== 'running') return ''
@@ -26,8 +27,9 @@ function stageLabel(state: ImageProcessingState): string {
   }
 }
 
-export function ImageWorkspace({ tool }: { tool: ImageTool }) {
-  const [file, setFile] = useState<File | null>(null)
+export function ImageWorkspace({ tool, initialFile }: { tool: ImageTool; initialFile?: File }) {
+  const [file, setFile] = useState<File | null>(initialFile ?? null)
+  const savedFiles = useSavedFiles()
   const [format, setFormat] = useState<ImageFormat | 'source'>(tool.id === 'image-convert' ? 'png' : 'source')
   const [quality, setQuality] = useState(tool.id === 'image-compress' ? '80' : '90')
   const [maxWidth, setMaxWidth] = useState('1600')
@@ -43,7 +45,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
   const [selectionError, setSelectionError] = useState('')
   const revision = useRef(0)
   const selection = useRef(0)
-  const selectedFile = useRef<File | null>(null)
+  const selectedFile = useRef<File | null>(initialFile ?? null)
   const pending = useRef<{ revision: number; selection: number; file: File; kind: 'preview' | 'transform' } | null>(null)
   const { state, run, cancel, reset } = useImageWorker()
   const { isCurrent, publishWhenCurrent } = useWorkspaceNavigation(clear)
@@ -160,6 +162,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
       const next = validateFileSelection(files)
       selectedFile.current = next
       setFile(next)
+      savedFiles?.remember(tool.id, [next])
     } catch (failure) {
       setSelectionError(failure instanceof Error ? failure.message : 'The browser could not select this image. Use Open file in a current browser.')
     }
@@ -283,7 +286,7 @@ export function ImageWorkspace({ tool }: { tool: ImageTool }) {
           publishWhenCurrent={publishWhenCurrent} />}
         {(geometryMessage || geometryError) && <p className={`image-selection-status${geometryError ? ' invalid' : ''}`} role="status">{geometryError || geometryMessage}</p>}
         <div className="editor-footer">
-          <span className="input-length">{needsPreview ? 'Validated PNG previews only. No raw image URL.' : 'Validated before decoding. No source-file preview.'}</span>
+          <div><span className="input-length">{needsPreview ? 'Validated PNG previews only. No raw image URL.' : 'Validated before decoding. No source-file preview.'}</span><br /><FileRetentionNote /></div>
           {busy && <button className="button" type="button" onClick={cancelCurrent}>Cancel</button>}
           <button className="button primary" type="submit" disabled={!file || busy || Boolean(capabilityError) || (needsPreview && !preview)}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
         </div>

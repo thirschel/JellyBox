@@ -16,6 +16,7 @@ const OWNER = randomBytes(32).toString('base64url')
 const WRONG = randomBytes(32).toString('base64url')
 const resources: { root: string; jobs: NativeJobs; expectCloseFailure: boolean }[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   for (const { root, jobs, expectCloseFailure } of resources.splice(0)) {
     try {
@@ -54,6 +55,16 @@ async function complete(jobs: NativeJobs, id: string) {
 }
 
 describe('bounded native lifecycle', () => {
+  it('does not poll for cleanup while idle, staging, or retaining cleaned metadata', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { jobs } = await setup()
+    expect(vi.getTimerCount()).toBe(0)
+    const created = await create(jobs)
+    expect(vi.getTimerCount()).toBe(0)
+    await jobs.delete(created.job.id, OWNER)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('reserves both staging slots before upload and never grants another owner status or mutation access', async () => {
     const { jobs } = await setup()
     const descriptor = { operation: 'merge', inputs: [{ bytes: NATIVE_LIMITS.fileBytes }, { bytes: NATIVE_LIMITS.fileBytes }] }
@@ -246,24 +257,48 @@ describe('bounded native lifecycle', () => {
   })
 
   it('keeps accounting and pauses new work when cleanup cannot be confirmed', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { jobs, spool } = await setup()
     const created = await create(jobs)
-    const failure = vi.spyOn(spool, 'removeJob').mockRejectedValueOnce(new Error('synthetic filesystem failure'))
+    const removing = vi.spyOn(spool, 'removeJob')
+      .mockRejectedValueOnce(new Error('synthetic filesystem failure'))
+      .mockRejectedValueOnce(new Error('synthetic retry failure'))
     await expect(jobs.delete(created.job.id, OWNER)).rejects.toMatchObject({ code: 'cleanup_failed' })
     expect(jobs.healthy).toBe(false)
     expect(jobs.accounting.slots).toBe(1)
     expect(await jobs.status(created.job.id, OWNER)).toMatchObject({ cleanupConfirmed: false, error: { code: 'cleanup_failed' } })
     await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
-    failure.mockRestore()
-    expect(await jobs.delete(created.job.id, OWNER)).toMatchObject({
+    expect(vi.getTimerCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(5_000 - 1)
+    expect(removing).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(removing).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await jobs.status(created.job.id, OWNER)).toMatchObject({
       state: 'cancelled', cleanupConfirmed: true, error: { code: 'cancelled' },
     })
+    expect(removing).toHaveBeenCalledTimes(3)
+    expect(vi.getTimerCount()).toBe(0)
     expect(jobs.accounting.reservedBytes).toBe(0)
     expect(jobs.healthy).toBe(true)
     await create(jobs)
   })
 
+  it('stops cleanup retries on shutdown even when filesystem cleanup still fails', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { jobs, spool } = await setup()
+    const created = await create(jobs)
+    const removing = vi.spyOn(spool, 'removeJob').mockRejectedValue(new Error('synthetic cleanup failure'))
+    await expect(jobs.delete(created.job.id, OWNER)).rejects.toMatchObject({ code: 'cleanup_failed' })
+    expect(vi.getTimerCount()).toBe(1)
+    await expect(jobs.close()).rejects.toMatchObject({ code: 'cleanup_failed' })
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(removing).toHaveBeenCalledTimes(2)
+  })
+
   it('does not release native capacity or files when process-tree reaping is unconfirmed', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { jobs, spool } = await setup(async () => { throw new NativePdfError('cleanup_failed') }, true)
     const removing = vi.spyOn(spool, 'removeJob')
     const created = await create(jobs)
@@ -273,6 +308,7 @@ describe('bounded native lifecycle', () => {
     expect(jobs.healthy).toBe(false)
     expect(state).toMatchObject({ state: 'failed', cleanupConfirmed: false, error: { code: 'cleanup_failed' } })
     expect(jobs.accounting.slots).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
     expect(removing).not.toHaveBeenCalled()
     await expect(jobs.delete(created.job.id, OWNER)).rejects.toMatchObject({ code: 'cleanup_failed' })
     await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
@@ -305,6 +341,7 @@ describe('bounded native lifecycle', () => {
   })
 
   it('does not resume processing while any other filesystem cleanup remains unconfirmed', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { jobs, spool } = await setup()
     const first = await create(jobs)
     const second = await create(jobs)
@@ -313,16 +350,21 @@ describe('bounded native lifecycle', () => {
       .mockRejectedValueOnce(new Error('synthetic second cleanup failure'))
     const attempts = await Promise.allSettled([jobs.delete(first.job.id, OWNER), jobs.delete(second.job.id, OWNER)])
     expect(attempts.every((attempt) => attempt.status === 'rejected')).toBe(true)
+    expect(vi.getTimerCount()).toBe(1)
     failure.mockRestore()
     await jobs.delete(first.job.id, OWNER)
     expect(jobs.healthy).toBe(false)
+    expect(vi.getTimerCount()).toBe(1)
     await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
-    await jobs.delete(second.job.id, OWNER)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await jobs.status(second.job.id, OWNER)).toMatchObject({ cleanupConfirmed: true })
     expect(jobs.healthy).toBe(true)
     expect(jobs.accounting.slots).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('never clears a failed create rollback latch when another known job cleans successfully', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { jobs, spool } = await setup(adapter, true)
     const existing = await create(jobs)
     const making = vi.spyOn(spool, 'createJob').mockRejectedValueOnce(new Error('synthetic create failure'))
@@ -332,6 +374,7 @@ describe('bounded native lifecycle', () => {
     removing.mockRestore()
     await jobs.delete(existing.job.id, OWNER)
     expect(jobs.healthy).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
     await expect(create(jobs)).rejects.toMatchObject({ code: 'cleanup_failed' })
   })
 

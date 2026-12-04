@@ -29,7 +29,7 @@ describe('Home screen', () => {
     expect(directory().getAllByRole('article')).toHaveLength(TOOLS.length)
     expect(directoryNames()).toEqual(TOOLS.map((tool) => tool.name))
     expect(directory().getByRole('status').textContent).toBe(`Showing ${TOOLS.length} of ${TOOLS.length} tools`)
-    expect(screen.getByText(`${TOOLS.length - NATIVE_PDF_TOOLS.length} browser tools keep inputs in this tab. The ${NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.`)).toBeTruthy()
+    expect(screen.getByText(`${TOOLS.length - NATIVE_PDF_TOOLS.length} browser tools process locally, with optional file copies in Settings. The ${NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.`)).toBeTruthy()
     expect(screen.queryByText('No network requests')).toBeNull()
   })
 

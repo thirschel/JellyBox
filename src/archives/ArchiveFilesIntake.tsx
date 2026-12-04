@@ -42,7 +42,7 @@ export function ArchiveFilesIntake({ files, invalid, select, reject }: {
     {files.length ? <>
       <p>{files.reduce((total, file) => total + file.size, 0).toLocaleString()} source bytes</p>
       <ul className="archive-source-list" aria-label="Selected source files">{files.map((file, index) => <li key={index}><bdi>{file.name}</bdi><span>{file.size.toLocaleString()} bytes</span></li>)}</ul>
-    </> : <p>No files selected. Your files stay in this tab.</p>}
+    </> : <p>No files selected. Choose files to begin.</p>}
     <button className="button" type="button" onClick={() => inputRef.current?.click()}>{files.length ? 'Replace selected files' : 'Open files'}</button>
     <input ref={inputRef} type="file" multiple hidden aria-label="Open local ZIP source files" onChange={(event) => {
       select(event.currentTarget.files ?? [])

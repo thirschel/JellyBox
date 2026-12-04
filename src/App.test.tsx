@@ -80,6 +80,64 @@ describe('shell navigation', () => {
     expect(navigation.getByRole('link', { name: 'JSON' })).toBeTruthy()
   })
 
+  it('opens the first matching tool with Enter and focuses its workspace', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.keyboard('/')
+    const search = screen.getByRole('searchbox', { name: 'Find a tool' })
+    await waitFor(() => expect(document.activeElement).toBe(search))
+    await user.type(search, '  jSoN  ')
+    const matches = within(screen.getByRole('navigation', { name: 'Tool suites' })).getAllByRole('link')
+    expect(matches.length).toBeGreaterThan(1)
+    expect(matches[0]?.getAttribute('href')).toBe('#json')
+    await user.keyboard('{Enter}')
+    const heading = await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    expect(window.location.hash).toBe('#json')
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it.each([
+    { collapseFirstSuite: false, name: 'Unit converter', hash: '#units' },
+    { collapseFirstSuite: true, name: 'Timestamp converter', hash: '#timestamp' },
+  ])('opens $name as the first visible favorite in sidebar suite order', async ({ collapseFirstSuite, name, hash }) => {
+    const user = userEvent.setup()
+    window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'light', favorites: ['timestamp', 'units'] }))
+    window.history.replaceState(null, '', '/#json')
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Favorites' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Find a tool' }), 'time')
+    const navigation = within(screen.getByRole('navigation', { name: 'Tool suites' }))
+    expect(navigation.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#units', '#timestamp'])
+    if (collapseFirstSuite) await user.click(navigation.getByRole('button', { name: 'Converters' }))
+    expect(navigation.getAllByRole('link')[0]?.getAttribute('href')).toBe(hash)
+    await user.click(screen.getByRole('searchbox', { name: 'Find a tool' }))
+    await user.keyboard('{Enter}')
+    await screen.findByRole('heading', { name, level: 1 })
+    expect(window.location.hash).toBe(hash)
+  })
+
+  it.each([
+    ['empty', ''],
+    ['whitespace-only', '   '],
+    ['unmatched', 'not-a-real-tool'],
+    ['already-open tool', 'case converter'],
+  ])('keeps the current draft for %s search queries when Enter is pressed', async (_name, query) => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#case')
+    render(<App />)
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
+    await user.type(input, 'keep this draft')
+    const search = screen.getByRole('searchbox', { name: 'Find a tool' })
+    await user.click(search)
+    if (query) await user.type(search, query)
+    await user.keyboard('{Enter}')
+    expect(window.location.hash).toBe('#case')
+    expect(screen.getByRole('heading', { name: 'Case converter', level: 1 })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Input' })).toBe(input)
+    expect(input.value).toBe('keep this draft')
+  })
+
   it('filters favorites with their real count and preserves the all-tools recovery', async () => {
     const user = userEvent.setup()
     window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme: 'light', favorites: ['json', 'timestamp'] }))
@@ -121,7 +179,7 @@ describe('shell navigation', () => {
     const user = userEvent.setup()
     window.history.replaceState(null, '', '/#json')
     render(<App />)
-    for (const name of ['Recent', 'Air-Gap Audit', 'Shortcuts', 'Settings']) {
+    for (const name of ['Recent', 'Air-Gap Audit']) {
       const placeholder = screen.getByRole('button', { name: `${name} (coming soon)` }) as HTMLButtonElement
       expect(placeholder.disabled).toBe(true)
       expect(within(placeholder).getByText('Soon')).toBeTruthy()
@@ -173,6 +231,75 @@ describe('shell navigation', () => {
     expect(main.getByRole('link', { name: 'Back to Home' }).getAttribute('href')).toBe('#home')
     expect(main.getByRole('link', { name: 'Open JSON workspace' }).getAttribute('href')).toBe('#json')
     expect(document.title).toBe('Tool not found | Jellybox')
+  })
+})
+
+describe('keyboard shortcuts', () => {
+  it.each(['sidebar', '?'])('opens help from %s without replacing the current work', async (trigger) => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#json')
+    render(<App />)
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
+    const draft = '{"private":"keep this draft","count":1}'
+    await user.click(input)
+    await user.paste(draft)
+    await user.click(screen.getByRole('button', { name: 'Run JSON' }))
+    const result = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' })
+    const output = result.value
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog', { hidden: true })
+    // jsdom does not implement showModal.
+    dialog.showModal = () => { dialog.open = true }
+    if (trigger === 'sidebar') await user.click(screen.getByRole('button', { name: 'Shortcuts' }))
+    else await user.keyboard('?')
+    const guide = within(screen.getByRole('dialog', { name: 'Keyboard shortcuts' }))
+    expect(guide.getByText('Open the first visible match')).toBeTruthy()
+    expect(guide.getByRole<HTMLButtonElement>('button', { name: 'Close' }).form?.method).toBe('dialog')
+    expect(window.location.hash).toBe('#json')
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' }).value).toBe(draft)
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).toBe(output)
+  })
+
+  it.each(['search input', 'textarea', 'select', 'contenteditable'] as const)('does not steal shortcut keys from a focused %s', async (field) => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#json')
+    render(<><App /><div role="textbox" aria-label="Editable note" contentEditable tabIndex={0} /></>)
+    const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Find a tool' })
+    await user.type(search, 'number base')
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
+    const editable = screen.getByRole('textbox', { name: 'Editable note' })
+    if (typeof editable.isContentEditable !== 'boolean') {
+      Object.defineProperty(editable, 'isContentEditable', { value: true })
+    }
+    const fields = {
+      'search input': search,
+      textarea: input,
+      select: screen.getByRole('combobox', { name: 'Operation' }),
+      contenteditable: editable,
+    }
+    const target = fields[field]
+    await user.click(target)
+    if (target === search) await user.keyboard('{End}')
+    await user.keyboard('?/{Enter}')
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
+    expect(document.activeElement).toBe(target)
+    expect(window.location.hash).toBe('#json')
+    expect(search.value).toBe(field === 'search input' ? 'number base?/' : 'number base')
+    if (field === 'textarea') expect(input.value).toBe('?/\n')
+    if (field === 'contenteditable') expect(editable.textContent).toContain('?/')
+  })
+
+  it('ignores modified search and help shortcuts outside editable controls', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#json')
+    render(<App />)
+    const heading = screen.getByRole('heading', { name: 'JSON', level: 1 })
+    heading.focus()
+    for (const modifier of ['Control', 'Meta', 'Alt']) {
+      await user.keyboard(`{${modifier}>}?/{/${modifier}}`)
+      expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(heading)
+    }
   })
 })
 

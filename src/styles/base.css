@@ -38,6 +38,37 @@
   button { color: var(--color-on-surface); }
   ::selection { background: var(--color-primary); color: var(--color-on-primary); }
   ::placeholder { color: var(--color-on-surface-variant); opacity: 1; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :where(a, button, input[type="checkbox"], input[type="radio"], summary):focus-visible { animation: focus-settle var(--duration-state) var(--ease-state); }
+    @keyframes focus-settle { from { outline-width: 4px; } }
+
+    details::details-content {
+      opacity: 0;
+      transition: opacity var(--duration-enter) var(--ease-enter);
+    }
+    details[open]::details-content { opacity: 1; }
+
+    dialog, dialog::backdrop {
+      opacity: 0;
+      transition-property: opacity, scale, display, overlay;
+      transition-duration: var(--duration-exit);
+      transition-timing-function: var(--ease-exit);
+      transition-behavior: allow-discrete;
+    }
+    dialog { scale: .98; }
+    dialog:not([open]), dialog:not([open])::backdrop { pointer-events: none; }
+    dialog[open], dialog[open]::backdrop {
+      opacity: 1;
+      transition-duration: var(--duration-enter);
+      transition-timing-function: var(--ease-enter);
+    }
+    dialog[open] { scale: 1; }
+    @starting-style {
+      dialog[open], dialog[open]::backdrop { opacity: 0; }
+      dialog[open] { scale: .98; }
+    }
+  }
 }
 
 @layer responsive {
