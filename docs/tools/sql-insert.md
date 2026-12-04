@@ -1,0 +1,17 @@
+# SQL INSERT generator
+
+Generate one complete SQLite `INSERT INTO ... VALUES ...;` statement from pasted CSV, TSV, or flat JSON objects, with quoted table/column identifiers. CSV cells stay text; JSON retains supported scalar types. Complete `.sql` download, with no execution.
+
+## Usage, limits, and caveats
+
+Choose **Comma (CSV)**, **Tab (TSV)**, or **JSON array of flat objects**, and enter a **Table name** (initially `data`). This tool generates one complete multi-row `INSERT INTO "table" ("column", ...) VALUES (...), (...);` statement for **SQLite only**. It does not execute SQL, fetch data, or connect to a database. Use the separate SQL IN-clause tool for a list fragment. **This is not parameterized SQL. Use database parameters for application queries.**
+
+Jellybox double-quotes table and column identifiers and doubles embedded double quotes. The table setting names one identifier: `main.users` becomes `"main.users"`, not a schema-qualified reference. Names must contain non-whitespace text and no NUL or malformed Unicode. SQLite compares ASCII identifier letters without case sensitivity even inside quotes, so columns such as `A` and `a` fail rather than collapsing distinct data. Names that differ only by non-ASCII case remain distinct under SQLite rules.
+
+CSV/TSV input reuses the strict CSV parser with smaller parse-time row/column/cell budgets; the file workspace uses its own defaults and limits. Headers must be nonempty and unique, and each row must match their width. All cells remain **text**, including `001`, `true`, `NULL`, formula-like values, and empty strings. No numeric/null guessing or formula prefixing occurs. Quoted separators, doubled quotes, and embedded newlines follow the CSV rules; records use consistent LF, CRLF, or CR endings. Blank records are not skipped. One final record terminator does not add a row.
+
+JSON input shares the [JSON-to-CSV admission rules](json-csv.md), including lexical first-seen union columns, duplicate-decoded-key rejection, and integer-only numeric lexemes within **+/-9,007,199,254,740,991**. JSON strings become single-quoted SQLite text with doubled single quotes; backslashes and Unicode remain literal. Integers keep their numeric spelling, including `-0`; booleans become `1`/`0`; missing properties and `null` become SQL `NULL`. An empty JSON string becomes `''`, distinct from `NULL`. Quote decimals and large IDs to preserve them as text. Unlike CSV export, SQL identifiers cannot be empty. JSON numeric fractions/exponents, nested cells, NUL in text/identifiers, and unpaired surrogates fail.
+
+Both formats preserve row order and duplicates. Header-only CSV/TSV, `[]`, and arrays without column names fail instead of generating partial SQL or a `DEFAULT VALUES` statement. Inclusive limits: **100,000 UTF-16 code units each for input and complete output**, **1,000 data rows**, **100 columns**, **20,000 aligned values including missing cells**, **256 code units per table/column name**, and **16,384 per text cell**. JSON also caps **20,000 nodes** (array, row objects, keys, scalar values) and **two container levels**. Any excess fails without a partial statement. Copy and UTF-8 `.sql` download include the complete inert text. The core loads on demand; content stays in tab memory, outside routes, requests, storage, and logs.
+
+[All tools](README.md) · [Privacy and browser behavior](../privacy.md) · [Shared limits](../limits.md)

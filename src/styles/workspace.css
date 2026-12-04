@@ -81,6 +81,7 @@
     padding: var(--space-md);
     border: 0;
     border-radius: 0;
+    outline-offset: -2px;
     resize: vertical;
     background: var(--color-surface-container-lowest);
     color: var(--color-on-surface);
@@ -90,7 +91,6 @@
     tab-size: 2;
     overflow-wrap: anywhere;
   }
-  .code-editor:focus-visible { outline-offset: -2px; }
   .code-editor::placeholder { color: var(--color-outline); }
   .output-editor { border-radius: 0; }
   .editor-footer {
