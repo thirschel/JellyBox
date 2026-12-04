@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { version } from '../package.json'
 import App from './App'
 import { WorkspaceNavigationProvider } from './navigation'
 import { ResultPanel } from './components/ResultPanel'
@@ -226,16 +227,74 @@ describe('shell navigation', () => {
     expect(screen.getByRole('button', { name: 'All tools' }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('keeps Air-Gap Audit disabled without changing the route', async () => {
+  it('opens About from a workspace and supports browser history without retaining inputs', async () => {
     const user = userEvent.setup()
     window.history.replaceState(null, '', '/#json')
     render(<App />)
-    const placeholder = screen.getByRole<HTMLButtonElement>('button', { name: 'Air-Gap Audit (coming soon)' })
-    expect(placeholder.disabled).toBe(true)
-    expect(within(placeholder).getByText('Soon')).toBeTruthy()
-    await user.click(placeholder)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Input' }), { target: { value: 'private workspace draft' } })
+    await user.click(screen.getByRole('button', { name: 'Tools' }))
+    const about = screen.getByRole('link', { name: 'About' })
+    expect(about.getAttribute('href')).toBe('#about')
+    expect(screen.queryByRole('button', { name: /Air-Gap Audit/ })).toBeNull()
+    await user.click(about)
+    const heading = await screen.findByRole('heading', { name: 'About Jellybox', level: 1 })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(document.title).toBe('About | Jellybox')
+    expect(about.getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Tools' }).getAttribute('aria-expanded')).toBe('false')
+    expect(within(screen.getByRole('banner', { name: 'Workspace status' })).getByText('About')).toBeTruthy()
+    expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toContain('private workspace draft')
+    expect(loadPreferences().preferences.recentTools.map((item) => item.id)).toEqual(['json'])
+    act(() => { window.history.back() })
+    const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
     expect(window.location.hash).toBe('#json')
-    expect(screen.getByRole('heading', { name: 'JSON', level: 1 })).toBeTruthy()
+    expect(input.value).toBe('')
+    act(() => { window.history.forward() })
+    await screen.findByRole('heading', { name: 'About Jellybox', level: 1 })
+    expect(about.getAttribute('aria-current')).toBe('page')
+  })
+
+  it('opens About directly with version, project links, and privacy details without network requests', () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected network request'))
+    window.history.replaceState(null, '', '/#about')
+    render(<App />)
+    const main = within(screen.getByRole('main'))
+    expect(main.getByRole('heading', { name: 'About Jellybox', level: 1 }).getAttribute('tabindex')).toBe('-1')
+    expect(document.title).toBe('About | Jellybox')
+    const project = within(main.getByRole('region', { name: 'Version and project' }))
+    expect(project.getByText(version)).toBeTruthy()
+    const links: [string, string][] = [
+      ['thirschel/JellyBox', 'https://github.com/thirschel/JellyBox'],
+      ['MIT', 'https://github.com/thirschel/JellyBox/blob/master/LICENSE'],
+      ['Report an issue', 'https://github.com/thirschel/JellyBox/issues'],
+      ['Documentation', 'https://github.com/thirschel/JellyBox/blob/master/README.md'],
+      ['Third-party licenses', './third-party-notices.txt'],
+    ]
+    for (const [name, href] of links) {
+      const link = project.getByRole('link', { name })
+      expect(link.getAttribute('href')).toBe(href)
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.getAttribute('rel')).toBe('noreferrer')
+    }
+    const privacy = within(main.getByRole('region', { name: 'Data and privacy' }))
+    expect(privacy.getByText('Browser tools')).toBeTruthy()
+    expect(privacy.getByText(/File-copy saving is off by default/)).toBeTruthy()
+    expect(privacy.getByText(/only after fresh consent and an explicit action/)).toBeTruthy()
+    expect(privacy.getByText(/reports unconfirmed cleanup/)).toBeTruthy()
+    expect(privacy.getByText(/may send tool arguments and results to its model provider/)).toBeTruthy()
+    expect(privacy.getByRole('link', { name: 'Manage local data in Settings' }).getAttribute('href')).toBe('#settings')
+    expect(loadPreferences().preferences.recentTools).toEqual([])
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('navigates between an unknown route and About', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#missing-page')
+    render(<App />)
+    await user.click(screen.getByRole('link', { name: 'About' }))
+    await screen.findByRole('heading', { name: 'About Jellybox', level: 1 })
+    act(() => { window.history.back() })
+    await screen.findByRole('heading', { name: 'Tool not found', level: 1 })
   })
 
   it('shows the real suite breadcrumb and a noninteractive local status', () => {

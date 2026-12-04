@@ -1,0 +1,28 @@
+@layer components {
+  .about { max-width: 1000px; margin-inline: auto; }
+  .about-heading { padding-block: var(--space-sm) var(--space-xl); }
+  .about-heading h1 { font-size: var(--text-display-lg); line-height: var(--leading-display-lg); letter-spacing: var(--tracking-display-lg); font-weight: var(--weight-display-lg); }
+  .about-heading p { max-width: 70ch; margin-top: var(--space-sm); color: var(--muted); }
+  .about-section { padding-block: var(--space-lg); border-top: 1px solid var(--border); }
+  .about-section h2 { margin-bottom: var(--space-lg); font-size: var(--text-headline-md); line-height: var(--leading-headline-md); font-weight: var(--weight-headline-md); }
+  .about-build { display: flex; flex-wrap: wrap; gap: var(--space-lg) var(--space-section); }
+  .about-build dt { margin-bottom: var(--space-xs); color: var(--muted); font-size: var(--text-body-sm); }
+  .about-build dd { font-weight: var(--weight-title-md); overflow-wrap: anywhere; }
+  .about-build a { display: inline-flex; align-items: center; gap: var(--space-xs); }
+  .about a:not(.button) { color: var(--accent); }
+  .about-links { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin-top: var(--space-md); }
+  .about-links .text-button { padding-inline: 0; }
+  .about-intro, .about-data dd { max-width: 75ch; color: var(--muted); }
+  .about-data { display: grid; gap: var(--space-lg); margin-block: var(--space-lg); }
+  .about-data > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--space-lg); }
+  .about-data dt { font-weight: var(--weight-title-md); }
+  .about-data p + p { margin-top: var(--space-sm); }
+  .about-note { max-width: 75ch; margin-top: var(--space-md); color: var(--muted); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); }
+}
+
+@layer responsive {
+  @media (max-width: 760px) {
+    .about-heading h1 { font-size: var(--text-display-lg-mobile); line-height: var(--leading-display-lg-mobile); }
+    .about-data > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
+  }
+}

@@ -23,6 +23,7 @@ import { NativePdfWorkspace } from './native-pdf/NativePdfWorkspace'
 import { isNativePdfTool, NATIVE_PDF_TOOLS } from './native-pdf/catalog'
 import type { NativeCleanupNotice } from './native-pdf/useNativePdfJob'
 import { SettingsScreen } from './components/SettingsScreen'
+import { AboutScreen } from './components/AboutScreen'
 import { RecentScreen } from './components/RecentScreen'
 import { RecipeWorkspace } from './recipes/RecipeWorkspace'
 import { recipeHref, RECIPE_ROUTE } from './recipes/model'
@@ -36,6 +37,7 @@ function activeRoute() {
   return {
     home: id === '' || id === 'home',
     settings: id === 'settings',
+    about: id === 'about',
     recent: id === 'recent',
     recipe: id === RECIPE_ROUTE ? '' : id.startsWith(`${RECIPE_ROUTE}/`) ? id.slice(RECIPE_ROUTE.length + 1) || null : null,
     category: CATEGORIES.find((category) => CATEGORY_ROUTES[category] === id) ?? null,
@@ -51,7 +53,7 @@ function AppShell() {
   const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff; file?: File }>(activeRoute)
   const pendingPaste = useRef<PasteHandoff | null>(null)
   const pendingFile = useRef<{ tool: ToolId; file: File } | null>(null)
-  const { home: isHome, settings: isSettings, recent: isRecent, recipe: recipeRoute, tool, category } = route
+  const { home: isHome, settings: isSettings, about: isAbout, recent: isRecent, recipe: recipeRoute, tool, category } = route
   const activeCategory = category ?? tool?.category
   const [query, setQuery] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
@@ -126,10 +128,10 @@ function AppShell() {
   }, [preferences, initialPreferences])
 
   useEffect(() => {
-    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : isRecent ? 'Recent tools | Jellybox'
+    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : isAbout ? 'About | Jellybox' : isRecent ? 'Recent tools | Jellybox'
       : recipeRoute !== null ? `${recipe?.name ?? (recipeRoute === '' ? 'Build-A-Tool' : 'Saved tool not found')} | Jellybox`
         : category ? `${CATEGORY_META[category].label} | Jellybox` : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
-  }, [isHome, isSettings, isRecent, recipeRoute, recipe?.name, tool, category])
+  }, [isHome, isSettings, isAbout, isRecent, recipeRoute, recipe?.name, tool, category])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -184,7 +186,7 @@ function AppShell() {
   const nativeTool = (tool && isNativePdfTool(tool)) || category === 'Native PDF (server)'
   const cleanupUnconfirmed = nativeCleanup.olderUnconfirmed || nativeCleanup.items.some((item) => item.state === 'unconfirmed')
   const suiteCount = activeCategory ? TOOLS.filter((item) => item.category === activeCategory).length : TOOLS.length
-  const breadcrumb = isSettings ? 'Settings' : isRecent ? 'Recent tools' : recipeRoute !== null ? 'Build-A-Tool'
+  const breadcrumb = isSettings ? 'Settings' : isAbout ? 'About' : isRecent ? 'Recent tools' : recipeRoute !== null ? 'Build-A-Tool'
     : `${activeCategory ? CATEGORY_META[activeCategory].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
 
   return (
@@ -196,7 +198,7 @@ function AppShell() {
       pendingFile.current = null
       setRoute((current) => file && file.tool === next.tool?.id ? { ...next, file: file.file }
         : paste && paste.tool === next.tool?.id ? { ...next, paste }
-          : current.home === next.home && current.settings === next.settings && current.recent === next.recent && current.recipe === next.recipe && current.category === next.category && current.tool === next.tool ? current : next)
+          : current.home === next.home && current.settings === next.settings && current.about === next.about && current.recent === next.recent && current.recipe === next.recipe && current.category === next.category && current.tool === next.tool ? current : next)
       setNavigationOpen(false)
       window.cancelAnimationFrame(focusFrame.current)
       focusFrame.current = window.requestAnimationFrame(() => headingRef.current?.focus())
@@ -276,7 +278,7 @@ function AppShell() {
           </nav>
           <footer className="sidebar-footer">
             <div className="sidebar-utilities" role="group" aria-label="Utilities">
-              <button className="rail-item" type="button" disabled aria-label="Air-Gap Audit (coming soon)"><span className="rail-item-label"><Icon name="shield_lock" />Air-Gap Audit</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
+              <a className="rail-item" data-workspace-navigation href="#about" aria-current={isAbout ? 'page' : undefined} onClick={() => setNavigationOpen(false)}><span className="rail-item-label"><Icon name="info" />About</span></a>
               <button className="rail-item" type="button" aria-haspopup="dialog" onClick={() => shortcutsRef.current?.showModal()}><span className="rail-item-label"><Icon name="keyboard" />Shortcuts</span><kbd aria-hidden="true">?</kbd></button>
               <a className="rail-item" data-workspace-navigation href="#settings" aria-current={isSettings ? 'page' : undefined}><span className="rail-item-label"><Icon name="tune" />Settings</span></a>
             </div>
@@ -319,7 +321,8 @@ function AppShell() {
               pendingFile.current = { tool: id, file }
               window.location.hash = id
             }} />
-            : isRecent ? <RecentScreen recentTools={preferences.recentTools} headingRef={headingRef} />
+            : isAbout ? <AboutScreen headingRef={headingRef} />
+              : isRecent ? <RecentScreen recentTools={preferences.recentTools} headingRef={headingRef} />
               : recipeRoute !== null ? recipeRoute === '' || recipe ? <RecipeWorkspace key={recipeRoute} initialRecipe={recipe} headingRef={headingRef}
                 onSave={(name, steps, previous) => {
                   const saved = saveRecipe(name, steps, previous)

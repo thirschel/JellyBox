@@ -146,7 +146,8 @@ Whitespace Visualizer keeps the shared editor/result layout. It labels the sourc
 - A single CSV row, uneven CSV rows, and a bare ten-digit number offer choices on Home. When no format matches or inspection is skipped for size, the complete paste remains available for a manual choice. The selected tool's own limits still apply. The paste stays in tab memory, never in the URL or browser storage, and Back does not restore it.
 - Settings: live theme controls, opt-in saved original files with reopen/delete actions, local-data reset, Privacy, and About. See [saved-file privacy](privacy.md#settings-and-saved-files).
 - Recent tools: a newest-first linked list with one entry per opened tool, category icons, and relative last-used times that update each minute and on window focus. Exact dates are available on time tooltips. History persists in local preferences and the Settings reset clears it; inputs and results are excluded. The empty state links to Home. Rows stack their time below the tool name on mobile.
-- Placeholders: Air-Gap Audit and the "Most used" sort are disabled and marked "Soon". They read nothing and show no invented metrics.
+- About: the sidebar utility opens `#about` with the app version, GitHub and license links, and browser/server data-handling details. Privacy and About summaries remain in Settings.
+- Placeholder: the "Most used" sort is disabled and marked "Soon". It reads nothing and shows no invented metrics.
 - Workspaces: `data-workspace-navigation` routes leaving links through the App-owned navigation-intent provider. ZIP and image work stop and release owned URLs; native PDF work aborts local transport and requests authenticated server cleanup. Unconfirmed cleanup notices remain visible after navigation, including on Home.
 
 [Architecture](architecture.md) · [Documentation](README.md)

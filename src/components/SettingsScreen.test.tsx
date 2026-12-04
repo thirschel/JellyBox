@@ -39,6 +39,20 @@ async function navigate(hash: string) {
 }
 
 describe('settings', () => {
+  it('keeps Privacy and About in Settings alongside the dedicated About page', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Privacy', level: 2 })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'About Jellybox', level: 2 })).toBeTruthy()
+    await user.click(screen.getByRole('link', { name: 'About' }))
+    await screen.findByRole('heading', { name: 'About Jellybox', level: 1 })
+    await user.click(screen.getByRole('link', { name: 'Manage local data in Settings' }))
+    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    expect(screen.getByRole('heading', { name: 'Privacy', level: 2 })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Source code' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Third-party licenses' })).toBeTruthy()
+  })
+
   it('defaults to automatic execution, persists Explicit run button, and applies both modes after navigation', async () => {
     const user = userEvent.setup()
     const view = render(<App />)

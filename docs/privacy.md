@@ -4,6 +4,8 @@ Browser tools process inputs in tab/worker memory. They clear workspace file sel
 
 The three native PDF tools upload document bytes and bounded operation/page descriptors only after consent and an explicit action. They do not send client filenames or paths. The server holds private job files and in-memory state under the [native PDF retention and cleanup rules](native-pdf.md). Native capabilities, inputs, and results never enter browser storage. Resetting local data does not delete server jobs. There is no service worker.
 
+Open **About** in the sidebar (`#about`) for the installed app version, GitHub repository, issue reporting, license links, and a summary of data handling. About loads its version from the app build without fetching GitHub data. The existing Privacy and About sections remain in Settings, along with storage controls.
+
 ## Settings and saved files
 
 Open **Settings** in the sidebar (`#settings`) for Appearance, Tool behavior, Saved files, Agent access (MCP), Local data, Privacy, and About. Theme supports Light, Dark, and live System mode; new profiles and reset use System. Existing Light/Dark choices and favorite tool IDs remain compatible with `jellybox.preferences.v1` in local storage. The top-bar theme toggle selects an explicit Light/Dark override.
