@@ -36,6 +36,7 @@ import type { SqlInsertSettings } from './sql-insert'
 import type { JsonNode } from './json-ast'
 import type { UuidVersion } from './uuid-v7'
 import type { XmlIndent, XmlMode } from './xml'
+import type { ContrastReport } from './contrast-checker'
 import { NATIVE_PDF_TOOLS } from '../native-pdf/catalog'
 import type { IconName } from '../components/Icon'
 
@@ -60,7 +61,7 @@ export const CATEGORY_META: Record<Category, { label: string; icon: IconName; to
   Converters: { label: 'Converters', icon: 'straighten', tone: 'tertiary', blurb: 'Convert measurements and decimal or binary storage units.' },
   Time: { label: 'Time', icon: 'schedule', tone: 'tertiary', blurb: 'Convert Unix timestamps and timezone-qualified ISO dates.' },
   Files: { label: 'Files', icon: 'description', tone: 'secondary', blurb: 'Inspect local files, calculate checksums, and create or extract ZIP archives.' },
-  Images: { label: 'Images', icon: 'image', tone: 'primary', blurb: 'Resize, convert, crop, rotate, and re-encode static PNG, JPEG, and WebP images.' },
+  Images: { label: 'Images', icon: 'image', tone: 'primary', blurb: 'Check text color contrast, or resize, convert, crop, rotate, and re-encode static PNG, JPEG, and WebP images.' },
   'Native PDF (server)': { label: 'Native PDF (server)', icon: 'description', tone: 'tertiary', blurb: 'Merge PDFs, extract pages, or reorder pages on this Jellybox server only after fresh consent. Page assembly is not sanitization.' },
 }
 
@@ -112,6 +113,7 @@ export const TEXT_TOOLS = [
   { id: 'semver', name: 'SemVer calculator', glyph: '1.2', category: 'Data', description: 'Parse, compare, or increment strict SemVer 2.0.0 versions without rounding large components. No ranges.', action: 'Calculate version', hasInput: true, inputHint: 'Inclusive limits: 4,096 total input code units; 1,024 per version; 128 ASCII characters per component/identifier; 32,768 complete JSON output code units.' },
   { id: 'chmod', name: 'chmod calculator', glyph: 'rwx', category: 'Data', description: 'Convert octal or symbolic Unix permission bits, including setuid, setgid, and sticky bits. No filesystem operations.', action: 'Calculate permissions', hasInput: true, inputHint: 'Enter 3/4 octal digits or exactly 9 permission characters. Inclusive limits: 64 input and 4,096 complete JSON output UTF-16 code units.' },
   { id: 'ipv4-cidr', name: 'IPv4 / CIDR calculator', glyph: '/24', category: 'Data', description: 'Calculate IPv4 subnet boundaries, masks, and address/host ranges locally, including /31 and /32. No DNS or network access.', action: 'Calculate subnet', hasInput: true, inputHint: 'Four decimal octets with optional /0 through /32; plain IPv4 means /32. Inclusive limits: 64 input and 4,096 complete JSON output UTF-16 code units.' },
+  { id: 'contrast-checker', name: 'Contrast Checker', glyph: 'Aa', category: 'Images', description: 'Check the WCAG 2.2 contrast ratio of two opaque sRGB hex colors for normal and large text.', action: 'Check contrast', hasInput: true, inputHint: 'Use #RGB or #RRGGBB, in either hex case. Only surrounding ASCII whitespace is trimmed. Up to 64 UTF-16 code units per color, including whitespace.' },
 ] as const satisfies readonly {
   id: string
   name: string
@@ -177,6 +179,7 @@ export const TOOL_ICONS: Record<ToolId, IconName> = {
   semver: 'tag',
   chmod: 'shield_lock',
   'ipv4-cidr': 'calculate',
+  'contrast-checker': 'image',
   'file-inspector': 'description',
   'file-checksum': 'fingerprint',
   'image-resize': 'image',
@@ -242,6 +245,7 @@ export const TOOL_FORMATS: Record<ToolId, readonly string[]> = {
   semver: ['SEMVER 2.0', 'JSON'],
   chmod: ['OCTAL', 'SYMBOLIC', 'JSON'],
   'ipv4-cidr': ['IPv4', 'CIDR', 'JSON'],
+  'contrast-checker': ['sRGB HEX', 'WCAG 2.2', 'JSON'],
   'file-inspector': ['BYTES', 'HEX'],
   'file-checksum': ['SHA-256', 'SHA-384', 'SHA-512'],
   'image-resize': ['PNG', 'JPEG', 'WebP'],
@@ -325,6 +329,7 @@ export interface ToolSettings {
   semver: { operation: SemverOperation }
   chmod: Record<string, never>
   'ipv4-cidr': Record<string, never>
+  'contrast-checker': { background: string }
 }
 
 export const DEFAULT_SETTINGS: ToolSettings = {
@@ -375,6 +380,7 @@ export const DEFAULT_SETTINGS: ToolSettings = {
   semver: { operation: 'parse' },
   chmod: {},
   'ipv4-cidr': {},
+  'contrast-checker': { background: '' },
 }
 
 export interface ToolResult {
@@ -383,6 +389,7 @@ export interface ToolResult {
   metrics?: { label: string; value: number }[]
   qr?: QrCode
   jsonTree?: JsonNode
+  contrast?: ContrastReport
   download?: { extension: 'json' | 'yaml'; mimeType: 'application/json' | 'application/yaml' }
     | { extension: 'csv'; mimeType: 'text/csv' }
     | { extension: 'sql'; mimeType: 'application/sql' }
@@ -755,6 +762,16 @@ export async function runTool(id: TextToolId, input: string, settings: ToolSetti
         download: { extension: 'json', mimeType: 'application/json' },
       }
     }
+    case 'contrast-checker': {
+      const { checkContrast } = await import('./contrast-checker')
+      const contrast = checkContrast(input, settings['contrast-checker'].background)
+      return {
+        text: JSON.stringify(contrast, null, 2),
+        contrast,
+        message: 'Pass/fail uses the unrounded ratio, not the two-decimal display. Large text: at least 18 pt (24 CSS px), or 14 pt bold (18 2/3 CSS px). This checks one opaque text/background pair, not page accessibility, non-text contrast, or WCAG conformance. Copy/download includes the complete JSON report.',
+        download: { extension: 'json', mimeType: 'application/json' },
+      }
+    }
   }
 }
 
@@ -824,6 +841,7 @@ export function toolExample(id: TextToolId, settings: ToolSettings): string {
     case 'semver': return settings.semver.operation === 'compare' ? '1.0.0-rc.1\n1.0.0' : '1.2.3-rc.1+build.007'
     case 'chmod': return '4755'
     case 'ipv4-cidr': return '192.0.2.129/24'
+    case 'contrast-checker': return '#000000'
     case 'uuid':
     case 'random-string':
     case 'password': return ''

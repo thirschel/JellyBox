@@ -98,7 +98,7 @@ Text fields and search boxes fade a fixed-width focus ring in and out. Editor an
 | `.error-message`, `.preference-notice` | Visible errors or storage notices using error-container colors. |
 | `.skip-link` | Keyboard-visible bypass link. |
 
-Editor, result, options, and feature class names remain available. Suite disclosures, the jelly cube brand mark, and route-aware status define the shell in `shell.css`. Crop previews use SVG geometry attributes rather than inline styles, to comply with `style-src 'self'`.
+Editor, result, options, and feature class names remain available. Suite disclosures, the jelly cube brand mark, and route-aware status define the shell in `shell.css`. Crop previews use SVG geometry attributes rather than inline styles, to comply with `style-src 'self'`. Contrast Checker reuses the editor/result panels with two labelled text fields, a text-labelled WCAG table, and a sample whose validated opaque colors use SVG fill attributes. Its surrounding labels retain theme-token colors even when the tested pair fails.
 
 ## Icons, brand, and font assets
 
@@ -131,7 +131,7 @@ Both font packages are exact-pinned at 5.3.0. They expose normal variable-weight
 - `FEATURED_TOOL_IDS: readonly ToolId[]`: `json`, `csv`, `diff`.
 - `QUICK_LAUNCH_TOOL_IDS: readonly ToolId[]`: `jwt`, `base64`, `regex`, `timestamp`.
 
-All maps cover the 62 real tools: 59 browser tools and 3 native PDF tools. `Native PDF (server)` has separate category metadata and `PDF · SERVER` format labels. New tools reuse the documented official Material Symbols, including `schema`, `http`, `enhanced_encryption`, and `shield_lock`; no additional icon paths are needed. Presentation metadata must not imply unsupported processing, verification, or file formats.
+All maps cover the 63 real tools: 60 browser tools and 3 native PDF tools. `Native PDF (server)` has separate category metadata and `PDF · SERVER` format labels. New tools reuse the documented official Material Symbols, including `schema`, `http`, `enhanced_encryption`, and `shield_lock`; no additional icon paths are needed. Presentation metadata must not imply unsupported processing, verification, or file formats.
 
 ## Shell and Home
 

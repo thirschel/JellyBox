@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import { DEFAULT_SETTINGS, runTool, toolExample } from '../tools/catalog'
 import type { TextTool, TextToolId, ToolResult, ToolSettings } from '../tools/catalog'
 import { convertTimestamp } from '../tools/timestamp'
@@ -26,6 +26,7 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
   const result = completed?.result ?? null
+  const isContrast = tool.id === 'contrast-checker'
   const format = result?.download ?? {
     extension: tool.id === 'json' ? 'json' : 'txt',
     mimeType: tool.id === 'json' ? 'application/json' : 'text/plain',
@@ -58,6 +59,21 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
     changeInput(toolExample(tool.id, settings))
     if (tool.id === 'hmac' && !settings.hmac.key) {
       setSettings((previous) => ({ ...previous, hmac: { ...previous.hmac, key: 'Jefe', keyEncoding: 'utf8' } }))
+    }
+    if (isContrast) {
+      setSettings((previous) => ({ ...previous, 'contrast-checker': { background: '#FFFFFF' } }))
+    }
+  }
+
+  function clearInput() {
+    changeInput('')
+    if (isContrast) setSettings((previous) => ({ ...previous, 'contrast-checker': { background: '' } }))
+  }
+
+  function runShortcut(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      formRef.current?.requestSubmit()
     }
   }
 
@@ -109,13 +125,43 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
       <div className={`workspace-grid${tool.hasInput ? '' : ' output-only'}`}>
         {tool.hasInput && <section className="editor-panel" aria-label="Input editor">
           <div className="editor-heading">
-            <label htmlFor="tool-input">Input</label>
+            {isContrast ? <span className="editor-label">Colors</span> : <label htmlFor="tool-input">Input</label>}
             <div className="compact-actions">
               <button className="text-button" type="button" onClick={loadExample}>{tool.id === 'hmac' ? 'Use public example' : 'Use example'}</button>
-              <button className="text-button" type="button" onClick={() => changeInput('')} disabled={!input}>Clear</button>
+              <button className="text-button" type="button" onClick={clearInput} disabled={!input && !(isContrast && settings['contrast-checker'].background)}>Clear</button>
             </div>
           </div>
-          <textarea
+          {isContrast ? <div className="contrast-inputs" onKeyDown={runShortcut}>
+            <label className="field">
+              <span>Foreground hex color</span>
+              <input
+                id="tool-input"
+                type="text"
+                value={input}
+                onChange={(event) => changeInput(event.target.value)}
+                placeholder="#000000"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'input-hint contrast-scope workspace-error' : 'input-hint contrast-scope'}
+              />
+            </label>
+            <label className="field">
+              <span>Background hex color</span>
+              <input
+                type="text"
+                value={settings['contrast-checker'].background}
+                onChange={(event) => update('contrast-checker', { background: event.target.value })}
+                placeholder="#FFFFFF"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'input-hint contrast-scope workspace-error' : 'input-hint contrast-scope'}
+              />
+            </label>
+          </div> : <textarea
             id="tool-input"
             className="code-editor"
             value={input}
@@ -126,15 +172,10 @@ export function ToolWorkspace({ tool, initialPaste, onOpenCsvAlternative }: {
             autoComplete="off"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? 'input-hint workspace-error' : 'input-hint'}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                event.preventDefault()
-                formRef.current?.requestSubmit()
-              }
-            }}
-          />
+            onKeyDown={runShortcut}
+          />}
           <div className="editor-footer">
-            <span className="input-length">{input.length.toLocaleString()} code units</span>
+            <span className="input-length">{(input.length + (isContrast ? settings['contrast-checker'].background.length : 0)).toLocaleString()} code units{isContrast ? ' total' : ''}</span>
             {alternative && onOpenCsvAlternative && <button className="text-button" type="button" onClick={() => onOpenCsvAlternative(input)}>Open in JSON to CSV</button>}
             {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
             <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow_forward" /></button>

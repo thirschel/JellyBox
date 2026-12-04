@@ -438,6 +438,10 @@ export function ToolControls({ id, settings, update }: { id: TextToolId; setting
       return <div className="options-notes">
         <p className="option-note stand-alone">IPv4 only, with /0 through /32; plain IPv4 means /32. No leading zeros or netmask notation. Surrounding ASCII whitespace is trimmed. Host bits normalize to the network. /31 has two RFC 3021 hosts; /32 has one host; neither has a directed broadcast. Counts include reserved addresses. No DNS, scans, or network access.</p>
       </div>
+    case 'contrast-checker':
+      return <div className="options-notes">
+        <p className="option-note stand-alone" id="contrast-scope">WCAG 2.2 text contrast for one opaque sRGB foreground/background pair. No alpha, CSS color names/functions, gradients, images, or page scanning. Enter both colors, then choose Check contrast. Editing either color clears the report.</p>
+      </div>
     case 'number-base':
       return <>
         <NumberField label="Source base" value={settings['number-base'].from} minimum={2} maximum={36} onChange={(from) => update('number-base', { ...settings['number-base'], from })} />

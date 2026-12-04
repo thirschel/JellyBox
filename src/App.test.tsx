@@ -63,7 +63,7 @@ describe('shell navigation', () => {
     await user.type(screen.getByRole('searchbox', { name: `Filter ${catalog.TOOLS.filter((tool) => tool.category === 'Data').length} tools` }), 'json')
     await user.click(navigation.getByRole('link', { name: 'Images' }))
     await screen.findByRole('heading', { level: 1, name: 'Images' })
-    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Filter 5 tools' }).value).toBe('')
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: `Filter ${catalog.TOOLS.filter((tool) => tool.category === 'Images').length} tools` }).value).toBe('')
     act(() => { window.history.back() })
     await screen.findByRole('heading', { level: 1, name: 'Data & formats' })
     await user.click(navigation.getByRole('link', { name: 'JSON' }))
