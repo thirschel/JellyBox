@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["mcp", "vite.config.mcp.ts"]
+}

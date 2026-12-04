@@ -6,7 +6,9 @@ The three native PDF tools upload document bytes and bounded operation/page desc
 
 ## Settings and saved files
 
-Open **Settings** in the sidebar (`#settings`) for Appearance, Saved files, Local data, Privacy, and About. Theme supports Light, Dark, and live System mode; new profiles and reset use System. Existing Light/Dark choices and favorite tool IDs remain compatible with `jellybox.preferences.v1` in local storage. The top-bar theme toggle selects an explicit Light/Dark override.
+Open **Settings** in the sidebar (`#settings`) for Appearance, Saved files, Agent access (MCP), Local data, Privacy, and About. Theme supports Light, Dark, and live System mode; new profiles and reset use System. Existing Light/Dark choices and favorite tool IDs remain compatible with `jellybox.preferences.v1` in local storage. The top-bar theme toggle selects an explicit Light/Dark override.
+
+[HTTP MCP](mcp.md) is off by default. When enabled, it accepts tool calls from local agent clients with the current connection key. It cannot access browser inputs or saved copies. The key stays in server memory and is shown in Settings; copying it to a client is explicit. Your client may send its MCP arguments and results to a model provider.
 
 **Automatically keep file copies** is off by default. Opting in retains only newly opened originals from browser-local file, image, CSV, and ZIP tools, including file names, MIME hints, last-modified timestamps, and the originating tool. This tab must have loaded an enabled setting before selection; files opened while saving is off or its status is still loading are not saved retroactively. It never saves pasted text (including Smart Paste CSV), generated outputs, or native PDF selections. A file pasted into an eligible file intake is an original file input. Reopening from Settings restores one file to its originating workspace without running processing or creating another saved copy; multi-file ZIP selections are retained as individual files.
 

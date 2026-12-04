@@ -9,6 +9,7 @@ import { getSavedFile, MAX_SAVED_BYTES, MAX_SAVED_FILES } from '../saved-files/s
 import type { ToolId } from '../tools/catalog'
 import { TOOLS } from '../tools/catalog'
 import { Icon } from './Icon'
+import { McpSettingsSection } from './McpSettingsSection'
 
 type Confirmation = { kind: 'disable' | 'clear' | 'reset' } | { kind: 'delete'; id: number; name: string }
 
@@ -173,6 +174,8 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onReset,
         </li>)}
       </ul> : snapshot ? <div className="settings-empty"><Icon name="inventory_2" /><p>{storage.notice ? 'Saved-file list could not be confirmed.' : 'No saved files yet.'}</p><span>{storage.notice ? 'Refresh to check the latest saved copies.' : snapshot.enabled ? 'Open a file in a browser-local file tool to keep a copy here.' : 'Turn on automatic saving to keep copies of files you open next.'}</span></div> : null}
     </section>
+
+    <McpSettingsSection />
 
     <section className="settings-section" aria-labelledby="data-heading">
       <h2 id="data-heading">Local data</h2>

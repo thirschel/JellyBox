@@ -4,12 +4,17 @@ FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY tsconfig*.json vite.config.ts index.html ./
+COPY tsconfig*.json vite.config*.ts index.html ./
 COPY public ./public
+COPY mcp ./mcp
 COPY src ./src
 COPY shared ./shared
 COPY server ./server
 RUN npm run build
+RUN for package in @modelcontextprotocol/core @modelcontextprotocol/server zod punycode diff entities papaparse yaml; do \
+      mkdir -p "/opt/jellybox-mcp-licenses/$package" \
+      && cp "node_modules/$package"/LICEN[CS]E* "/opt/jellybox-mcp-licenses/$package/" || exit 1; \
+    done
 
 FROM ${NODE_IMAGE} AS native-packaging
 ARG NODE_IMAGE
@@ -53,3 +58,4 @@ FROM native-base AS runtime
 COPY --from=build /app/package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/build ./build
+COPY --from=build /opt/jellybox-mcp-licenses /opt/jellybox-mcp-licenses

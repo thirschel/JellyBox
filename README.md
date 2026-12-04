@@ -37,11 +37,12 @@ The build produces browser assets in `dist` and the Node server in `build`. For 
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the URL Vite prints. Vite does not start the native PDF API. Use Docker for the full app, or follow [source development](docs/development.md) to run the Linux service with qpdf.
+Open the URL Vite prints. Vite does not start the native PDF or MCP service. Use Docker for the full app, or follow [source development](docs/development.md) to run the Linux service with qpdf.
 
 ## Documentation
 
 - [Tool reference](docs/tools/README.md): all 62 tools, their behavior, limits, and caveats.
+- [MCP for agents](docs/mcp.md): enable the local endpoint or use stdio.
 - [Docker and Compose](docs/docker.md) and [source development](docs/development.md).
 - [Privacy and Settings](docs/privacy.md), [browser requirements](docs/browser-files.md), and [native PDF processing](docs/native-pdf.md).
 - [Documentation index](docs/README.md): shared limits, architecture, design system, and runtime notices.

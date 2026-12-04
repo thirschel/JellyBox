@@ -11,7 +11,7 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the localhost URL that Vite prints. Vite development and preview serve the browser tools; neither starts nor proxies the native PDF API. Use [Docker](docker.md) to work with the full application on Windows or macOS.
+Open the localhost URL that Vite prints. Vite development and preview serve the browser tools; neither starts nor proxies the native PDF or HTTP MCP service. Use [Docker](docker.md) to work with the full application on Windows or macOS.
 
 ## Test and build from source
 
@@ -36,14 +36,15 @@ Preview does not run the native service. A successful browser build does not ver
 | --- | --- |
 | `npm run dev` | Start the Vite browser development server |
 | `npm run build:client` | Check frontend types and build `dist` |
-| `npm run build:server` | Compile the server and shared code into `build` |
+| `npm run build:server` | Compile the server and shared code into `build` and bundle MCP |
+| `npm run build:mcp` | Check and bundle the HTTP and stdio MCP entries into `build/mcp` |
 | `npm run build` | Run both builds |
 | `npm start` | Start the compiled native service; requires the Linux runtime below |
 | `npm run preview` | Preview the browser build through Vite |
 | `npm test` | Run Vitest once |
 | `npm run test:watch` | Run Vitest in watch mode |
 
-The server uses Node's built-in modules; it needs no production npm install or HTTP framework. Keep `package.json` at the repository root for ES module configuration, and start the service there so it can find `dist`.
+The server uses Node's built-in modules and the bundled MCP SDK; it needs no production npm install or HTTP framework. Keep `package.json` at the repository root for ES module configuration, and start the service there so it can find `dist`.
 
 ## Native service development on Linux
 

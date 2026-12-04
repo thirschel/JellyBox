@@ -54,6 +54,11 @@
   .settings-confirmation p { max-width: 75ch; margin-block: var(--space-sm) var(--space-md); }
   .settings-feedback { margin-block: var(--space-md); color: var(--muted); }
   .settings-privacy { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xl); }
+  .settings-mcp-actions, .settings-mcp-connection { margin-top: var(--space-md); }
+  .settings-mcp-connection p { margin-bottom: var(--space-sm); }
+  .settings-mcp-connection code { overflow-wrap: anywhere; }
+  .settings-mcp-connection summary { padding-block: var(--space-sm); cursor: pointer; }
+  .settings-mcp-connection pre { overflow: auto; margin: 0; padding: var(--space-md); border-radius: var(--radius); background: var(--sidebar); }
 }
 
 @layer responsive {

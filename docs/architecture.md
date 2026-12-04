@@ -13,8 +13,9 @@
 - `src/components`: Home directory, shared tool controls, text and file workspaces, result handling, and local copy/download actions.
 - `src/styles`: theme/type/motion tokens, shared primitives, shell, Home, workspace, and feature styles.
 - `src/App.tsx`: Home, Settings, and hash-fragment tool routing, suite navigation, responsive shell, favorites, theme, and native cleanup notices.
-- `shared`: DOM-free native PDF protocol and validation shared by client and server.
-- `server`: same-origin static/API boundary, bounded job lifecycle, and qpdf adapter.
+- `shared`: DOM-free native PDF and MCP settings contracts shared by client and server.
+- `mcp`: shared tool allowlist, schemas, and stdio and Streamable HTTP entries.
+- `server`: same-origin static/API boundary, bounded PDF job lifecycle, qpdf adapter, and the in-memory MCP switch.
 - `runtime`, `Dockerfile`, and `compose.yaml`: native notices, startup/health checks, pinned runtime, and loopback-only container controls.
 - `nginx.conf`: retained static-only parity reference, unused by the runtime.
 

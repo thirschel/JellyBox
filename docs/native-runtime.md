@@ -1,6 +1,6 @@
 # Native runtime
 
-Jellybox serves browser assets and three native PDF tools through one Node.js 24 listener. The native tools use qpdf on that server after an explicit processing action and fresh consent. Browser tools keep their processing in the tab or a browser worker; they do not use a server-processing fallback.
+Jellybox serves browser assets, three native PDF tools, and optional [local HTTP MCP](mcp.md) through one Node.js 24 listener. The native PDF tools use qpdf on that server after an explicit processing action and fresh consent. Browser tools keep their processing in the tab or a browser worker; they do not use a server-processing fallback.
 
 Use the hardened [Docker recipes](docker.md) for the shipped runtime. For a Linux development service, see [development](development.md#native-service-development-on-linux).
 

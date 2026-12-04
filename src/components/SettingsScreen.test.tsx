@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.stubGlobal('Blob', NodeBlob)
   vi.stubGlobal('BroadcastChannel', undefined)
   vi.stubGlobal('Worker', vi.fn())
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
   window.history.replaceState(null, '', '/#settings')
   window.localStorage.clear()
 })
