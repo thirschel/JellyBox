@@ -127,7 +127,7 @@ describe('Regex literal escape workspace', () => {
     expect(window.location.hash).toBe('#regex-escape')
     expect(window.history.state).toBeNull()
     expect(window.localStorage.length).toBe(1)
-    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [] })
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [], recentTools: [{ id: 'regex-escape', lastUsed: expect.any(Number) }] })
     expect(window.sessionStorage.length).toBe(0)
   })
 })
