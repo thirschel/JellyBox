@@ -10,9 +10,9 @@
 - `src/images`: predecode format / resource probes, bounded image pipeline, image protocol / worker, and catalog.
 - `src/native-pdf`: consent-gated native PDF intake, page plans, same-origin client lifecycle, and workspaces.
 - `src/saved-files`: opt-in IndexedDB original-file storage, bounded retention, consent epochs, and shared storage status.
-- `src/components`: Home directory, shared tool controls, text and file workspaces, result handling, and local copy/download actions.
+- `src/components`: shared Home/category directories, tool controls, text and file workspaces, result handling, and local copy/download actions.
 - `src/styles`: theme/type/motion tokens, shared primitives, shell, Home, workspace, and feature styles.
-- `src/App.tsx`: Home, Settings, and hash-fragment tool routing, suite navigation, responsive shell, favorites, theme, and native cleanup notices.
+- `src/App.tsx`: Home, category, Settings, and hash-fragment tool routing, suite navigation, responsive shell, favorites, theme, and native cleanup notices.
 - `shared`: DOM-free native PDF and MCP settings contracts shared by client and server.
 - `mcp`: shared tool allowlist, schemas, and stdio and Streamable HTTP entries.
 - `server`: same-origin static/API boundary, bounded PDF job lifecycle, qpdf adapter, and the in-memory MCP switch.
@@ -36,6 +36,8 @@ App mounts one `WorkspaceNavigationProvider` and handles route/focus updates thr
 Capture closes `isCurrent()` before React can flush queued effects. The provider waits until click dispatch finishes before confirming the intent, because a later handler can still call `preventDefault()`. Modified/non-primary clicks, same-tool and skip links, downloads, external origins and non-self targets preserve the current workspace. Confirmed navigation invokes `onLeave` without awaiting it; callbacks must invalidate/abort synchronously, remain idempotent, and initiate any asynchronous cleanup separately. Unmount also invokes cleanup. Restoring a page from the back/forward cache permits new work after cancelling the old work.
 
 Mark app navigation anchors with `data-workspace-navigation`, including the brand, Home rail, top-bar Home link, tool links, Home cards, and not-found recovery links. The provider also recognizes `.tool-link` and `.brand` anchors. Empty fragments and `#home` identify the same Home route. ZIP, image, native PDF, and other workspaces use the shared hook rather than matching shell classes or installing their own navigation listeners.
+
+Category pages use stable `#category/<slug>` fragments from `CATEGORY_ROUTES` in the tool catalog. Category names navigate; adjacent disclosure buttons only expand or collapse tool lists. Home's category links and each workspace's suite badge also open the category page. `HomeScreen` shares cards, sorting, search, and favorites across Home and category pages; category directories and fixed featured selections are scoped to their category. Smart paste remains on Home.
 
 Use `publishWhenCurrent(() => { /* check the original input/render revision, then publish */ })` for queued effects and async completions. It runs immediately for a current owner or waits for an undecided click. A cancelled click resumes the queued publication; confirmed leave/unmount discards it. It returns a cancellation function suitable as an effect cleanup. Keep per-input/render revision checks inside the callback: a cancelled navigation must not revive results for inputs that changed in the meantime. Standalone workspace/result tests should wrap `WorkspaceNavigationProvider`.
 

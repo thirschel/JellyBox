@@ -2,7 +2,7 @@ export type JsonMode = 'format' | 'minify' | 'validate'
 export type JsonIndent = '2' | '4' | 'tab'
 export type Direction = 'encode' | 'decode'
 export type Base64Variant = 'standard' | 'url'
-export type CaseMode = 'lower' | 'upper' | 'title' | 'camel' | 'snake' | 'kebab'
+export type CaseMode = 'lower' | 'upper' | 'title' | 'camel' | 'snake' | 'kebab' | 'constant' | 'dot' | 'pascal' | 'path'
 export type LineSort = 'none' | 'ascending' | 'descending'
 
 export interface CleanupOptions {
@@ -163,6 +163,10 @@ export function convertCase(text: string, mode: CaseMode): string {
 
   if (mode === 'snake') return words.join('_')
   if (mode === 'kebab') return words.join('-')
+  if (mode === 'constant') return words.join('_').toUpperCase()
+  if (mode === 'dot') return words.join('.')
+  if (mode === 'pascal') return words.map(capitalize).join('')
+  if (mode === 'path') return words.join('/')
   return words.map((word, index) => index === 0 ? word : capitalize(word)).join('')
 }
 

@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../files/core'
-import { exportCsv, exportJson, parseCsv, previewCsv, processCsv, profileCsv, transformCsv } from './core'
+import {
+  exportCsv, exportCsvDuplicates, exportJson, findCsvDuplicates, parseCsv, previewCsv,
+  previewCsvDuplicates, processCsv, profileCsv, transformCsv,
+} from './core'
 import {
   DEFAULT_CSV_SETTINGS, MAX_CSV_CELLS, MAX_CSV_CELL_UNITS, MAX_CSV_COLUMNS, MAX_CSV_HEADER_UNITS,
-  MAX_CSV_ROWS, MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
+  MAX_CSV_ROWS, MAX_DUPLICATE_PREVIEW_RECORDS, MAX_EXPORT_BYTES, MAX_PREVIEW_CELLS, MAX_PREVIEW_ROWS, MAX_PREVIEW_UNITS,
   validateCsvOperation, validateCsvSettings,
 } from './model'
 import type { CsvData, CsvDelimiter, CsvSettings, CsvStage } from './model'
@@ -293,6 +296,154 @@ describe('deterministic text transformations', () => {
     expect(() => transformCsv(data, settings({ filter: { column: 2, query: '', caseSensitive: false } }))).toThrow('selected column is not in this file')
     expect(() => transformCsv(data, settings({ sort: { column: 2, direction: 'asc' } }))).toThrow('selected column is not in this file')
   })
+})
+
+describe('read-only exact source duplicate reports', () => {
+  it('uses the deduplicator comparison, excludes the header, and orders groups by first occurrence rather than first repeat', () => {
+    const data = parse('a,b\n"a,b",c\na,"b,c"\na,b\na,"b,c"\n"a,b",c\na,b')
+    const original = structuredClone(data)
+    expect(findCsvDuplicates(data)).toEqual([
+      { values: ['a,b', 'c'], count: 2, records: [2, 6] },
+      { values: ['a', 'b,c'], count: 2, records: [3, 5] },
+      { values: ['a', 'b'], count: 2, records: [4, 7] },
+    ])
+    expect(transformCsv(data, settings({ deduplicate: true })).data.rows)
+      .toEqual(findCsvDuplicates(data).map((group) => group.values))
+    expect(data).toEqual(original)
+  })
+
+  it.each([',', '\t'] as const)('compares parsed %j values without trimming, coercion, normalization, or counting embedded newlines as records', async (delimiter) => {
+    const rows = [
+      ['001', 'left,right\tvalue', 'line 1\r\nline 2\n"quoted"'],
+      ['1', 'left,right\tvalue', 'line 1\r\nline 2\n"quoted"'],
+      ['001', 'left,right\tvalue', 'line 1\r\nline 2\n"quoted"'],
+      [' 001', '', ''],
+      ['001 ', '', ''],
+      ['\u00e9', '', ''],
+      ['e\u0301', '', ''],
+      ['\u00e9', '', ''],
+      [' ', '', ''],
+      ['\u00a0', '', ''],
+      ['\u200b', '', ''],
+      ['001', 'Left,right\tvalue', 'line 1\r\nline 2\n"quoted"'],
+      ['', '', ''],
+      ['', '', ''],
+    ]
+    const line = (row: string[]) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(delimiter)
+    const lines = rows.map(line)
+    lines[0] = lines[0]!.replace('"001"', '001')
+    lines[12] = [delimiter, delimiter].join('')
+    const source = `id${delimiter}value${delimiter}note\r\n${lines.join('\r\n')}\r\n`
+    const result = await processCsv({
+      tool: 'csv', file: new File([source], 'source.csv'), action: 'export-duplicates', settings: settings({ delimiter }),
+    }, vi.fn())
+    if (result.kind !== 'duplicate-export') throw new Error('Expected the complete duplicate report')
+    const groups = [
+      { values: rows[0], count: 2, records: [2, 4] },
+      { values: rows[5], count: 2, records: [7, 9] },
+      { values: rows[12], count: 2, records: [14, 15] },
+    ]
+    expect(result.duplicates).toMatchObject({ groupCount: 3, repeatedRows: 6, extraOccurrences: 3, groups })
+    expect(JSON.parse(await result.blob.text())).toEqual({
+      headers: ['id', 'value', 'note'], sourceRows: rows.length,
+      recordNumbering: '1-based logical CSV records; header is record 1; embedded newlines do not increment record numbers',
+      groupCount: 3, repeatedRows: 6, extraOccurrences: 3, groups,
+    })
+    expect(result.filename).toBe('jellybox-csv-duplicates.json')
+    expect(result.blob.type).toBe('application/json;charset=utf-8')
+  })
+
+  it('reports all groups beyond both previews and all original values despite filters, removal, sort, and formula prefixing', async () => {
+    const headers = ['id', 'note', ...Array.from({ length: 18 }, (_, index) => `c${index}`)]
+    const rows = Array.from({ length: 140 }, (_, index) => [
+      String(index).padStart(3, '0'),
+      index === 0 || index === 139 ? `${'x'.repeat(254)}\u{1f34a}\t"quoted"\r\n${'z'.repeat(400)}` : `=value-${index}`,
+      ...Array<string>(18).fill(''),
+    ])
+    const sourceRows = [...rows, ...rows.toReversed()]
+    const source = [headers, ...sourceRows].map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(',')).join('\r\n')
+    const file = new File([source], 'wide.csv')
+    const changed = settings({
+      filter: { column: 0, query: 'missing', caseSensitive: true },
+      deduplicate: true, sort: { column: 0, direction: 'desc' }, escapeFormulas: true,
+    })
+    for (const action of ['find-duplicates', 'export-duplicates'] as const) {
+      const stages: CsvStage[] = []
+      const result = await processCsv({ tool: 'csv', file, action, settings: changed }, (stage) => stages.push(stage))
+      if (result.kind !== 'duplicates' && result.kind !== 'duplicate-export') throw new Error('Expected duplicate metadata')
+      expect(stages).toEqual(['reading', 'parsing', 'finding', 'transforming', ...(action === 'export-duplicates' ? ['exporting'] : [])])
+      expect(result.counts).toEqual({ sourceRows: 280, matchedRows: 0, duplicatesRemoved: 0, outputRows: 0 })
+      expect(result.sourceProfile).toEqual(profileCsv({ headers, rows: sourceRows }))
+      expect(result.preview.rows).toEqual([])
+      expect(result.duplicates).toMatchObject({ groupCount: 140, repeatedRows: 280, extraOccurrences: 140, truncatedCells: 1 })
+      expect(result.duplicates.groups).toHaveLength(89)
+      expect(result.duplicates.renderedCells).toBe(1980)
+      expect(result.duplicates.groups[0]).toEqual({
+        values: ['000', `${'x'.repeat(254)}\u2026`, ...Array<string>(18).fill('')], count: 2, records: [2, 281],
+      })
+      if (result.kind === 'duplicates') expect('blob' in result).toBe(false)
+      else {
+        const report = JSON.parse(await result.blob.text())
+        expect(report.groups).toEqual(rows.map((values, index) => ({ values, count: 2, records: [index + 2, 281 - index] })))
+        expect(report.groups.at(-1)).toEqual({ values: rows[139], count: 2, records: [141, 142] })
+      }
+    }
+    const before = await processCsv({ tool: 'csv', file, action: 'export-tsv', settings: changed }, vi.fn())
+    await processCsv({ tool: 'csv', file, action: 'find-duplicates', settings: changed }, vi.fn())
+    const after = await processCsv({ tool: 'csv', file, action: 'export-tsv', settings: changed }, vi.fn())
+    if (before.kind !== 'export' || after.kind !== 'export') throw new Error('Expected unchanged data exports')
+    expect(await before.blob.text()).toBe('"id"\t"note"\t' + headers.slice(2).map((value) => `"${value}"`).join('\t') + '\r\n')
+    expect(await after.blob.arrayBuffer()).toEqual(await before.blob.arrayBuffer())
+  })
+
+  it.each(['id,value\r\n', 'id,value\n001,a\n1,a'])('returns a complete empty report for header-only or unique input %j', async (source) => {
+    const result = await processCsv({
+      tool: 'csv', file: new File([source], 'unique.csv'), action: 'export-duplicates', settings: settings(),
+    }, vi.fn())
+    if (result.kind !== 'duplicate-export') throw new Error('Expected an empty duplicate report')
+    expect(result.duplicates).toEqual({ groupCount: 0, repeatedRows: 0, extraOccurrences: 0, groups: [], renderedCells: 4, truncatedCells: 0 })
+    expect(JSON.parse(await result.blob.text()).groups).toEqual([])
+  })
+
+  it('bounds displayed occurrence lists while exporting all 100,000 records at the inclusive row/cell limits', async () => {
+    const row = Array<string>(10).fill('001').join(',')
+    const source = `${Array.from({ length: 10 }, (_, index) => `c${index}`).join(',')}\n${`${row}\n`.repeat(MAX_CSV_ROWS)}`
+    const file = new File([source], 'maximum.csv')
+    const result = await processCsv({ tool: 'csv', file, action: 'export-duplicates', settings: settings() }, vi.fn())
+    if (result.kind !== 'duplicate-export') throw new Error('Expected all source occurrences')
+    expect(result.duplicates).toMatchObject({ groupCount: 1, repeatedRows: MAX_CSV_ROWS, extraOccurrences: MAX_CSV_ROWS - 1 })
+    expect(result.duplicates.groups[0]!.records).toEqual(Array.from({ length: MAX_DUPLICATE_PREVIEW_RECORDS }, (_, index) => index + 2))
+    expect(JSON.parse(await result.blob.text()).groups[0].records).toEqual(Array.from({ length: MAX_CSV_ROWS }, (_, index) => index + 2))
+    await expect(processCsv({
+      tool: 'csv', file: new File([source, row, '\n"unterminated'], 'overflow.csv'), action: 'find-duplicates', settings: settings(),
+    }, vi.fn())).rejects.toThrow(/Row 100002.*100,000 data rows/)
+  }, 15_000)
+
+  it.each(['find-duplicates', 'export-duplicates'] as const)('rejects invalid input for %s rather than returning an empty report', async (action) => {
+    for (const source of [new Uint8Array([0xff]), encode('a,b\nx,"bad'), encode(`id\n${'x'.repeat(MAX_CSV_CELL_UNITS + 1)}`)]) {
+      await expect(processCsv({ tool: 'csv', file: new File([source], 'invalid.csv'), action, settings: settings() }, vi.fn())).rejects.toThrow()
+    }
+    const file = new File(['id\n001'], 'oversized.csv')
+    Object.defineProperty(file, 'size', { value: MAX_FILE_BYTES + 1 })
+    await expect(processCsv({ tool: 'csv', file, action, settings: settings() }, vi.fn())).rejects.toThrow('16 MiB')
+  })
+
+  it('counts exact UTF-8 report bytes, accepting 32 MiB and rejecting the next byte without a partial report', () => {
+    const rows = Array.from({ length: 342 }, (_, index) => [
+      index === 341 ? 'tail' : `${String(index).padStart(4, '0')}${'\u0000'.repeat(MAX_CSV_CELL_UNITS - 4)}`,
+    ])
+    const data = { headers: ['value'], rows: [...rows, ...rows] }
+    const groups = findCsvDuplicates(data)
+    const padding = MAX_EXPORT_BYTES - exportCsvDuplicates(data, groups).size
+    expect(padding).toBeGreaterThan(0)
+    rows.at(-1)![0] += `${'\u0000'.repeat(Math.floor(padding / 6))}${'x'.repeat(padding % 6)}`
+    expect(rows.at(-1)![0]!.length).toBeLessThanOrEqual(MAX_CSV_CELL_UNITS)
+    expect(encode(`value\n${data.rows.map((row) => row[0]).join('\n')}`).byteLength).toBeLessThan(MAX_FILE_BYTES)
+    expect(exportCsvDuplicates(data, groups).size).toBe(MAX_EXPORT_BYTES)
+    rows.at(-1)![0] += 'x'
+    expect(() => exportCsvDuplicates(data, groups)).toThrow('complete duplicate report exceeds 32 MiB')
+    expect(previewCsvDuplicates(groups, 1).groups).toHaveLength(MAX_PREVIEW_ROWS)
+  }, 15_000)
 })
 
 describe('bounded previews and complete local exports', () => {

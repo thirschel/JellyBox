@@ -75,6 +75,63 @@ describe('JellyBox MCP', () => {
     expect(result.isError).not.toBe(true)
   })
 
+  it('advertises the ten case modes on the existing text_case tool', async () => {
+    const { tools } = await client.listTools()
+    const tool = tools.find(({ name }) => name === 'text_case')
+    expect(tool?.inputSchema.properties?.mode).toMatchObject({
+      enum: ['lower', 'upper', 'title', 'camel', 'snake', 'kebab', 'constant', 'dot', 'pascal', 'path'],
+    })
+    expect(tool?.description).toContain('path/case')
+    expect(tool?.description).toContain('not a filesystem-safe path')
+  })
+
+  it.each([
+    ['constant', 'XML_HTTP_REQUEST_CAF\u00c9_E\u0301MAIL_42'],
+    ['dot', 'xml.http.request.caf\u00e9.e\u0301mail.42'],
+    ['pascal', 'XmlHttpRequestCaf\u00e9E\u0301mail42'],
+    ['path', 'xml/http/request/caf\u00e9/e\u0301mail/42'],
+  ] as const)('converts %s through the existing bounded MCP surface', async (mode, expected) => {
+    const run = (text: string) => client.callTool({ name: 'text_case', arguments: { text, mode } })
+    expect(await run('XMLHttpRequest / caf\u00e9 e\u0301Mail 42')).toMatchObject({
+      content: [{ type: 'text', text: expected }],
+    })
+    for (const text of ['', ' /._-!\u{1f34a}']) {
+      const empty = await run(text)
+      expect(empty.isError).not.toBe(true)
+      expect(empty.content).toEqual([{ type: 'text', text: '' }])
+    }
+    const atLimit = await run('a'.repeat(65_536))
+    expect(atLimit.isError).not.toBe(true)
+    const atLimitText = mode === 'constant' ? 'A'.repeat(65_536)
+      : mode === 'pascal' ? `A${'a'.repeat(65_535)}` : 'a'.repeat(65_536)
+    expect(atLimit.content).toEqual([{ type: 'text', text: atLimitText }])
+    expect(await run('a'.repeat(65_537))).toMatchObject({
+      isError: true, content: [{ type: 'text', text: expect.stringContaining('65536') }],
+    })
+  })
+
+  it('bounds expanding constant-case output without truncation', async () => {
+    const run = (text: string) => client.callTool({ name: 'text_case', arguments: { text, mode: 'constant' } })
+    const atLimit = await run('\u00df'.repeat(65_536))
+    expect(atLimit.isError).not.toBe(true)
+    expect(atLimit.content).toEqual([{ type: 'text', text: 'SS'.repeat(65_536) }])
+    expect(await run('\u00df'.repeat(65_535) + '\u0390')).toMatchObject({
+      isError: true, content: [{ type: 'text', text: expect.stringContaining('MCP output exceeds 131072') }],
+    })
+  })
+
+  it.each([
+    { text: 'HTTP Server', mode: 'slug' },
+    { text: 'HTTP Server', mode: 'PascalCase' },
+    { text: 'HTTP Server', mode: 1 },
+    { text: 'HTTP Server' },
+    { text: 'HTTP Server', mode: 'path', extra: true },
+  ])('rejects invalid text_case arguments %j', async (args) => {
+    expect(await client.callTool({ name: 'text_case', arguments: args })).toMatchObject({
+      isError: true, content: [{ type: 'text', text: expect.stringContaining('Input validation error') }],
+    })
+  })
+
   it('formats raw JSON without reserializing numbers, escapes, or duplicate keys', async () => {
     const text = String.raw`{"n":900719925474099300,"n":1e+01,"s":"\u0061"}`
     const expected = String.raw`{

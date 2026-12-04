@@ -8,11 +8,12 @@ export const MAX_CSV_CELL_UNITS = 16_384
 export const MAX_PREVIEW_ROWS = 100
 export const MAX_PREVIEW_CELLS = 2_000
 export const MAX_PREVIEW_UNITS = 256
+export const MAX_DUPLICATE_PREVIEW_RECORDS = 10
 export const MAX_EXPORT_BYTES = 32 * 1024 * 1024
 
 export type CsvDelimiter = ',' | '\t'
-export type CsvAction = 'preview' | 'export-csv' | 'export-tsv' | 'export-json'
-export type CsvStage = 'reading' | 'parsing' | 'transforming' | 'exporting'
+export type CsvAction = 'preview' | 'find-duplicates' | 'export-csv' | 'export-tsv' | 'export-json' | 'export-duplicates'
+export type CsvStage = 'reading' | 'parsing' | 'finding' | 'transforming' | 'exporting'
 
 export interface CsvSettings {
   delimiter: CsvDelimiter
@@ -62,6 +63,21 @@ export interface CsvPreview {
   truncatedCells: number
 }
 
+export interface CsvDuplicateGroup {
+  values: string[]
+  count: number
+  records: number[]
+}
+
+export interface CsvDuplicatePreview {
+  groupCount: number
+  repeatedRows: number
+  extraOccurrences: number
+  groups: CsvDuplicateGroup[]
+  renderedCells: number
+  truncatedCells: number
+}
+
 export type CsvResult = {
   counts: CsvCounts
   sourceProfile: CsvColumnProfile[]
@@ -69,6 +85,8 @@ export type CsvResult = {
 } & (
   | { kind: 'preview' }
   | { kind: 'export'; format: 'csv' | 'tsv' | 'json'; blob: Blob; filename: 'jellybox-csv.csv' | 'jellybox-csv.tsv' | 'jellybox-csv.json' }
+  | { kind: 'duplicates'; duplicates: CsvDuplicatePreview }
+  | { kind: 'duplicate-export'; duplicates: CsvDuplicatePreview; format: 'json'; blob: Blob; filename: 'jellybox-csv-duplicates.json' }
 )
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -99,8 +117,9 @@ export function validateCsvSettings(value: unknown): asserts value is CsvSetting
 
 export function validateCsvOperation(value: unknown): asserts value is CsvOperation {
   if (!isRecord(value) || value.tool !== 'csv'
-    || (value.action !== 'preview' && value.action !== 'export-csv' && value.action !== 'export-tsv' && value.action !== 'export-json')) {
-    throw new Error('Choose Preview, Download CSV, Download TSV, or Download JSON in the CSV workspace.')
+    || (value.action !== 'preview' && value.action !== 'find-duplicates' && value.action !== 'export-csv'
+      && value.action !== 'export-tsv' && value.action !== 'export-json' && value.action !== 'export-duplicates')) {
+    throw new Error('Choose Preview, Find duplicate rows, or a download action in the CSV workspace.')
   }
   validateFile(value.file)
   validateCsvSettings(value.settings)

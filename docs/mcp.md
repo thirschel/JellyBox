@@ -49,6 +49,8 @@ The MCP client starts and stops stdio independently of the Settings switch. Laun
 | Hashes and UUIDs | `text_hash`, `uuid_generate` |
 | Converters and references | `timestamp_convert`, `unit_convert`, `number_base`, `ascii_reference`, `mime_http_reference`, `semver_calculate`, `chmod_calculate`, `ipv4_cidr` |
 
+For `text_case`, pass one of `lower`, `upper`, `title`, `camel`, `snake`, `kebab`, `constant`, `dot`, `pascal`, or `path` as `mode`. The four additional identifier presets produce CONSTANT_CASE, dot.case, PascalCase, and path/case using the [browser's casing rules](tools/case.md). Path case produces inert slash-delimited text, not a filesystem-safe path.
+
 Use the client's tool list for argument schemas. Each tool returns the complete result as an MCP text block. Pass JSON documents as raw text to preserve duplicate keys and number spelling where supported. Each text argument accepts at most 65,536 UTF-16 code units, and successful results are limited to 131,072. Individual tools can be stricter. HTTP request bodies are limited to 1 MiB.
 
 MCP cannot read browser state or saved files. XML, password and random string generation, HMAC, JWT decoding, interactive previews, arbitrary regex execution, and file-based CSV, archive, image, and native PDF workflows are not exposed. The Node service does not store MCP inputs and outputs, but the client may send them to its model provider. Avoid passing secrets, including URLs with credentials or sensitive query parameters.

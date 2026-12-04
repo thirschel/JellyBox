@@ -5,7 +5,7 @@ import { useLocalDownload } from '../components/useLocalDownload'
 import { validateFileSelection } from '../files/core'
 import { useWorkspaceNavigation } from '../navigation'
 import type { CsvTool } from './catalog'
-import { DEFAULT_CSV_SETTINGS, MAX_CSV_CELL_UNITS } from './model'
+import { DEFAULT_CSV_SETTINGS, MAX_CSV_CELL_UNITS, MAX_DUPLICATE_PREVIEW_RECORDS } from './model'
 import type { CsvAction, CsvSettings } from './model'
 import { csvCapabilityError, useCsvWorker } from './useCsvWorker'
 import type { CsvProcessingState } from './useCsvWorker'
@@ -17,6 +17,7 @@ function stageLabel(state: CsvProcessingState): string {
     case 'starting': return 'Starting local CSV worker...'
     case 'reading': return 'Reading file bytes...'
     case 'parsing': return 'Checking UTF-8, headers, rows, and cell limits...'
+    case 'finding': return 'Finding exact duplicate source records...'
     case 'transforming': return 'Profiling source columns and transforming rows...'
     case 'exporting': return 'Building the complete local download...'
   }
@@ -29,7 +30,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
   const [headers, setHeaders] = useState<string[]>([])
   const [selectionError, setSelectionError] = useState('')
   const [notice, setNotice] = useState('')
-  const pendingExport = useRef<{ format: 'csv' | 'tsv' | 'json'; revision: number } | null>(null)
+  const pendingExport = useRef<{ format: 'csv' | 'tsv' | 'json' | 'duplicates'; revision: number } | null>(null)
   const revision = useRef(0)
   const errorRef = useRef<HTMLParagraphElement>(null)
   const { state, run, cancel, reset } = useCsvWorker()
@@ -38,6 +39,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
   const error = selectionError || (state.status === 'error' ? state.message : '') || capabilityError
   const busy = state.status === 'running'
   const result = state.status === 'complete' ? state.result : null
+  const duplicates = result?.kind === 'duplicates' || result?.kind === 'duplicate-export' ? result.duplicates : null
   const renderedRevision = revision.current
   const { publishWhenCurrent } = useWorkspaceNavigation(invalidate)
 
@@ -49,13 +51,17 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
     const pending = pendingExport.current
     pendingExport.current = null
     if (!pending || pending.revision !== renderedRevision) return
-    if (result.kind !== 'export' || result.format !== pending.format) {
+    if ((result.kind !== 'export' && result.kind !== 'duplicate-export')
+      || (pending.format === 'duplicates' ? result.kind !== 'duplicate-export'
+        : result.kind !== 'export' || result.format !== pending.format)) {
       setSelectionError('The CSV worker returned the wrong download format. Reload Jellybox and try again.')
       return
     }
     try {
       requestDownload(result.blob, result.filename)
-      setNotice(`Download requested for all ${result.counts.outputRows.toLocaleString()} output rows. Check your browser downloads.`)
+      setNotice(result.kind === 'duplicate-export'
+        ? `Download requested for the complete report: ${result.duplicates.groupCount.toLocaleString()} duplicate groups with all values and source record numbers. Check your browser downloads.`
+        : `Download requested for all ${result.counts.outputRows.toLocaleString()} output rows. Check your browser downloads.`)
     } catch (failure) {
       setSelectionError(`Download failed: ${failure instanceof Error ? failure.message : 'Use a current browser that permits local downloads.'}`)
     }
@@ -105,7 +111,8 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
       return
     }
     invalidate()
-    const format = action === 'export-csv' ? 'csv' : action === 'export-tsv' ? 'tsv' : action === 'export-json' ? 'json' : null
+    const format = action === 'export-csv' ? 'csv' : action === 'export-tsv' ? 'tsv'
+      : action === 'export-json' ? 'json' : action === 'export-duplicates' ? 'duplicates' : null
     pendingExport.current = format ? { format, revision: revision.current } : null
     run({ tool: 'csv', file, action, settings })
   }
@@ -196,6 +203,47 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
       </section>
     </div>
 
+    <section className="editor-panel csv-duplicates" aria-label="CSV duplicate row finder" aria-busy={busy}>
+      <div className="editor-heading">
+        <span className="editor-label">Duplicate row finder</span>
+        <div className="compact-actions">
+          <button className="text-button" type="button" disabled={!file || busy || Boolean(capabilityError)}
+            onClick={() => perform('find-duplicates')}>Find duplicate rows</button>
+          <button className="text-button icon-text" type="button" disabled={!duplicates || busy || Boolean(capabilityError)}
+            onClick={() => perform('export-duplicates')}><Icon name="download" />Download complete report (JSON)</button>
+        </div>
+      </div>
+      <p className="result-message">Read-only comparison of all original source data rows, excluding the header. Filters, Remove exact duplicate rows, and sorting do not affect this report. Finding does not remove rows.</p>
+      <p className="csv-help csv-profile-note">Logical CSV record numbers start at 1 for the header, so data starts at record 2. Embedded newlines inside quoted fields do not increment record numbers. Each group includes its first occurrence.</p>
+      {duplicates && result ? <>
+        <dl className="csv-counts">
+          <div><dt>Source data rows</dt><dd>{result.counts.sourceRows.toLocaleString()}</dd></div>
+          <div><dt>Duplicate groups</dt><dd>{duplicates.groupCount.toLocaleString()}</dd></div>
+          <div><dt>Rows in groups</dt><dd>{duplicates.repeatedRows.toLocaleString()}</dd></div>
+          <div><dt>Extra occurrences</dt><dd>{duplicates.extraOccurrences.toLocaleString()}</dd></div>
+        </dl>
+        {duplicates.groupCount > 0 ? <>
+          <p className="result-message" role="status">Showing {duplicates.groups.length.toLocaleString()} of {duplicates.groupCount.toLocaleString()} duplicate groups in first-occurrence source order; {duplicates.renderedCells.toLocaleString()} rendered cells including headers. Counts include the first occurrence; extra occurrences exclude it.</p>
+          <p className="csv-help csv-profile-note">This preview shows up to {MAX_DUPLICATE_PREVIEW_RECORDS} record numbers per group and 256 code units per value ({duplicates.truncatedCells.toLocaleString()} shortened). Download the complete JSON report for all groups, full values, and all record numbers, up to 32 MiB. No report downloads or saves until you request a download.</p>
+          <div className="csv-table-scroll" tabIndex={0} role="region" aria-label="Scrollable duplicate row preview">
+            <table className="csv-table csv-duplicate-table" aria-label="Duplicate source rows">
+              <thead><tr>
+                <th scope="col">Occurrences</th><th scope="col">Source records</th>
+                {result.preview.headers.map((header, index) => <th scope="col" key={index}><bdi>{header}</bdi></th>)}
+              </tr></thead>
+              <tbody>{duplicates.groups.map((group) => <tr key={group.records[0]}>
+                <td>{group.count.toLocaleString()}</td>
+                <td><bdi>{group.records.join(', ')}{group.records.length < group.count ? ', \u2026' : ''}</bdi></td>
+                {group.values.map((value, index) => <td key={index}><bdi>{value}</bdi></td>)}
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </> : <p className="result-message" role="status">{result.counts.sourceRows === 0
+          ? 'Header-only file: no source data records and no duplicate rows.'
+          : 'No exact duplicate source rows found.'}</p>}
+      </> : <p className="result-message">{busy ? 'Waiting for the current local worker.' : 'Choose Find duplicate rows to inspect the source. Preview and data downloads do not run the finder.'}</p>}
+    </section>
+
     {result && <section className="editor-panel csv-profile" aria-label="CSV source profile">
       <div className="editor-heading"><span className="editor-label">Source profile</span><span className="csv-help">Read-only</span></div>
       <p className="result-message">All {result.counts.sourceRows.toLocaleString()} source data rows, {result.preview.headers.length} columns, excluding the header. Filters, deduplication, and sorting do not affect these counts.</p>
@@ -242,7 +290,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
         <strong>{busy ? stageLabel(state) : 'No preview yet'}</strong>
         <p>{busy ? 'Work stays in this tab. Cancel stops the worker.' : 'Choose one CSV or TSV file, set the separator, then select Preview.'}</p>
       </div>}
-      {state.status === 'cancelled' && <p className="action-notice" role="status">Cancelled. The worker stopped and discarded its result. Select Preview to run again.</p>}
+      {state.status === 'cancelled' && <p className="action-notice" role="status">Cancelled. The worker stopped and discarded its result. Choose Preview or Find duplicate rows to run again.</p>}
       {notice && <p className="action-notice" role="status">{notice}</p>}
       <div className="csv-export-options">
         <p className="csv-help">Spreadsheet apps may run CSV/TSV values as formulas. Downloads preserve raw values by default; open only data you trust.</p>
@@ -257,6 +305,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
       <summary>CSV limits and format rules</summary>
       <p>One file up to 16 MiB. At most 100,000 data rows, 200 columns, and 1,000,000 data cells. Headers: up to 256 UTF-16 code units; cells and filter substring: up to 16,384. Each run has a 30-second limit. Full downloads: up to 32 MiB.</p>
       <p>Preview: up to 100 data rows and 2,000 rendered cells including headers. Only preview values shorten to 256 code units. Download CSV uses commas; Download TSV uses tabs, regardless of the input separator. Both quote all fields and use CRLF row endings. JSON downloads contain objects with string values.</p>
+      <p>The duplicate finder compares exact full string rows before transforms. Its preview shares the 100-row and 2,000-cell limits, counting the occurrences and record-list columns too, and shows up to 10 record numbers per group. The explicit complete JSON report includes all duplicate groups, original values, exact counts, and all logical source record numbers in source order. The report uses the same 32 MiB and 30-second limits; excess fails without a partial report.</p>
       <p>Use consistent CRLF, LF, or CR record endings. Quoted headers and cells preserve embedded newlines. Blank records are not skipped. One final terminator ends the last row; extra blank records contain one empty cell and must match the header width. Error row numbers count CSV records, including the header, rather than physical lines inside quotes. New files reset transforms and selected columns; separator changes reset selected columns.</p>
     </details>
   </form>

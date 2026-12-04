@@ -42,6 +42,17 @@ import type { IconName } from '../components/Icon'
 export const CATEGORIES = ['Data', 'Text', 'Generators', 'Converters', 'Time', 'Files', 'Images', 'Native PDF (server)'] as const
 export type Category = typeof CATEGORIES[number]
 
+export const CATEGORY_ROUTES: Record<Category, string> = {
+  Data: 'category/data',
+  Text: 'category/text',
+  Generators: 'category/generators',
+  Converters: 'category/converters',
+  Time: 'category/time',
+  Files: 'category/files',
+  Images: 'category/images',
+  'Native PDF (server)': 'category/native-pdf',
+}
+
 export const CATEGORY_META: Record<Category, { label: string; icon: IconName; tone: 'primary' | 'secondary' | 'tertiary'; blurb: string }> = {
   Data: { label: 'Data & formats', icon: 'data_object', tone: 'primary', blurb: 'Format, inspect, and compare structured text, encode values, generate HMACs, and prepare SQL or CSV.' },
   Text: { label: 'Text', icon: 'text_fields', tone: 'primary', blurb: 'Count, transform, clean up, compare, and test patterns against text.' },
@@ -83,7 +94,7 @@ export const TEXT_TOOLS = [
   { id: 'sql-insert', name: 'SQL INSERT generator', glyph: 'SQL', category: 'Data', description: 'Generate a complete SQLite INSERT from pasted CSV, TSV, or flat JSON objects. No database connection.', action: 'Generate INSERT', hasInput: true, inputHint: 'Up to 100,000 input/output UTF-16 code units; 1,000 data rows, 100 columns, 20,000 cells. Names: 256; text cells: 16,384 code units. JSON: 20,000 nodes, two container levels.' },
   { id: 'regex-escape', name: 'Regex literal escape', glyph: '\\.', category: 'Data', description: 'Escape text for an ECMAScript literal pattern with RegExp.escape semantics, without compiling or testing regexes.', action: 'Escape regex literal', hasInput: true, inputHint: 'Up to 100,000 input and 500,000 escaped output UTF-16 code units. No truncation.' },
   { id: 'counts', name: 'Text counts', glyph: '123', category: 'Text', description: 'Count words, Unicode characters, UTF-8 bytes, and lines in your text.', action: 'Count text', hasInput: true },
-  { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or turn a phrase into a camelCase, snake_case, or kebab-case name.', action: 'Convert case', hasInput: true },
+  { id: 'case', name: 'Case converter', glyph: 'Aa', category: 'Text', description: 'Change letter case or make camelCase, snake_case, kebab-case, CONSTANT_CASE, dot.case, PascalCase, or path/case text.', action: 'Convert case', hasInput: true },
   { id: 'cleanup', name: 'Text cleanup', glyph: '//', category: 'Text', description: 'Tidy a list or a block of text. Choose exactly what to change.', action: 'Clean up text', hasInput: true },
   { id: 'uuid', name: 'UUID generator', glyph: 'ID', category: 'Generators', description: 'Generate random UUIDv4 or timestamp-based UUIDv7 (RFC 9562) with browser cryptography.', action: 'Generate UUIDs', hasInput: false },
   { id: 'password', name: 'Password generator', glyph: '**', category: 'Generators', description: 'Generate random passwords with the length and character groups you choose.', action: 'Generate passwords', hasInput: false },
@@ -250,6 +261,17 @@ export const TOOL_FORMATS: Record<ToolId, readonly string[]> = {
 
 export const FEATURED_TOOL_IDS: readonly ToolId[] = ['json', 'csv', 'diff']
 export const QUICK_LAUNCH_TOOL_IDS: readonly ToolId[] = ['jwt', 'base64', 'regex', 'timestamp']
+
+export const CATEGORY_FEATURED_TOOL_IDS: Record<Category, readonly ToolId[]> = {
+  Data: ['json', 'csv', 'base64'],
+  Text: ['diff', 'cleanup', 'regex'],
+  Generators: ['uuid', 'password', 'qr'],
+  Converters: ['units'],
+  Time: ['timestamp'],
+  Files: ['file-inspector', 'file-checksum', 'zip-create'],
+  Images: ['image-resize', 'image-convert', 'image-crop'],
+  'Native PDF (server)': ['pdf-merge', 'pdf-extract', 'pdf-reorder'],
+}
 
 export function isToolId(value: unknown): value is ToolId {
   return typeof value === 'string' && TOOLS.some((tool) => tool.id === value)

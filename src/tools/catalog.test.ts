@@ -21,6 +21,35 @@ describe('tool directory contracts', () => {
 })
 
 describe('browser tool result contracts', () => {
+  it('keeps lowercase as the case converter default and returns plain text', async () => {
+    const result = await runTool('case', '<B>HTTPServer</B>', DEFAULT_SETTINGS)
+    expect(result.text).toBe('<b>httpserver</b>')
+    expect(result.download).toBeUndefined()
+  })
+
+  it.each([
+    ['constant', 'A', '_TAIL_Z'],
+    ['dot', 'a', '.tail.z'],
+    ['pascal', 'a', 'TailZ'],
+    ['path', 'a', '/tail/z'],
+  ] as const)('returns the complete %s result at the UTF-16 input limit and rejects the first excess unit', async (mode, letter, suffix) => {
+    const prefixLength = INPUT_LIMIT - 8
+    const input = 'a'.repeat(prefixLength) + '\u{1f34a} TailZ'
+    const settings: ToolSettings = { ...DEFAULT_SETTINGS, case: { mode } }
+    const result = await runTool('case', input, settings)
+    const prefix = mode === 'pascal' ? `A${'a'.repeat(prefixLength - 1)}` : letter.repeat(prefixLength)
+    expect(result.text).toBe(prefix + suffix)
+    expect(result.download).toBeUndefined()
+    await expect(runTool('case', input + 'a', settings)).rejects.toThrow('2,000,000 UTF-16 code units')
+  })
+
+  it('keeps the complete expanding Unicode result in constant case', async () => {
+    const result = await runTool('case', '\u0390'.repeat(INPUT_LIMIT), {
+      ...DEFAULT_SETTINGS, case: { mode: 'constant' },
+    })
+    expect(result.text).toBe('\u0399\u0308\u0301'.repeat(INPUT_LIMIT))
+  })
+
   it('inspects the literal IDN hostname example as downloadable JSON without URLs or DNS', async () => {
     const result = await runTool('idn', toolExample('idn', DEFAULT_SETTINGS), DEFAULT_SETTINGS)
     expect(JSON.parse(result.text)).toMatchObject({
