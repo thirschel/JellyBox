@@ -81,7 +81,7 @@ function classifyCsv(text: string): PasteDecision | undefined {
   let fields = 1
   let expected = 0
   let records = 0
-  let recordStart = 0
+  let recordStart = text.startsWith('\uFEFF') ? 1 : 0
   let separator = false
   let ragged = ''
 
@@ -95,7 +95,7 @@ function classifyCsv(text: string): PasteDecision | undefined {
   }
 
   // Count fields without retaining cell values or imposing file-header rules.
-  for (let index = 0; index < text.length; index += 1) {
+  for (let index = recordStart; index < text.length; index += 1) {
     const character = text[index]
     if (state === 'quoted') {
       if (character === '"') {

@@ -125,7 +125,7 @@ describe('comma-separated logical records', () => {
   )
 
   it.each([
-    'name,age\nAda,37', 'name,age\r\nAda,37\r\n', 'name,age\rAda,37\r',
+    'name,age\nAda,37', 'name,age\r\nAda,37\r\n', 'name,age\rAda,37\r', '\uFEFF"name",age\r\nAda,37',
     '"name, alias","age""years"\r\n"Ada\r\nLovelace",37\r\n', 'a,b,\nc,d,\n', ',\n,',
   ])('opens CSV for at least two equally wide logical records: %j', (input) => {
     expect(classifyPaste(input)).toEqual({ kind: 'open', tool: 'csv' })
