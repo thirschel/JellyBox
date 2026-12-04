@@ -1,0 +1,70 @@
+@layer components {
+  .settings { max-width: 1000px; margin-inline: auto; }
+  .settings-heading { padding-block: var(--space-sm) var(--space-xl); }
+  .settings-heading h1 { font-size: var(--text-display-lg); line-height: var(--leading-display-lg); letter-spacing: var(--tracking-display-lg); font-weight: var(--weight-display-lg); }
+  .settings-heading p { max-width: 70ch; margin-top: var(--space-sm); color: var(--muted); }
+  .settings-section { padding-block: var(--space-lg); border-top: 1px solid var(--border); }
+  .settings-section h2, .settings-confirmation h2 { font-size: var(--text-headline-md); line-height: var(--leading-headline-md); font-weight: var(--weight-headline-md); }
+  .settings-section h2 { margin-bottom: var(--space-lg); }
+  .settings-section h3 { font-size: var(--text-body-md); font-weight: 600; }
+  .settings-row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xl); }
+  .settings-copy { max-width: 65ch; }
+  .settings-copy p, .settings-privacy p { margin-top: var(--space-xs); color: var(--muted); }
+  .settings-copy p + p { margin-top: var(--space-sm); }
+  .settings-row > .button { flex-shrink: 0; }
+  .theme-options { display: flex; flex-shrink: 0; gap: var(--space-sm); }
+  .theme-option { position: relative; display: grid; width: 90px; gap: var(--space-sm); padding: var(--space-sm); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+  .theme-option:hover { background: var(--subtle); }
+  .theme-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+  .theme-option:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+  .theme-option input, .settings-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .theme-option-label { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--text-body-sm); }
+  .theme-preview { height: 38px; display: flex; overflow: hidden; border: 1px solid var(--color-outline); border-radius: var(--radius-sm); }
+  .theme-preview span:first-child { width: 24%; border-right: 1px solid var(--color-outline); }
+  .theme-preview span:last-child { flex: 1; margin: 7px; border: 1px solid var(--color-outline); border-radius: 2px; }
+  .theme-preview-light { background: #f9f9fd; }
+  .theme-preview-light span:first-child { background: #ededf2; }
+  .theme-preview-light span:last-child { background: #ffffff; }
+  .theme-preview-dark { background: #111316; }
+  .theme-preview-dark span:first-child { background: #1a1c1f; }
+  .theme-preview-dark span:last-child { background: #2f3034; }
+  .theme-preview-system { background: linear-gradient(90deg, #f9f9fd 50%, #111316 50%); }
+  .settings-toggle { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; cursor: pointer; }
+  .settings-toggle input { appearance: none; position: relative; flex-shrink: 0; width: 38px; height: 24px; margin: 0; border: 1px solid var(--color-outline); border-radius: var(--radius-full); background: var(--color-surface-container-high); cursor: pointer; }
+  .settings-toggle input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: var(--radius-full); background: var(--color-on-surface-variant); transition: transform var(--duration-state) var(--ease-state); }
+  .settings-toggle input:checked { background: var(--color-primary); border-color: var(--color-primary); }
+  .settings-toggle input:checked::before { transform: translateX(14px); background: var(--color-on-primary); }
+  .settings-toggle input:disabled { opacity: .48; cursor: not-allowed; }
+  .settings-toggle span { min-width: 3ch; }
+  .settings-hint { max-width: 75ch; margin-top: var(--space-md); color: var(--muted); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); }
+  .settings-list-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-lg); margin-bottom: var(--space-sm); }
+  .settings-list-heading p { margin-right: auto; color: var(--muted); font-size: var(--text-body-sm); }
+  .saved-file-list { margin: 0; padding: 0; list-style: none; }
+  .saved-file { display: flex; align-items: center; gap: var(--space-md); padding-block: var(--space-md); border-top: 1px solid var(--border); }
+  .saved-file > svg { color: var(--muted); }
+  .saved-file-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .saved-file-copy strong { font-weight: 500; }
+  .saved-file-copy p { margin-top: var(--space-xs); color: var(--muted); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); }
+  .settings-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+  .settings-danger { color: var(--error); border-color: var(--error); }
+  .settings-empty { display: grid; justify-items: center; gap: var(--space-sm); padding: var(--space-lg); background: var(--sidebar); border-radius: var(--radius); text-align: center; }
+  .settings-empty > svg, .settings-empty > span { color: var(--muted); }
+  .settings-empty > span { font-size: var(--text-body-sm); }
+  .settings-confirmation { margin-bottom: var(--space-lg); padding: var(--space-lg); border: 1px solid var(--error); border-radius: var(--radius); }
+  .settings-confirmation p { max-width: 75ch; margin-block: var(--space-sm) var(--space-md); }
+  .settings-feedback { margin-block: var(--space-md); color: var(--muted); }
+  .settings-privacy { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xl); }
+}
+
+@layer responsive {
+  @media (max-width: 760px) {
+    .settings-row { flex-direction: column; gap: var(--space-md); }
+    .theme-options { width: 100%; max-width: 286px; }
+    .theme-option { flex: 1; width: auto; min-width: 0; }
+    .settings-privacy { grid-template-columns: 1fr; gap: var(--space-lg); }
+    .saved-file { flex-wrap: wrap; gap: var(--space-sm); }
+    .saved-file-copy { flex-basis: calc(100% - 32px); }
+    .saved-file .settings-actions { margin-left: 28px; }
+    .settings-heading h1 { font-size: var(--text-display-lg-mobile); line-height: var(--leading-display-lg-mobile); }
+  }
+}

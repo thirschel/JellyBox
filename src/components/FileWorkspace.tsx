@@ -9,6 +9,7 @@ import type { ShaAlgorithm } from '../tools/generate'
 import { FileIntake } from './FileIntake'
 import { Icon } from './Icon'
 import { ResultPanel } from './ResultPanel'
+import { FileRetentionNote, useSavedFiles } from '../saved-files/SavedFilesProvider'
 
 function stageLabel(state: FileProcessingState): string {
   if (state.status !== 'running') return ''
@@ -21,8 +22,9 @@ function stageLabel(state: FileProcessingState): string {
   }
 }
 
-export function FileWorkspace({ tool }: { tool: FileTool }) {
-  const [file, setFile] = useState<File | null>(null)
+export function FileWorkspace({ tool, initialFile }: { tool: FileTool; initialFile?: File }) {
+  const [file, setFile] = useState<File | null>(initialFile ?? null)
+  const savedFiles = useSavedFiles()
   const [algorithm, setAlgorithm] = useState<ShaAlgorithm>('SHA-256')
   const [selectionError, setSelectionError] = useState('')
   const { state, run, cancel, reset } = useFileWorker()
@@ -50,7 +52,9 @@ export function FileWorkspace({ tool }: { tool: FileTool }) {
   function select(files: readonly File[] | FileList) {
     clear()
     try {
-      setFile(validateFileSelection(files))
+      const next = validateFileSelection(files)
+      setFile(next)
+      savedFiles?.remember(tool.id, [next])
     } catch (failure) {
       setSelectionError(failure instanceof Error ? failure.message : 'The browser could not select this file. Use Open file in a current browser.')
     }
@@ -95,7 +99,7 @@ export function FileWorkspace({ tool }: { tool: FileTool }) {
         </div>
         <FileIntake file={file} invalid={Boolean(selectionError)} select={select} reject={reject} />
         <div className="editor-footer">
-          <span className="input-length">Memory only. No upload.</span>
+          <FileRetentionNote />
           {busy && <button className="button" type="button" onClick={cancel}>Cancel</button>}
           <button className="button primary" type="submit" disabled={!file || busy || Boolean(capabilityError)}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
         </div>

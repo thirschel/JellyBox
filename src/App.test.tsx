@@ -121,7 +121,7 @@ describe('shell navigation', () => {
     const user = userEvent.setup()
     window.history.replaceState(null, '', '/#json')
     render(<App />)
-    for (const name of ['Recent', 'Air-Gap Audit', 'Shortcuts', 'Settings']) {
+    for (const name of ['Recent', 'Air-Gap Audit', 'Shortcuts']) {
       const placeholder = screen.getByRole('button', { name: `${name} (coming soon)` }) as HTMLButtonElement
       expect(placeholder.disabled).toBe(true)
       expect(within(placeholder).getByText('Soon')).toBeTruthy()

@@ -9,6 +9,7 @@ import { DEFAULT_CSV_SETTINGS, MAX_CSV_CELL_UNITS } from './model'
 import type { CsvAction, CsvSettings } from './model'
 import { csvCapabilityError, useCsvWorker } from './useCsvWorker'
 import type { CsvProcessingState } from './useCsvWorker'
+import { FileRetentionNote, useSavedFiles } from '../saved-files/SavedFilesProvider'
 
 function stageLabel(state: CsvProcessingState): string {
   if (state.status !== 'running') return ''
@@ -23,6 +24,7 @@ function stageLabel(state: CsvProcessingState): string {
 
 export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile?: File }) {
   const [file, setFile] = useState<File | null>(initialFile ?? null)
+  const savedFiles = useSavedFiles()
   const [settings, setSettings] = useState<CsvSettings>(DEFAULT_CSV_SETTINGS)
   const [headers, setHeaders] = useState<string[]>([])
   const [selectionError, setSelectionError] = useState('')
@@ -83,7 +85,9 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
   function select(files: readonly File[] | FileList) {
     clear()
     try {
-      setFile(validateFileSelection(files))
+      const next = validateFileSelection(files)
+      setFile(next)
+      savedFiles?.remember(tool.id, [next])
     } catch (failure) {
       setSelectionError(failure instanceof Error ? failure.message : 'Choose one local CSV or TSV file in a current browser.')
     }
@@ -138,7 +142,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
           accept=".csv,.tsv,text/csv,text/tab-separated-values"
           typeHint="UTF-8 CSV or TSV with a header row; no folders. The selected separator controls parsing, not the filename." />
         <div className="editor-footer">
-          <span className="input-length">Memory only. No upload.</span>
+          <FileRetentionNote />
           {busy && <button className="button" type="button" onClick={() => { pendingExport.current = null; cancel() }}>Cancel</button>}
           <button className="button primary" type="submit" disabled={!file || busy || Boolean(capabilityError)}>{busy ? 'Working...' : tool.action}<Icon name="arrow" /></button>
         </div>

@@ -64,7 +64,7 @@ export function FileIntake({ file, invalid, select, reject, accept, typeHint = '
     {file ? <dl className="file-details">
       <div><dt>Filename</dt><dd><bdi>{file.name || '(unnamed file)'}</bdi></dd></div>
       <div><dt>Size</dt><dd>{file.size.toLocaleString()} bytes</dd></div>
-    </dl> : <p>No file selected. Your file stays in this tab.</p>}
+    </dl> : <p>No file selected. Choose a file to begin.</p>}
     <button className="button" type="button" onClick={() => inputRef.current?.click()}>{file ? 'Choose another file' : 'Open file'}</button>
     <input
       ref={inputRef}

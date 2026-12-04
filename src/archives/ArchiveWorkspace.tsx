@@ -10,6 +10,7 @@ import { MAX_ZIP_BYTES, ZIP_PAGE_SIZE, validateArchiveFiles } from './model'
 import type { ArchiveEntry, ArchiveListing } from './model'
 import { archiveCapabilityError, useArchiveWorker } from './useArchiveWorker'
 import type { ArchiveProcessingState } from './useArchiveWorker'
+import { FileRetentionNote, useSavedFiles } from '../saved-files/SavedFilesProvider'
 
 function stageLabel(state: ArchiveProcessingState): string {
   if (state.status !== 'running') return ''
@@ -23,10 +24,11 @@ function stageLabel(state: ArchiveProcessingState): string {
   }
 }
 
-export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
+export function ArchiveWorkspace({ tool, initialFile }: { tool: ArchiveTool; initialFile?: File }) {
   const creating = tool.id === 'zip-create'
-  const [files, setFiles] = useState<File[]>([])
-  const [file, setFile] = useState<File | null>(null)
+  const [files, setFiles] = useState<File[]>(creating && initialFile ? [initialFile] : [])
+  const [file, setFile] = useState<File | null>(!creating && initialFile ? initialFile : null)
+  const savedFiles = useSavedFiles()
   const [listing, setListing] = useState<ArchiveListing | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
   const [selectionError, setSelectionError] = useState('')
@@ -100,8 +102,15 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
   function select(selection: readonly File[] | FileList) {
     clear()
     try {
-      if (creating) setFiles(validateArchiveFiles(selection))
-      else setFile(validateFileSelection(selection))
+      if (creating) {
+        const next = validateArchiveFiles(selection)
+        setFiles(next)
+        savedFiles?.remember(tool.id, next)
+      } else {
+        const next = validateFileSelection(selection)
+        setFile(next)
+        savedFiles?.remember(tool.id, [next])
+      }
     } catch (failure) {
       setSelectionError(failure instanceof Error ? failure.message : 'Choose local files again in a current browser.')
     }
@@ -152,7 +161,7 @@ export function ArchiveWorkspace({ tool }: { tool: ArchiveTool }) {
           : <FileIntake file={file} invalid={Boolean(selectionError)} select={select} reject={reject} accept=".zip,application/zip"
             typeHint="One unencrypted, single-disk ZIP; stored or DEFLATE only. ZIP bytes and metadata, not the name or MIME hint, determine support." />}
         <div className="editor-footer">
-          <span className="input-length">Memory only. No upload.</span>
+          <FileRetentionNote />
           {busy && <button className="button" type="button" onClick={() => {
             revision.current += 1
             pending.current = null

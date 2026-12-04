@@ -96,7 +96,7 @@ describe('Punycode / IDN inspector workspace', () => {
     expect(parse).not.toHaveBeenCalled()
     expect(window.location.hash).toBe('#idn')
     expect(window.history.state).toBeNull()
-    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'light', favorites: [] })
+    expect(JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) ?? '{}')).toEqual({ theme: 'system', favorites: [] })
     expect(window.sessionStorage.length).toBe(0)
     await user.click(screen.getByRole('link', { name: 'JSON' }))
     await screen.findByRole('heading', { name: 'JSON', level: 1 })

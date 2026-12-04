@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CATEGORIES, CATEGORY_META, TOOL_FORMATS, TOOL_ICONS, TOOLS } from './tools/catalog'
 import type { Category, ToolId } from './tools/catalog'
-import { loadPreferences, savePreferences } from './preferences'
+import { loadPreferences, PREFERENCES_KEY, savePreferences } from './preferences'
 import { Icon } from './components/Icon'
 import { BrandMark } from './components/BrandMark'
 import { HomeScreen } from './components/HomeScreen'
@@ -21,26 +21,39 @@ import { WorkspaceNavigationProvider } from './navigation'
 import { NativePdfWorkspace } from './native-pdf/NativePdfWorkspace'
 import { isNativePdfTool, NATIVE_PDF_TOOLS } from './native-pdf/catalog'
 import type { NativeCleanupNotice } from './native-pdf/useNativePdfJob'
+import { SettingsScreen } from './components/SettingsScreen'
+import { SavedFilesProvider, useSavedFiles } from './saved-files/SavedFilesProvider'
+import { useTheme } from './useTheme'
+import type { Preferences } from './preferences'
 
 function activeRoute() {
   const id = window.location.hash.slice(1)
   return {
     home: id === '' || id === 'home',
+    settings: id === 'settings',
     tool: TOOLS.find((tool) => tool.id === id) ?? null,
   }
 }
 
 export default function App() {
-  const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff }>(activeRoute)
+  return <SavedFilesProvider><AppShell /></SavedFilesProvider>
+}
+
+function AppShell() {
+  const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff; file?: File }>(activeRoute)
   const pendingPaste = useRef<PasteHandoff | null>(null)
-  const { home: isHome, tool } = route
+  const pendingFile = useRef<{ tool: ToolId; file: File } | null>(null)
+  const { home: isHome, settings: isSettings, tool } = route
   const [query, setQuery] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [expandedSuites, setExpandedSuites] = useState<readonly Category[]>(() => tool ? [tool.category] : [])
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [initialPreferences] = useState(loadPreferences)
   const [preferences, setPreferences] = useState(initialPreferences.preferences)
+  const resolvedTheme = useTheme(preferences.theme)
+  const savedFiles = useSavedFiles()
   const [storageNotice, setStorageNotice] = useState(initialPreferences.notice)
+  const [preferenceBytes, setPreferenceBytes] = useState<number | null>(null)
   const [nativeCleanup, setNativeCleanup] = useState<{ items: NativeCleanupNotice[]; olderUnconfirmed: boolean }>({ items: [], olderUnconfirmed: false })
   const searchRef = useRef<HTMLInputElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -59,7 +72,7 @@ export default function App() {
 
   // The keyed workspace owns its input after mounting; keep no shell copy for Back or Clear.
   useEffect(() => {
-    if (route.paste) setRoute((current) => current === route ? { home: route.home, tool: route.tool } : current)
+    if (route.paste || route.file) setRoute((current) => current === route ? { home: route.home, settings: route.settings, tool: route.tool } : current)
   }, [route])
 
   useEffect(() => {
@@ -67,14 +80,19 @@ export default function App() {
   }, [route.tool, normalizedQuery, favoritesOnly])
 
   useEffect(() => {
-    document.documentElement.dataset.theme = preferences.theme
     const notice = savePreferences(preferences)
-    if (notice) setStorageNotice(notice)
-  }, [preferences])
+    setStorageNotice(notice || (preferences === initialPreferences.preferences ? initialPreferences.notice : ''))
+    try {
+      const saved = window.localStorage.getItem(PREFERENCES_KEY)
+      setPreferenceBytes(saved ? (PREFERENCES_KEY.length + saved.length) * 2 : 0)
+    } catch {
+      setPreferenceBytes(null)
+    }
+  }, [preferences, initialPreferences])
 
   useEffect(() => {
-    document.title = isHome ? 'Home | Jellybox' : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
-  }, [isHome, tool])
+    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
+  }, [isHome, isSettings, tool])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -102,6 +120,14 @@ export default function App() {
     window.location.hash = paste.tool
   }
 
+  function resetPreferences() {
+    const defaults: Preferences = { theme: 'system', favorites: [] }
+    const notice = savePreferences(defaults)
+    setPreferences(defaults)
+    setStorageNotice(notice)
+    if (notice) throw new Error(`Preferences could not be reset in browser storage. ${notice}`)
+  }
+
   const visibleTools = TOOLS.filter((item) =>
     (!favoritesOnly || preferences.favorites.includes(item.id))
     && `${item.name} ${item.description} ${item.category} ${CATEGORY_META[item.category].label}`.toLowerCase().includes(normalizedQuery))
@@ -109,15 +135,18 @@ export default function App() {
   const nativeTool = tool && isNativePdfTool(tool)
   const cleanupUnconfirmed = nativeCleanup.olderUnconfirmed || nativeCleanup.items.some((item) => item.state === 'unconfirmed')
   const suiteCount = tool ? TOOLS.filter((item) => item.category === tool.category).length : TOOLS.length
-  const breadcrumb = `${tool ? CATEGORY_META[tool.category].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
+  const breadcrumb = isSettings ? 'Settings' : `${tool ? CATEGORY_META[tool.category].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
 
   return (
     <WorkspaceNavigationProvider onNavigate={() => {
       const next = activeRoute()
       const paste = pendingPaste.current
+      const file = pendingFile.current
       pendingPaste.current = null
-      setRoute((current) => paste && paste.tool === next.tool?.id ? { ...next, paste }
-        : current.home === next.home && current.tool === next.tool ? current : next)
+      pendingFile.current = null
+      setRoute((current) => file && file.tool === next.tool?.id ? { ...next, file: file.file }
+        : paste && paste.tool === next.tool?.id ? { ...next, paste }
+          : current.home === next.home && current.settings === next.settings && current.tool === next.tool ? current : next)
       setNavigationOpen(false)
       window.cancelAnimationFrame(focusFrame.current)
       focusFrame.current = window.requestAnimationFrame(() => headingRef.current?.focus())
@@ -179,12 +208,12 @@ export default function App() {
             </div>}
           </nav>
           <footer className="sidebar-footer">
-            <div className="sidebar-utilities" role="group" aria-label="Coming soon">
+            <div className="sidebar-utilities" role="group" aria-label="Utilities">
               <button className="rail-item" type="button" disabled aria-label="Air-Gap Audit (coming soon)"><span className="rail-item-label"><Icon name="shield_lock" />Air-Gap Audit</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
               <button className="rail-item" type="button" disabled aria-label="Shortcuts (coming soon)"><span className="rail-item-label"><Icon name="keyboard" />Shortcuts</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
-              <button className="rail-item" type="button" disabled aria-label="Settings (coming soon)"><span className="rail-item-label"><Icon name="tune" />Settings</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
+              <a className="rail-item" data-workspace-navigation href="#settings" aria-current={isSettings ? 'page' : undefined}><span className="rail-item-label"><Icon name="tune" />Settings</span></a>
             </div>
-            <p className="sidebar-privacy">Browser tools keep inputs in this tab. The {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.</p>
+            <p className="sidebar-privacy">Browser tools process inputs locally. File copies are optional in Settings. The {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.</p>
           </footer>
         </div>
       </aside>
@@ -196,13 +225,14 @@ export default function App() {
             <span className="topbar-breadcrumb mono-label">{breadcrumb}</span>
           </div>
           <div className="topbar-actions">
-            <span className="status-chip shell-status" title={nativeTool ? 'Native PDF files upload to this Jellybox server only after fresh consent and the labelled server action.' : 'Browser tools keep inputs in this tab without uploading or saving them.'}><Icon name={nativeTool ? 'upload_file' : 'verified_user'} size={16} /><span>{nativeTool ? 'Processed on this server' : 'Browser · Local only'}</span></span>
-            <button className="icon-button theme-button" type="button" onClick={() => setPreferences((previous) => ({ ...previous, theme: previous.theme === 'light' ? 'dark' : 'light' }))} aria-label={`Switch to ${preferences.theme === 'light' ? 'dark' : 'light'} theme`}><Icon name={preferences.theme === 'light' ? 'dark_mode' : 'light_mode'} /></button>
+            <span className="status-chip shell-status" title={nativeTool ? 'Native PDF files upload to this Jellybox server only after fresh consent and the labelled server action.' : 'Browser tools process inputs locally without uploading them. Optional file copies are managed in Settings.'}><Icon name={nativeTool ? 'upload_file' : 'verified_user'} size={16} /><span>{nativeTool ? 'Processed on this server' : 'Browser · Local only'}</span></span>
+            <button className="icon-button theme-button" type="button" onClick={() => setPreferences((previous) => ({ ...previous, theme: resolvedTheme === 'light' ? 'dark' : 'light' }))} aria-label={`Switch to ${resolvedTheme === 'light' ? 'dark' : 'light'} theme`}><Icon name={resolvedTheme === 'light' ? 'dark_mode' : 'light_mode'} /></button>
           </div>
         </header>
 
         <main className="main-content" id="main-content" tabIndex={-1}>
           {storageNotice && <p className="preference-notice" role="status">{storageNotice}</p>}
+          {!isSettings && savedFiles?.notice && <p className="preference-notice" role="alert">{savedFiles.notice} <a data-workspace-navigation href="#settings">Manage saved files</a></p>}
           {(nativeCleanup.items.length > 0 || nativeCleanup.olderUnconfirmed) && <section className="native-cleanup-notice" role={cleanupUnconfirmed ? 'alert' : 'status'} aria-label="Native PDF cleanup">
             <strong>{cleanupUnconfirmed ? 'Native PDF cleanup unconfirmed' : 'Native PDF cleanup pending'}</strong>
             <p>Cleanup is separate from stopping this tab&apos;s requests. Do not assume temporary server files were deleted until the server confirms cleanup. Expiry / server cleanup is a fallback; deletion is not secure erasure.</p>
@@ -214,7 +244,12 @@ export default function App() {
             {nativeCleanup.olderUnconfirmed && <p>Earlier PDF cleanup also remains unconfirmed. <button className="text-button" type="button" onClick={() => setNativeCleanup((previous) => ({ ...previous, olderUnconfirmed: false }))}>Dismiss earlier notices</button></p>}
           </section>}
 
-          {isHome ? <HomeScreen favorites={preferences.favorites} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste} headingRef={headingRef} /> : tool ? <div className="workspace">
+          {isSettings ? <SettingsScreen preferences={preferences} preferenceBytes={preferenceBytes} onTheme={(theme) => setPreferences((previous) => ({ ...previous, theme }))}
+            onReset={resetPreferences} headingRef={headingRef} onOpenFile={(id, file) => {
+              pendingFile.current = { tool: id, file }
+              window.location.hash = id
+            }} />
+            : isHome ? <HomeScreen favorites={preferences.favorites} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste} headingRef={headingRef} /> : tool ? <div className="workspace">
             <header className="workspace-heading">
               <div className="workspace-heading-top">
                 <span className="badge workspace-suite">{CATEGORY_META[tool.category].label}</span>
@@ -228,20 +263,20 @@ export default function App() {
               </div>
             </header>
             {isNativePdfTool(tool) ? <NativePdfWorkspace tool={tool} reportCleanup={reportNativeCleanup} key={tool.id} />
-              : isFileTool(tool) ? <FileWorkspace tool={tool} key={tool.id} />
-              : isImageTool(tool) ? <ImageWorkspace tool={tool} key={tool.id} />
-                : isCsvTool(tool) ? <CsvWorkspace tool={tool} initialFile={route.paste?.tool === 'csv' ? route.paste.file : undefined} key={tool.id} />
+              : isFileTool(tool) ? <FileWorkspace tool={tool} initialFile={route.file} key={tool.id} />
+              : isImageTool(tool) ? <ImageWorkspace tool={tool} initialFile={route.file} key={tool.id} />
+                : isCsvTool(tool) ? <CsvWorkspace tool={tool} initialFile={route.file ?? (route.paste?.tool === 'csv' ? route.paste.file : undefined)} key={tool.id} />
                   : isTextLabTool(tool) ? <TextLabWorkspace tool={tool} key={tool.id} />
-                    : isArchiveTool(tool) ? <ArchiveWorkspace tool={tool} key={tool.id} />
+                    : isArchiveTool(tool) ? <ArchiveWorkspace tool={tool} initialFile={route.file} key={tool.id} />
                       : <ToolWorkspace tool={tool} key={tool.id} initialPaste={route.paste?.tool === tool.id ? route.paste : undefined}
                         onOpenCsvAlternative={(text) => openPaste({ tool: 'json-csv', text })} />}
             <footer className="workspace-footer">
               <Icon name="shield" />
               <p>{nativeTool
-                ? 'This native PDF workspace uploads only after fresh consent and its labelled server action. The action capability stays in tab memory, never in URLs or browser storage. Leaving requests server cleanup; unconfirmed cleanup stays visible above. Only theme and favorites use browser storage.'
-                : 'This browser tool keeps content in this tab’s memory. It does not upload or save it. Native PDF tools are separately labelled server-processing workspaces. Only theme and favorites use browser storage. Switching tools clears your input and result.'}</p>
+                ? 'This native PDF workspace uploads only after fresh consent and its labelled server action. Its files and action capability are never saved in browser storage. Leaving requests server cleanup; unconfirmed cleanup stays visible above. Saved browser-tool files are managed separately in Settings.'
+                : 'This browser tool processes content in this tab without uploading it. Text inputs and generated outputs are not saved. Original file inputs are saved only if automatic saving is on in Settings. Switching tools clears the workspace, but saved copies remain until deleted or removed by retention limits or browser cleanup.'}</p>
             </footer>
-          </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} tools. Browser tools keep inputs in this tab; the {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent. Choose a tool or return to Home.</p><div className="not-found-actions"><a className="button primary" data-workspace-navigation href="#home"><Icon name="home" />Back to Home</a><a className="button" data-workspace-navigation href="#json">Open JSON workspace<Icon name="arrow_forward" /></a></div></div>}
+          </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} tools. Browser tools process inputs locally; the {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent. Choose a tool or return to Home.</p><div className="not-found-actions"><a className="button primary" data-workspace-navigation href="#home"><Icon name="home" />Back to Home</a><a className="button" data-workspace-navigation href="#json">Open JSON workspace<Icon name="arrow_forward" /></a></div></div>}
         </main>
       </div>
     </div>
