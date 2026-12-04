@@ -9,6 +9,8 @@ import App from '../App'
 import { PREFERENCES_KEY } from '../preferences'
 import { WorkspaceNavigationProvider } from '../navigation'
 import { NativePdfWorkspace } from './NativePdfWorkspace'
+import * as nativeWorkspace from './NativePdfWorkspace'
+import type { NativeCleanupNotice } from './useNativePdfJob'
 import { NATIVE_PDF_TOOLS } from './catalog'
 
 const nativeFetch = vi.fn<typeof fetch>()
@@ -192,6 +194,7 @@ describe('consented native PDF workspaces', () => {
     expect(nativeFetch).not.toHaveBeenCalled()
     process()
     await ready()
+    expect(screen.queryByText(/not uploaded/i)).toBeNull()
     expect(descriptors).toEqual([{ operation: 'merge', inputs: [{ bytes: third.size }, { bytes: second.size }] }])
     expect(requests('PUT').map(([, init]) => init?.body)).toEqual([third, second])
     expect(requests('GET', '/result')).toHaveLength(0)
@@ -466,6 +469,74 @@ describe('consented native PDF workspaces', () => {
     expect(requests('PUT')).toHaveLength(0)
     expect(requests('GET', '/result')).toHaveLength(0)
     await waitFor(() => expect(requests('DELETE')).toHaveLength(1))
+  })
+
+  it.each([false, true])('keeps failed-create cleanup uncertainty visible after leaving (late rejection: %s)', async (late) => {
+    const user = userEvent.setup()
+    installServer()
+    const response = deferred<Response>()
+    nativeFetch.mockImplementationOnce(() => response.promise)
+    open('extract', true)
+    choose()
+    pages()
+    process()
+    await waitFor(() => expect(requests('POST', '/jobs')).toHaveLength(1))
+    if (late) {
+      await user.click(within(screen.getByRole('navigation', { name: 'Tool suites' })).getByRole('button', { name: 'Data & formats' }))
+      await user.click(screen.getByRole('link', { name: 'JSON' }))
+      await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    }
+    await act(async () => {
+      response.resolve(json({ error: { code: 'cleanup_failed', message: 'Synthetic unconfirmed rollback.' } }, 503))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    if (!late) {
+      await waitFor(() => expect(screen.getByRole('alert', { name: 'Native PDF cleanup' })).toBeTruthy())
+      await user.click(within(screen.getByRole('navigation', { name: 'Tool suites' })).getByRole('button', { name: 'Data & formats' }))
+      await user.click(screen.getByRole('link', { name: 'JSON' }))
+      await screen.findByRole('heading', { name: 'JSON', level: 1 })
+    }
+    expect(screen.getByRole('alert', { name: 'Native PDF cleanup' }).textContent).toMatch(/unconfirmed/i)
+    expect(requests('PUT')).toHaveLength(0)
+    expect(requests('DELETE')).toHaveLength(0)
+  })
+
+  it('does not submit another processing attempt while a consented result download is pending', async () => {
+    installServer()
+    const fallback = nativeFetch.getMockImplementation()!
+    const response = deferred<Response>()
+    nativeFetch.mockImplementation((url, init) => String(url).endsWith('/result') ? response.promise : fallback(url, init))
+    open()
+    choose()
+    pages()
+    process()
+    await ready()
+    fireEvent.click(consent())
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }))
+    await waitFor(() => expect(requests('GET', '/result')).toHaveLength(1))
+    const downloading = requests('GET', '/result')[0]![1]!.signal!
+    try {
+      fireEvent.submit(screen.getByRole('button', { name: 'Extract pages on server' }).closest('form')!)
+      expect(downloading.aborted).toBe(false)
+      expect(requests('POST', '/jobs')).toHaveLength(1)
+    } finally { await act(async () => response.resolve(pdfReply())) }
+  })
+
+  it.each(['pending', 'unconfirmed'] as const)('keeps bounded %s cleanup notices distinct when old entries are displaced', async (state) => {
+    let report!: (notice: NativeCleanupNotice) => void
+    vi.spyOn(nativeWorkspace, 'NativePdfWorkspace').mockImplementation((props) => {
+      report = props.reportCleanup
+      return <></>
+    })
+    open('merge', true)
+    await act(async () => {
+      for (let index = 0; index < 9; index += 1) report({ key: `overflow-${index}`, state })
+      for (let index = state === 'pending' ? 0 : 1; index < 9; index += 1) {
+        report({ key: `overflow-${index}`, state: 'confirmed' })
+      }
+    })
+    if (state === 'pending') expect(screen.queryByRole('alert', { name: 'Native PDF cleanup' })).toBeNull()
+    else expect(screen.getByRole('alert', { name: 'Native PDF cleanup' }).textContent).toMatch(/unconfirmed/i)
   })
 
   it('enforces the absolute local deadline even when creation has not answered', async () => {

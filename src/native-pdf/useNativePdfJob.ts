@@ -236,7 +236,7 @@ export function useNativePdfJob(reportCleanup: (notice: NativeCleanupNotice) => 
   }
 
   function start(descriptor: NativeJobDescriptor, files: readonly File[], renderedRevision: number) {
-    if (revision.current !== renderedRevision || active.current?.working) return
+    if (revision.current !== renderedRevision || active.current?.working || active.current?.download) return
     const snapshot = validateDescriptor(descriptor)
     if (snapshot.inputs.length !== files.length || snapshot.inputs.some((input, index) => input.bytes !== files[index]?.size)) {
       throw new PdfClientError('invalid_descriptor')

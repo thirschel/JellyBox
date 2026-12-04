@@ -49,7 +49,7 @@ export default function App() {
       const items = previous.items.filter((item) => item.key !== notice.key)
       if (notice.state !== 'confirmed') items.push(notice)
       const displaced = items.length > 8 ? items.shift() : undefined
-      return { items, olderUnconfirmed: previous.olderUnconfirmed || Boolean(displaced) }
+      return { items, olderUnconfirmed: previous.olderUnconfirmed || displaced?.state === 'unconfirmed' }
     })
   }, [])
 

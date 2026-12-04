@@ -567,6 +567,8 @@ Results remain untrusted. Jellybox offers them as PDF **attachments only**, unde
 
 The service reserves input plus the full output allowance before accepting bytes. It removes inputs after processing, removes failed partial output, and expires successful artifacts. Cancel, Clear, input/options changes, and navigation abort local work and attempt authenticated server cleanup. The service confirms deletion only after it confirms file removal. If a connection failure prevents confirmation, the UI says cleanup is unconfirmed and explains expiry; it does not claim deletion or secure erasure. A service restart invalidates jobs and cleans only recognized owned leftovers before admitting new work.
 
+Filesystem cleanup failures pause new processing. The service resumes queued, already-consented work only after **all** pending cleanup confirms, and restores the original cancellation/error status. Unconfirmed native-process reaping or a failed job-creation rollback keeps processing paused; investigate the failure and restart the container rather than assuming a retry removed its files.
+
 There are no PDF previews, batch ZIP exports, passwords, optimization, Office/media conversion, or generic native-command endpoints.
 
 ## Privacy and browser behavior
