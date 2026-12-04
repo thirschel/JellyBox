@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CATEGORIES, CATEGORY_META, TOOL_FORMATS, TOOL_ICONS, TOOLS } from './tools/catalog'
+import { CATEGORIES, CATEGORY_META, CATEGORY_ROUTES, TOOL_FORMATS, TOOL_ICONS, TOOLS } from './tools/catalog'
 import type { Category, ToolId } from './tools/catalog'
 import { loadPreferences, PREFERENCES_KEY, savePreferences } from './preferences'
 import { Icon } from './components/Icon'
@@ -34,6 +34,7 @@ function activeRoute() {
     home: id === '' || id === 'home',
     settings: id === 'settings',
     recent: id === 'recent',
+    category: CATEGORIES.find((category) => CATEGORY_ROUTES[category] === id) ?? null,
     tool: TOOLS.find((tool) => tool.id === id) ?? null,
   }
 }
@@ -46,10 +47,11 @@ function AppShell() {
   const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff; file?: File }>(activeRoute)
   const pendingPaste = useRef<PasteHandoff | null>(null)
   const pendingFile = useRef<{ tool: ToolId; file: File } | null>(null)
-  const { home: isHome, settings: isSettings, recent: isRecent, tool } = route
+  const { home: isHome, settings: isSettings, recent: isRecent, tool, category } = route
+  const activeCategory = category ?? tool?.category
   const [query, setQuery] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
-  const [expandedSuites, setExpandedSuites] = useState<readonly Category[]>(() => tool ? [tool.category] : [])
+  const [expandedSuites, setExpandedSuites] = useState<readonly Category[]>(() => activeCategory ? [activeCategory] : [])
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [initialPreferences] = useState(loadPreferences)
   const [preferences, setPreferences] = useState(initialPreferences.preferences)
@@ -78,12 +80,12 @@ function AppShell() {
 
   // The keyed workspace owns its input after mounting; keep no shell copy for Back or Clear.
   useEffect(() => {
-    if (route.paste || route.file) setRoute((current) => current === route ? { home: route.home, settings: route.settings, recent: route.recent, tool: route.tool } : current)
+    if (route.paste || route.file) setRoute((current) => current === route ? { home: route.home, settings: route.settings, recent: route.recent, category: route.category, tool: route.tool } : current)
   }, [route])
 
   useEffect(() => {
-    setExpandedSuites(normalizedQuery || favoritesOnly ? CATEGORIES : route.tool ? [route.tool.category] : [])
-  }, [route.tool, normalizedQuery, favoritesOnly])
+    setExpandedSuites(normalizedQuery || favoritesOnly ? CATEGORIES : activeCategory ? [activeCategory] : [])
+  }, [activeCategory, route.tool, normalizedQuery, favoritesOnly])
 
   useEffect(() => {
     if (!tool) return
@@ -109,8 +111,8 @@ function AppShell() {
   }, [preferences, initialPreferences])
 
   useEffect(() => {
-    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : isRecent ? 'Recent tools | Jellybox' : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
-  }, [isHome, isSettings, isRecent, tool])
+    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : isRecent ? 'Recent tools | Jellybox' : category ? `${CATEGORY_META[category].label} | Jellybox` : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
+  }, [isHome, isSettings, isRecent, tool, category])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -155,10 +157,10 @@ function AppShell() {
     (!favoritesOnly || preferences.favorites.includes(item.id))
     && `${item.name} ${item.description} ${item.category} ${CATEGORY_META[item.category].label}`.toLowerCase().includes(normalizedQuery))
   const isFavorite = tool ? preferences.favorites.includes(tool.id) : false
-  const nativeTool = tool && isNativePdfTool(tool)
+  const nativeTool = (tool && isNativePdfTool(tool)) || category === 'Native PDF (server)'
   const cleanupUnconfirmed = nativeCleanup.olderUnconfirmed || nativeCleanup.items.some((item) => item.state === 'unconfirmed')
-  const suiteCount = tool ? TOOLS.filter((item) => item.category === tool.category).length : TOOLS.length
-  const breadcrumb = isSettings ? 'Settings' : isRecent ? 'Recent tools' : `${tool ? CATEGORY_META[tool.category].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
+  const suiteCount = activeCategory ? TOOLS.filter((item) => item.category === activeCategory).length : TOOLS.length
+  const breadcrumb = isSettings ? 'Settings' : isRecent ? 'Recent tools' : `${activeCategory ? CATEGORY_META[activeCategory].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
 
   return (
     <WorkspaceNavigationProvider onNavigate={() => {
@@ -169,7 +171,7 @@ function AppShell() {
       pendingFile.current = null
       setRoute((current) => file && file.tool === next.tool?.id ? { ...next, file: file.file }
         : paste && paste.tool === next.tool?.id ? { ...next, paste }
-          : current.home === next.home && current.settings === next.settings && current.recent === next.recent && current.tool === next.tool ? current : next)
+          : current.home === next.home && current.settings === next.settings && current.recent === next.recent && current.category === next.category && current.tool === next.tool ? current : next)
       setNavigationOpen(false)
       window.cancelAnimationFrame(focusFrame.current)
       focusFrame.current = window.requestAnimationFrame(() => headingRef.current?.focus())
@@ -221,10 +223,17 @@ function AppShell() {
               const expanded = expandedSuites.includes(category)
               const suiteId = `suite-${category.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')}`
               return items.length > 0 && <div className="nav-group" key={category}>
-                <button className={`rail-item suite-button${tool?.category === category ? ' active' : ''}`} type="button" aria-label={meta.label} aria-expanded={expanded} aria-controls={suiteId} onClick={() => setExpandedSuites((previous) => previous.includes(category) ? previous.filter((suite) => suite !== category) : [...previous, category])}>
-                  <span className="rail-item-label"><span className={`suite-icon tone-${meta.tone}`}><Icon name={meta.icon} /></span><span>{meta.label}</span></span>
-                  <span className="suite-trailing" aria-hidden="true"><span className="rail-count">{items.length}</span><span className="suite-chevron"><Icon name="expand_more" size={16} /></span></span>
-                </button>
+                <div className={`suite-row${activeCategory === category ? ' active' : ''}`}>
+                  <a className="rail-item suite-link" data-workspace-navigation href={`#${CATEGORY_ROUTES[category]}`}
+                    aria-label={meta.label} aria-current={route.category === category ? 'page' : undefined} onClick={() => setNavigationOpen(false)}>
+                    <span className="rail-item-label"><span className={`suite-icon tone-${meta.tone}`}><Icon name={meta.icon} /></span><span>{meta.label}</span></span>
+                    <span className="rail-count" aria-hidden="true">{items.length}</span>
+                  </a>
+                  <button className="rail-item suite-button" type="button" aria-label={meta.label} aria-expanded={expanded} aria-controls={suiteId}
+                    onClick={() => setExpandedSuites((previous) => previous.includes(category) ? previous.filter((suite) => suite !== category) : [...previous, category])}>
+                    <span className="suite-chevron" aria-hidden="true"><Icon name="expand_more" size={16} /></span>
+                  </button>
+                </div>
                 <ul className="suite-tools" id={suiteId} inert={!expanded} aria-hidden={!expanded}>
                   {items.map((item) => <li key={item.id}><a className={`tool-link${tool?.id === item.id ? ' active' : ''}`} data-workspace-navigation href={`#${item.id}`} aria-current={tool?.id === item.id ? 'page' : undefined} onClick={() => setNavigationOpen(false)}>
                     <span>{item.name}</span>
@@ -283,10 +292,10 @@ function AppShell() {
               window.location.hash = id
             }} />
             : isRecent ? <RecentScreen recentTools={preferences.recentTools} headingRef={headingRef} />
-              : isHome ? <HomeScreen favorites={preferences.favorites} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste} headingRef={headingRef} /> : tool ? <div className="workspace">
+              : isHome || category ? <HomeScreen key={category ?? 'home'} category={category ?? undefined} favorites={preferences.favorites} onToggleFavorite={toggleFavorite} onOpenPaste={openPaste} headingRef={headingRef} /> : tool ? <div className="workspace">
             <header className="workspace-heading">
               <div className="workspace-heading-top">
-                <span className="badge workspace-suite">{CATEGORY_META[tool.category].label}</span>
+                <a className="badge workspace-suite" data-workspace-navigation href={`#${CATEGORY_ROUTES[tool.category]}`}>{CATEGORY_META[tool.category].label}</a>
                 <button className={`button favorite-button${isFavorite ? ' is-favorite' : ''}`} type="button" aria-pressed={isFavorite} aria-label={`${isFavorite ? 'Remove' : 'Add'} ${tool.name} ${isFavorite ? 'from' : 'to'} favorites`} onClick={() => toggleFavorite(tool.id)}><Icon name="star" filled={isFavorite} /><span>{isFavorite ? 'Favorited' : 'Favorite'}</span></button>
               </div>
               <div className="workspace-title">

@@ -135,7 +135,7 @@ All maps cover the 62 real tools: 59 browser tools and 3 native PDF tools. `Nati
 
 ## Shell and Home
 
-- Routes: `/`, `/#`, and `/#home` open Home; `/#settings` opens Settings; `/#recent` opens Recent tools; `/#<tool-id>` opens a tool; other fragments show "Tool not found". After navigation, focus moves to the page `h1`.
+- Routes: `/`, `/#`, and `/#home` open Home; `/#settings` opens Settings; `/#recent` opens Recent tools; `/#category/<slug>` opens a category overview; `/#<tool-id>` opens a tool; other fragments show "Tool not found". After navigation, focus moves to the page `h1`.
 - Sidebar: `/` focuses **Find a tool**. Type a search, then press `Enter` to open the first visible match, or `Esc` to clear the search. Favorites filters to saved tools. Each suite shows its tool count; the active tool's suite starts expanded. A search or the Favorites filter expands every suite with matches; suites stay toggleable.
 - Choose **Shortcuts** in the sidebar or press `?` outside a text field for the keyboard reference, including `Ctrl`/`Cmd` + `Enter` to run a supported text editor. Close it with `Esc` or the Close button to return without leaving the tool or clearing its work.
 - Top bar: Home link and catalog-derived suite breadcrumb, a non-interactive route-aware status chip, and the theme toggle. Home and browser routes show "Browser · Local only"; native PDF routes reuse "Processed on this server" and explain that uploads require fresh consent and the labelled server action.

@@ -261,6 +261,9 @@
     .home-featured-grid, .home-directory-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .home-quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
+  .home-category-hero { grid-template-columns: minmax(0, 1fr); }
+  .home-category-hero .home-intro { grid-column: auto; }
+  .home-single-featured { grid-template-columns: minmax(0, 1fr); }
   @media (max-width: 639px) {
     .home-paste-actions .button { flex: 1 1 auto; }
   }

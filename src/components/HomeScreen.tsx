@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { Ref } from 'react'
 import {
-  CATEGORIES, CATEGORY_META, FEATURED_TOOL_IDS, QUICK_LAUNCH_TOOL_IDS, TOOLS, TOOL_FORMATS, TOOL_ICONS,
+  CATEGORIES, CATEGORY_FEATURED_TOOL_IDS, CATEGORY_META, CATEGORY_ROUTES, FEATURED_TOOL_IDS, QUICK_LAUNCH_TOOL_IDS, TOOLS, TOOL_FORMATS, TOOL_ICONS,
 } from '../tools/catalog'
 import type { Category, Tool, ToolId } from '../tools/catalog'
 import { NATIVE_PDF_TOOLS } from '../native-pdf/catalog'
@@ -14,6 +14,7 @@ export interface HomeScreenProps {
   onToggleFavorite: (id: ToolId) => void
   onOpenPaste: (paste: PasteHandoff) => void
   headingRef?: Ref<HTMLHeadingElement>
+  category?: Category
 }
 
 const FEATURED_TOOLS = FEATURED_TOOL_IDS.flatMap((id) => TOOLS.filter((tool) => tool.id === id))
@@ -42,6 +43,12 @@ function ToolPreview({ id }: { id: ToolId }) {
             <tr><td>2</td><td>Lin</td><td>false</td></tr>
           </tbody>
         </table>
+      </div>
+    case 'base64':
+      return <div className="home-preview home-preview-json" aria-hidden="true">
+        <code className="home-preview-code">Jellybox</code>
+        <Icon name="arrow_forward" size={16} />
+        <code className="home-preview-code home-preview-output">SmVsbHlib3g=</code>
       </div>
     case 'diff':
       return <div className="home-preview home-preview-diff" aria-hidden="true">
@@ -93,13 +100,19 @@ function ToolCard({ tool, featured = false, favorite = false, onToggleFavorite }
   </article>
 }
 
-export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRef }: HomeScreenProps) {
+export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRef, category }: HomeScreenProps) {
   const [query, setQuery] = useState('')
   const [suite, setSuite] = useState<Category | 'all'>('all')
   const [sort, setSort] = useState<'recommended' | 'name'>('recommended')
   const filterRef = useRef<HTMLInputElement>(null)
+  const meta = category ? CATEGORY_META[category] : null
+  const categoryTools = category ? TOOLS.filter((tool) => tool.category === category) : TOOLS
+  const featuredTools = category
+    ? CATEGORY_FEATURED_TOOL_IDS[category].flatMap((id) => categoryTools.filter((tool) => tool.id === id))
+    : FEATURED_TOOLS
+  const isNativeCategory = category === 'Native PDF (server)'
   const normalizedQuery = query.trim().toLowerCase()
-  const visibleTools = TOOLS.filter((tool) =>
+  const visibleTools = categoryTools.filter((tool) =>
     (suite === 'all' || tool.category === suite)
     && `${tool.name} ${tool.description} ${tool.category} ${CATEGORY_META[tool.category].label} ${TOOL_FORMATS[tool.id].join(' ')}`
       .toLowerCase().includes(normalizedQuery))
@@ -120,30 +133,31 @@ export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRe
   }
 
   return <div className="home">
-    <section className="home-hero" aria-labelledby="home-heading">
+    <section className={`home-hero${category ? ' home-category-hero' : ''}`} aria-labelledby="home-heading">
       <div className="home-intro">
-        <div className="home-hero-badges">
+        {!category && <div className="home-hero-badges">
           <span className="badge home-local-badge">Local toolbox</span>
           <span className="home-network-note">Browser tools process locally</span>
-        </div>
-        <h1 id="home-heading" ref={headingRef} tabIndex={-1}>Browser workbench</h1>
-        <p className="home-hero-description">{TOOLS.length - NATIVE_PDF_TOOLS.length} browser tools process locally, with optional file copies in Settings. The {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.</p>
+        </div>}
+        <h1 id="home-heading" ref={headingRef} tabIndex={-1}>{meta?.label ?? 'Browser workbench'}</h1>
+        {meta ? <p className="home-hero-description">{meta.blurb}</p>
+          : <p className="home-hero-description">{TOOLS.length - NATIVE_PDF_TOOLS.length} browser tools process locally, with optional file copies in Settings. The {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.</p>}
         <div className="home-hero-meta">
-          <span className="home-tool-count">{TOOLS.length} tools</span>
-          <span className="home-run-note"><Icon name="memory" size={16} />Browser tools run in this tab</span>
+          <span className="home-tool-count">{categoryTools.length} {categoryTools.length === 1 ? 'tool' : 'tools'}</span>
+          <span className="home-run-note"><Icon name={isNativeCategory ? 'upload_file' : 'memory'} size={16} />{isNativeCategory ? 'Server processing after consent' : 'Browser tools run in this tab'}</span>
         </div>
       </div>
-      <SmartPaste onOpen={onOpenPaste} />
+      {!category && <SmartPaste onOpen={onOpenPaste} />}
     </section>
 
     <section className="home-section" aria-labelledby="home-featured-heading">
       <div className="section-header"><h2 id="home-featured-heading">Featured tools</h2></div>
-      <div className="home-grid home-featured-grid">
-        {FEATURED_TOOLS.map((tool) => <ToolCard key={tool.id} tool={tool} featured />)}
+      <div className={`home-grid home-featured-grid${featuredTools.length === 1 ? ' home-single-featured' : ''}`}>
+        {featuredTools.map((tool) => <ToolCard key={tool.id} tool={tool} featured />)}
       </div>
     </section>
 
-    <section className="home-section" aria-labelledby="home-quick-heading">
+    {!category && <section className="home-section" aria-labelledby="home-quick-heading">
       <div className="section-header"><h2 id="home-quick-heading">Quick launch</h2></div>
       <div className="home-grid home-quick-grid">
         {QUICK_LAUNCH_TOOLS.map((tool) => <a
@@ -160,7 +174,21 @@ export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRe
           </div>
         </a>)}
       </div>
-    </section>
+    </section>}
+
+    {!category && <section className="home-section" aria-labelledby="home-categories-heading">
+      <div className="section-header"><h2 id="home-categories-heading">Browse categories</h2></div>
+      <div className="home-grid home-quick-grid">
+        {CATEGORIES.map((item) => <a className="card-interactive home-quick-card" data-workspace-navigation
+          key={item} href={`#${CATEGORY_ROUTES[item]}`} aria-labelledby={`home-category-${CATEGORY_ROUTES[item]}`}>
+          <span className="home-tool-icon" data-tone={CATEGORY_META[item].tone}><Icon name={CATEGORY_META[item].icon} /></span>
+          <div className="home-quick-copy">
+            <h3 id={`home-category-${CATEGORY_ROUTES[item]}`}>{CATEGORY_META[item].label}</h3>
+            <p className="home-tool-description">{CATEGORY_META[item].blurb}</p>
+          </div>
+        </a>)}
+      </div>
+    </section>}
 
     <section className="home-section" aria-labelledby="home-directory-heading">
       <div className="home-directory-header">
@@ -170,8 +198,8 @@ export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRe
           <input
             ref={filterRef}
             type="search"
-            aria-label={`Filter ${TOOLS.length} tools`}
-            placeholder={`Filter ${TOOLS.length} tools…`}
+            aria-label={`Filter ${categoryTools.length} tools`}
+            placeholder={`Filter ${categoryTools.length} tools…`}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -192,7 +220,7 @@ export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRe
           </button>
           <button className="chip" type="button" aria-pressed={sort === 'name'} onClick={() => setSort('name')}>A–Z</button>
         </div>
-        <div className="home-chip-row" role="group" aria-label="Filter by suite">
+        {!category && <div className="home-chip-row" role="group" aria-label="Filter by suite">
           <span className="mono-label home-filter-label">Suite</span>
           <button className="chip" type="button" aria-pressed={suite === 'all'} onClick={() => setSuite('all')}>All</button>
           {CATEGORIES.map((category) => <button
@@ -202,9 +230,9 @@ export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRe
             aria-pressed={suite === category}
             onClick={() => setSuite(category)}
           >{CATEGORY_META[category].label}</button>)}
-        </div>
+        </div>}
       </div>
-      <p className="home-result-count" role="status" aria-live="polite" aria-atomic="true">Showing {visibleTools.length} of {TOOLS.length} tools</p>
+      <p className="home-result-count" role="status" aria-live="polite" aria-atomic="true">Showing {visibleTools.length} of {categoryTools.length} tools</p>
       {visibleTools.length > 0
         ? <div className="home-grid home-directory-grid">
           {visibleTools.map((tool) => <ToolCard
@@ -217,7 +245,7 @@ export function HomeScreen({ favorites, onToggleFavorite, onOpenPaste, headingRe
         : <div className="card home-empty">
           <Icon name="search" size={28} />
           <h3>No matching tools</h3>
-          <p className="home-tool-description">Try a different search or clear the suite and text filters.</p>
+          <p className="home-tool-description">{category ? 'Try a different search or clear the text filter.' : 'Try a different search or clear the suite and text filters.'}</p>
           <button className="button" type="button" onClick={clearFilters}>Clear filters</button>
         </div>}
     </section>
