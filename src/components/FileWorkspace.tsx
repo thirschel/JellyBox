@@ -9,6 +9,7 @@ import type { ShaAlgorithm } from '../tools/generate'
 import { FileIntake } from './FileIntake'
 import { Icon } from './Icon'
 import { ResultPanel } from './ResultPanel'
+import { ToolNotes } from './ToolNotes'
 import { FileRetentionNote, useSavedFiles } from '../saved-files/SavedFilesProvider'
 
 function stageLabel(state: FileProcessingState): string {
@@ -84,9 +85,13 @@ export function FileWorkspace({ tool, initialFile }: { tool: FileTool; initialFi
           {SHA_ALGORITHMS.map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
       </label>}
-      <p className={`option-note${tool.id === 'file-inspector' ? ' stand-alone' : ''}`}>{tool.id === 'file-inspector'
-        ? 'Reads only the first 256 bytes. Signature matches are hints, not proof of a valid complete format. No archive extraction or format decoding.'
-        : 'Hashes raw file bytes, including empty and non-text files. Requires HTTPS or localhost and Web Crypto. The digest stage has no byte-progress events.'}</p>
+      <ToolNotes summary={tool.id === 'file-inspector'
+        ? 'Inspect the first 256 bytes of a file. Signature matches are hints, not proof of a valid format.'
+        : 'Hash the raw file bytes. Use HTTPS or localhost.'}>
+        <p className="option-note">{tool.id === 'file-inspector'
+          ? 'Reads only the first 256 bytes. Signature matches are hints, not proof of a valid complete format. No archive extraction or format decoding.'
+          : 'Hashes raw file bytes, including empty and non-text files. Requires HTTPS or localhost and Web Crypto. The digest stage has no byte-progress events.'}</p>
+      </ToolNotes>
     </section>
 
     {error && <p className="error-message" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}

@@ -12,6 +12,8 @@ Use **Build-A-Tool** to chain text and data transforms and save the recipe under
 
 Text tools, regex, and diff run as you type, after a **300 ms pause**. Generators create values on open and option changes and keep a Generate button for fresh values. Turn on **Settings > Explicit run button** to run these tools by button or Ctrl / Cmd + Enter instead. File-based tools, PDFs, recipes, and inputs or generation batches over 50,000 UTF-16 code units require a button in either mode.
 
+Tool options show up to three short sentences above the input. Expand the limits and format rules for detailed guidance.
+
 ## Run with Docker
 
 From a clone of this repository, use Docker with Linux containers and Docker Compose v2:

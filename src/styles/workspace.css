@@ -38,6 +38,19 @@
     margin: 0;
     padding: 0;
   }
+  .tool-details {
+    min-width: 0;
+    color: var(--color-on-surface-variant);
+    font-size: var(--text-body-sm);
+    line-height: var(--leading-body-sm);
+    overflow-wrap: anywhere;
+  }
+  .tool-details > summary {
+    width: fit-content;
+    color: var(--color-primary);
+    cursor: pointer;
+  }
+  .tool-details > p, .tool-details > .option-note { margin-top: var(--space-sm); }
   .editor-panel {
     display: flex;
     flex-direction: column;

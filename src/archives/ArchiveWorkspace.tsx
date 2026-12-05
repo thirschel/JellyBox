@@ -147,8 +147,8 @@ export function ArchiveWorkspace({ tool, initialFile }: { tool: ArchiveTool; ini
   }}>
     <section className="options" aria-label="ZIP boundaries">
       <p className="option-note stand-alone">{creating
-        ? 'Flat filenames, exact file bytes, and a 16 MiB output cap including headers. Duplicate or unsafe names fail the whole run. Creating a ZIP does not download it.'
-        : 'Inspect metadata without inflating file contents. Then select one regular file and choose Extract and download. File contents stay inert; no preview or extract-all.'}</p>
+        ? 'Create a ZIP from local files with flat filenames. Download it when ready.'
+        : 'Inspect ZIP metadata, then select one file to extract and download. Jellybox does not preview or execute file contents.'}</p>
     </section>
     {error && <p className="error-message" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
     <div className="workspace-grid file-workspace">
@@ -234,6 +234,9 @@ export function ArchiveWorkspace({ tool, initialFile }: { tool: ArchiveTool; ini
 
     <details className="archive-limits">
       <summary>ZIP limits, names, and metadata policy</summary>
+      <p>{creating
+        ? 'Flat filenames, exact file bytes, and a 16 MiB output cap including headers. Duplicate or unsafe names fail the whole run. Creating a ZIP does not download it.'
+        : 'Inspect metadata without inflating file contents. Then select one regular file and choose Extract and download. File contents stay inert; no preview or extract-all.'}</p>
       <p>Creation: 1-50 flat local files, 16 MiB aggregate input and 16 MiB complete ZIP output. Jellybox preserves bytes and names, including Unicode and empty files. It writes UTF-8 names, DEFLATE, a fixed 1980-01-01 00:00 timestamp, and regular non-executable 0644 permissions. It omits original timestamps, permissions, and extra metadata.</p>
       <p>Inspection: one ZIP up to 16 MiB, at most 200 entries including directories, and at most 64 MiB declared uncompressed bytes. Paths: at most 1,024 UTF-8 bytes, 255 per component, 16 components, and 64 KiB in total. Metadata: 256 KiB; extra fields: 4,096 bytes per header; entry / archive comments: 1,024 / 4,096 bytes. Unsupported metadata fails inspection.</p>
       <p>Names must be strict flagged UTF-8 or unflagged ASCII. No encoding guesses or Unicode-name overrides. Absolute, traversal, backslash, control, reserved-device, trailing-dot/space, duplicate, NFC/lowercase-colliding, and file/folder-prefix-colliding paths fail. Safe nested paths can be listed; downloads use only the validated leaf name.</p>

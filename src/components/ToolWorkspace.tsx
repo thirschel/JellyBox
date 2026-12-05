@@ -266,9 +266,9 @@ export function ToolWorkspace({ tool, explicitRunButton, initialPaste, onOpenCsv
             {tool.id === 'timestamp' && <button className="text-button now-button" type="button" onClick={currentTime}>Use now</button>}
             {manualRun && <button className="button primary" type="submit" disabled={busy}>{busy ? 'Working...' : tool.action}<Icon name="arrow_forward" /></button>}
           </div>
-          <p className="input-hint" id="input-hint">{'inputHint' in tool ? tool.inputHint : 'Up to 2 million code units.'}{manualRun
-            ? largeRun && !explicitRunButton ? ' Over 50,000 input code units: use the run button.' : ''
-            : ' Runs automatically after a 300 ms pause.'} Ctrl / Cmd + Enter to run{manualRun ? '' : ' now'}.</p>
+          <p className="input-hint" id="input-hint">{manualRun
+            ? largeRun && !explicitRunButton ? 'Over 50,000 input code units: use the run button. ' : ''
+            : 'Runs after a 300 ms pause. '}Ctrl / Cmd + Enter to run now.</p>
         </section>}
 
         <ResultPanel

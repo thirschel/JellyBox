@@ -13,6 +13,7 @@ import { FileIntake } from './FileIntake'
 import { Icon } from './Icon'
 import { ImageResultPanel } from './ImageResultPanel'
 import { ImageSelectionPreview } from './ImageSelectionPreview'
+import { ToolNotes } from './ToolNotes'
 import { FileRetentionNote, useSavedFiles } from '../saved-files/SavedFilesProvider'
 
 function stageLabel(state: ImageProcessingState): string {
@@ -250,16 +251,27 @@ export function ImageWorkspace({ tool, initialFile }: { tool: ImageTool; initial
           <input type="number" min="1" max="100" step="1" value={quality} disabled={format === 'png'} aria-describedby="image-quality-hint" onChange={(event) => { invalidate(); setQuality(event.target.value) }} />
         </label>
       </div>
-      <div className="image-option-notes">
+      <ToolNotes id="image-quality-hint" summary={tool.id === 'image-crop'
+        ? 'Enter the crop rectangle in source pixels from the top-left. JPEG replaces transparency with white.'
+        : tool.id === 'image-resize'
+          ? 'Fit the image inside both maximum dimensions. JPEG replaces transparency with white.'
+          : tool.id === 'image-rotate'
+            ? 'Choose a clockwise rotation and output format. JPEG replaces transparency with white.'
+            : 'Choose the output format and JPEG / WebP quality. PNG re-encoding may increase file size; JPEG replaces transparency with white.'}>
         {tool.id === 'image-crop' && <p id="image-geometry-hint" className="option-note full-width">X and Y start at the oriented image&apos;s top-left (0, 0), increasing right and down. Enter source pixels, not thumbnail pixels. The entire rectangle must fit; no clamping or resize after crop.</p>}
-        <p id="image-quality-hint" className="option-note full-width">
+        <p className="option-note full-width">
           Quality 1-100 applies only to JPEG / WebP. PNG is a re-encode, not quality-based compression; it may be larger. To change PNG to JPEG or WebP, choose that format explicitly. JPEG uses a white background; PNG / WebP keep alpha where supported.
           {tool.id === 'image-resize' ? ' Fits inside both maxima with integer pixel rounding. No enlargement by default.'
             : tool.id === 'image-crop' ? ' Only the selected rectangle is exported.'
               : tool.id === 'image-rotate' ? ' EXIF orientation is applied first; 90 / 270 degrees swap width and height.'
                 : ' Dimensions are preserved after applying EXIF orientation.'}
         </p>
-      </div>
+        <p className="option-note">
+          Limits: 16 MiB input, 16,000,000 pixels and 8,192 px per side before decoding and for output, 32 MiB encoded output, 30 seconds. Thumbnails fit within 1,024 x 1,024 px and 8 MiB encoded PNG each. Decoding and browser copies can use much more memory than the file size. Browser canvas re-encodes use 8-bit / sRGB-style pixels, not original metadata or guaranteed color-profile fidelity.
+          {' '}Nonstandard or duplicate EXIF orientation is rejected. JPEG EXIF must precede scan data; PNG EXIF must precede image data. PNG XMP / raw-profile metadata and WebP EXIF / XMP metadata are not supported in this v1.
+        </p>
+        <p className="option-note">Static PNG, JPEG, or WebP only; no SVG, GIF, AVIF, HEIC, or animation. File bytes, not names or MIME hints, decide the format.</p>
+      </ToolNotes>
     </section>
 
     {error && <p className="error-message" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
@@ -275,7 +287,7 @@ export function ImageWorkspace({ tool, initialFile }: { tool: ImageTool; initial
           select={select}
           reject={reject}
           accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
-          typeHint="Static PNG, JPEG, or WebP only; no SVG, GIF, AVIF, HEIC, or animation. File bytes, not names or MIME hints, decide the format."
+          typeHint="Choose a static PNG, JPEG, or WebP image."
         />
         {needsPreview && <div className="image-preview-controls">
           <button className="button" type="button" onClick={loadPreview} disabled={!file || busy || Boolean(capabilityError)}><Icon name="image" />Load image preview</button>
@@ -295,9 +307,5 @@ export function ImageWorkspace({ tool, initialFile }: { tool: ImageTool; initial
       <ImageResultPanel result={result} busy={busy} status={stageLabel(state)} glyph={tool.glyph} action={tool.action} toolId={tool.id}
         isCurrentResult={() => completed !== null && completed.revision === revision.current && isCurrent()} />
     </div>
-    <p className="image-limits">
-      Limits: 16 MiB input, 16,000,000 pixels and 8,192 px per side before decoding and for output, 32 MiB encoded output, 30 seconds. Thumbnails fit within 1,024 x 1,024 px and 8 MiB encoded PNG each. Decoding and browser copies can use much more memory than the file size. Browser canvas re-encodes use 8-bit / sRGB-style pixels, not original metadata or guaranteed color-profile fidelity.
-      {' '}Nonstandard or duplicate EXIF orientation is rejected. JPEG EXIF must precede scan data; PNG EXIF must precede image data. PNG XMP / raw-profile metadata and WebP EXIF / XMP metadata are not supported in this v1.
-    </p>
   </form>
 }

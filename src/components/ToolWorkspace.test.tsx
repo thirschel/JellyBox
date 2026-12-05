@@ -7,6 +7,7 @@ import * as catalog from '../tools/catalog'
 import type { TextToolId, ToolResult } from '../tools/catalog'
 import type { TextPaste } from '../smart-paste/SmartPaste'
 import { ToolWorkspace } from './ToolWorkspace'
+import { ToolControls } from './ToolControls'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -34,6 +35,38 @@ async function advance(milliseconds = 300) {
 function input() { return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' }) }
 function output() { return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value }
 function edit(value: string) { fireEvent.change(input(), { target: { value } }) }
+
+describe('concise tool guidance', () => {
+  it.each(catalog.TEXT_TOOLS)('keeps $id guidance short and detailed rules collapsed', (tool) => {
+    const { container } = render(<ToolControls id={tool.id} settings={catalog.DEFAULT_SETTINGS} update={() => {}} />)
+    const notes = container.querySelector('.options-notes')
+    const summary = notes?.querySelector(':scope > p')
+    const help = notes?.querySelector('details')
+    expect(summary).toBeTruthy()
+    const sentences = Array.from(new Intl.Segmenter('en', { granularity: 'sentence' }).segment(summary!.textContent!))
+    expect(sentences.length).toBeLessThanOrEqual(3)
+    for (const sentence of sentences) expect(sentence.segment.trim().split(/\s+/).length).toBeLessThanOrEqual(24)
+    expect(help?.open).toBe(false)
+    expect(help?.querySelector('summary')?.textContent).toBe('Limits and format rules')
+    if (tool.hasInput) {
+      expect(help?.textContent).toContain('inputHint' in tool ? tool.inputHint : 'Up to 2 million code units.')
+    }
+  })
+
+  it('keeps JSON-to-CSV controls above input and its full rules available on demand', () => {
+    const { container } = open('json-csv')
+    const options = screen.getByRole('region', { name: 'Tool options' })
+    expect(options.compareDocumentPosition(input()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Prefix formula-like fields with an apostrophe' })).toBeTruthy()
+    const help = container.querySelector<HTMLDetailsElement>('.tool-details')!
+    expect(help.open).toBe(false)
+    expect(help.textContent).toContain('leading whitespace can still be risky')
+    expect(help.textContent).toContain('20,000 aligned cells/nodes')
+    fireEvent.click(help.querySelector('summary')!)
+    expect(help.open).toBe(true)
+    expect(container.querySelector('#input-hint')?.textContent).not.toContain('20,000')
+  })
+})
 
 describe('automatic text tool execution', () => {
   it('coalesces typing into one run 300 ms after the last edit and reruns for option changes', async () => {

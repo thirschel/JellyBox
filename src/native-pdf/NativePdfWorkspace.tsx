@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileIntake } from '../components/FileIntake'
 import { Icon } from '../components/Icon'
+import { ToolNotes } from '../components/ToolNotes'
 import type { NativePdfTool } from './catalog'
 import { nativeBrowserError } from './client'
 import { pdfDescriptor, validatePdfSelection } from './model'
@@ -84,7 +85,9 @@ export function NativePdfWorkspace({ tool, reportCleanup }: { tool: NativePdfToo
     catch (failure) { setSelectionError(failure instanceof Error ? failure.message : 'The PDF action could not start. Check the files and use fresh consent.') }
   }}>
     <section className="options" aria-label="Native PDF processing">
-      <p className="option-note stand-alone"><strong>Processed on this server.</strong> Selection and options stay in this tab until you consent and choose the server action. At most 16 MiB per PDF, 32 MiB total input / output, and 1,000 admitted / output pages. One process, two retained job slots.</p>
+      <ToolNotes summary="Process PDFs on this server after you consent and choose the server action. Until then, files stay in this tab.">
+        <p className="option-note">At most 16 MiB per PDF, 32 MiB total input / output, and 1,000 admitted / output pages. One process, two retained job slots.</p>
+      </ToolNotes>
     </section>
     {error && <p className="error-message" role="alert" ref={errorRef} tabIndex={-1} data-error-code={job.state.error?.code}>{error}</p>}
 
@@ -145,10 +148,14 @@ export function NativePdfWorkspace({ tool, reportCleanup }: { tool: NativePdfToo
 
     <section className="native-disclosure" aria-labelledby="native-policy-heading">
       <h2 id="native-policy-heading"><Icon name="shield" />Before you upload</h2>
-      <p>This action uploads the selected PDFs to this Jellybox server&apos;s private temporary storage. The absolute processing deadline is 30 seconds from job creation, including uploads and queue time. Inputs are removed when processing ends; completed results expire after five minutes. Clear, changes, Cancel, and leaving this workspace abort local transport and request authenticated cleanup. A lost connection can prevent confirmation; server expiry / cleanup is a fallback, not proof of deletion.</p>
-      <p><strong>Page assembly loses document features.</strong> Starting from an empty primary PDF removes document-level Info/XMP, bookmarks, page labels, document attachments, and tags/accessibility structure as document features. Pages, resources, and annotations may retain metadata, links, actions, and page-associated files. <strong>This is not sanitization.</strong> Originals are untouched.</p>
-      <p>Encrypted PDFs, forms, XFA, widgets, signatures, certified inputs, and PDFs requiring warnings or repairs are rejected. Results are untrusted PDFs, offered only as attachment downloads. No preview, editor, redaction, password handling, or compression.</p>
-      <p>Deletion is not secure erasure. Same-UID/container controls are not Internet-facing or multi-tenant native-code isolation. Use the documented loopback-only server; this is not a LAN-authentication product.</p>
+      <p>Upload PDFs to this server for page assembly. You lose document features; the result remains untrusted. Inputs clear after processing; results expire after five minutes, but failed cleanup can leave deletion unconfirmed.</p>
+      <details className="tool-details">
+        <summary>Full processing, loss, and retention policy</summary>
+        <p>This action uploads the selected PDFs to this Jellybox server&apos;s private temporary storage. The absolute processing deadline is 30 seconds from job creation, including uploads and queue time. Inputs are removed when processing ends; completed results expire after five minutes. Clear, changes, Cancel, and leaving this workspace abort local transport and request authenticated cleanup. A lost connection can prevent confirmation; server expiry / cleanup is a fallback, not proof of deletion.</p>
+        <p><strong>Page assembly loses document features.</strong> Starting from an empty primary PDF removes document-level Info/XMP, bookmarks, page labels, document attachments, and tags/accessibility structure as document features. Pages, resources, and annotations may retain metadata, links, actions, and page-associated files. <strong>This is not sanitization.</strong> Originals are untouched.</p>
+        <p>Encrypted PDFs, forms, XFA, widgets, signatures, certified inputs, and PDFs requiring warnings or repairs are rejected. Results are untrusted PDFs, offered only as attachment downloads. No preview, editor, redaction, password handling, or compression.</p>
+        <p>Deletion is not secure erasure. Same-UID/container controls are not Internet-facing or multi-tenant native-code isolation. Use the documented loopback-only server; this is not a LAN-authentication product.</p>
+      </details>
     </section>
     <div className="native-action-bar">
       <div className="native-consent">

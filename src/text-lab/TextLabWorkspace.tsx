@@ -150,8 +150,8 @@ export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabToo
           <input type="text" value={flags} spellCheck={false} autoCapitalize="off" aria-describedby="text-lab-guidance"
             onChange={(event) => { change(); setFlags(event.target.value) }} />
         </label>
-        <p className="option-note full-width" id="text-lab-guidance">ECMAScript RegExp, not PCRE or .NET. Supported flags: g i m s u y. No flag: first match only. g: successive matches. y: consecutive matches starting at index 0, stopping at the first gap. Empty matches advance one UTF-16 unit, or one Unicode code point with u. Slashes are literal pattern characters, not delimiters.</p>
-      </> : <p className="option-note stand-alone" id="text-lab-guidance">Textareas and this comparison normalize CRLF / CR line endings to LF. All other whitespace and the final newline are significant. This is text comparison, not byte-for-byte file comparison.</p>}
+        <p className="option-note full-width" id="text-lab-guidance">Enter an ECMAScript pattern without / delimiters. Use g for successive matches; supported flags are g i m s u y.</p>
+      </> : <p className="option-note stand-alone" id="text-lab-guidance">Compare text with line endings normalized to LF. Other whitespace and the final newline count as differences.</p>}
     </section>
 
     {error && <p className="error-message" id="text-lab-error" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
@@ -196,9 +196,11 @@ export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabToo
     <details className="csv-limits">
       <summary>{isRegex ? 'Regex limits and matching rules' : 'Diff limits and patch rules'}</summary>
       {isRegex ? <>
+        <p>ECMAScript RegExp, not PCRE or .NET. Supported flags: g i m s u y. No flag: first match only. g: successive matches. y: consecutive matches starting at index 0, stopping at the first gap. Empty matches advance one UTF-16 unit, or one Unicode code point with u. Slashes are literal pattern characters, not delimiters.</p>
         <p>Pattern: 2,000 UTF-16 units; test text: 100,000. At most 1,000 matches, 100 numbered captures per match, 10,000 total capture entries (numbered and named entries count separately), and 500,000 units of complete JSON. Exceeding any limit rejects the result, not a silently truncated count.</p>
         <p>Matches and every participating capture include value, zero-based UTF-16 index, and UTF-16 length. Unmatched captures are null; named groups are null when absent. Capture array positions correspond to groups 1, 2, and so on. g and y both repeat; with both flags, sticky anchoring still applies. Zero-width matches at the end appear once. Empty patterns are valid. No replacement engine or arbitrary JavaScript.</p>
       </> : <>
+        <p>Textareas and this comparison normalize CRLF / CR line endings to LF. All other whitespace and the final newline are significant. This is text comparison, not byte-for-byte file comparison.</p>
         <p>Each side: 200,000 UTF-16 units and 10,000 lines. A terminating LF ends the last line; it does not add another empty line. At most 2,000 inserted plus deleted lines and a 2-second comparison-algorithm budget; exceeding either returns an error, never a partial patch. The complete patch is limited to 1,000,000 UTF-16 units.</p>
         <p>The full result is copied or downloaded, with fixed a/input.txt and b/input.txt paths, three context lines, and standard missing-final-newline markers. No differences means no patch. UTF-8 downloads require well-formed Unicode; unpaired UTF-16 surrogates are rejected, not replaced. No trimming, case folding, or Unicode normalization.</p>
       </>}

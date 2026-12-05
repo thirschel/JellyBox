@@ -134,7 +134,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
           <option value={'\t'}>Tab (TSV)</option>
         </select>
       </label>
-      <p className="option-note">UTF-8 only, with an optional leading BOM. The first row must contain unique, nonblank headers. Headers and values remain strings; no numeric or date conversion.</p>
+      <p className="option-note">Choose a UTF-8 CSV or TSV file with unique, nonblank headers. Keep values as text.</p>
     </section>
 
     {error && <p className="error-message" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
@@ -198,7 +198,7 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
           <label className="checkbox csv-wide"><input type="checkbox" checked={settings.deduplicate} onChange={(event) => update({
             ...settings, deduplicate: event.target.checked,
           })} />Remove exact duplicate rows (keep first)</label>
-          <p className="csv-help csv-wide">Order: filter, remove exact duplicates, then sort. Sort compares UTF-16 text, not numbers or locale rules; ties keep source order. Preview once to choose columns. Changing options clears the old preview.</p>
+          <p className="csv-help csv-wide">Filter, remove duplicates, then sort as text. Preview once to choose columns; changing options clears the preview.</p>
         </div>
       </section>
     </div>
@@ -297,12 +297,15 @@ export function CsvWorkspace({ tool, initialFile }: { tool: CsvTool; initialFile
         <label className="checkbox"><input type="checkbox" checked={settings.escapeFormulas} onChange={(event) => update({
           ...settings, escapeFormulas: event.target.checked,
         })} />Prefix formula-like fields with an apostrophe in CSV/TSV downloads</label>
-        <p className="csv-help">Opt-in prefixing covers headers and cells starting with =, +, -, @, tab, or CR; header collisions fail the export. It does not guarantee spreadsheet safety. JSON values stay unchanged.</p>
+        <p className="csv-help">Prefixing changes values and does not guarantee spreadsheet safety.</p>
       </div>
     </section>
 
     <details className="csv-limits">
       <summary>CSV limits and format rules</summary>
+      <p>UTF-8 only, with an optional leading BOM. The first row must contain unique, nonblank headers. Headers and values remain strings; no numeric or date conversion.</p>
+      <p>Order: filter, remove exact duplicates, then sort. Sort compares UTF-16 text, not numbers or locale rules; ties keep source order. Preview once to choose columns. Changing options clears the old preview.</p>
+      <p>Opt-in prefixing covers headers and cells starting with =, +, -, @, tab, or CR; header collisions fail the export. It does not guarantee spreadsheet safety. JSON values stay unchanged.</p>
       <p>One file up to 16 MiB. At most 100,000 data rows, 200 columns, and 1,000,000 data cells. Headers: up to 256 UTF-16 code units; cells and filter substring: up to 16,384. Each run has a 30-second limit. Full downloads: up to 32 MiB.</p>
       <p>Preview: up to 100 data rows and 2,000 rendered cells including headers. Only preview values shorten to 256 code units. Download CSV uses commas; Download TSV uses tabs, regardless of the input separator. Both quote all fields and use CRLF row endings. JSON downloads contain objects with string values.</p>
       <p>The duplicate finder compares exact full string rows before transforms. Its preview shares the 100-row and 2,000-cell limits, counting the occurrences and record-list columns too, and shows up to 10 record numbers per group. The explicit complete JSON report includes all duplicate groups, original values, exact counts, and all logical source record numbers in source order. The report uses the same 32 MiB and 30-second limits; excess fails without a partial report.</p>
