@@ -74,11 +74,26 @@ describe('settings', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(document.title).toBe('Settings | Jellybox')
     expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByRole('link', { name: 'Third-party licenses' }).getAttribute('href')).toBe('./third-party-notices.txt')
+    expect(screen.getByRole('link', { name: 'Open About' }).getAttribute('href')).toBe('#about')
     await navigate('json')
     const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
     expect(input.value).toBe('')
     expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toContain('not retained')
+  })
+
+  it('links Settings to About and returns to the focused Local data controls', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('link', { name: 'Open About' }))
+    const heading = await screen.findByRole('heading', { name: 'About Jellybox', level: 1 })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(screen.queryByRole('switch', { name: 'Automatically keep file copies' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Third-party licenses' }).getAttribute('href')).toBe('./third-party-notices.txt')
+    await user.click(screen.getByRole('link', { name: 'Manage local data' }))
+    const data = await screen.findByRole('heading', { name: 'Local data', level: 2 })
+    await waitFor(() => expect(document.activeElement).toBe(data))
+    expect(window.location.hash).toBe('#settings/data')
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page')
   })
 
   it('links the processing popover to Local data and preserves normal Settings and history navigation', async () => {

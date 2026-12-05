@@ -6,7 +6,9 @@ The three native PDF tools upload document bytes and bounded operation/page desc
 
 ## Settings and saved files
 
-Open **Settings** in the sidebar (`#settings`) for Appearance, Tool behavior, Saved files, Agent access (MCP), Local data, and About. Choose **Browser · Local only** in the top bar for a short processing summary and a **Local data settings** link (`#settings/data`). The link focuses the Local data section, which explains browser processing, optional saved copies, saved tools, and native PDF uploads. Shared privacy notices no longer repeat in the sidebar or workspace footers; file-saving status and tool-specific warnings remain beside the relevant controls.
+Open **About** in the sidebar (`#about`) for the application version from `package.json`, GitHub source/releases/issue links, license notices, and a summary of browser processing, local storage, native PDF uploads, MCP, and deletion limits. About replaces the disabled Air-Gap Audit placeholder and makes no metadata or processing requests. GitHub links open an external website in a new tab; GitHub handles those visits under its own privacy policy.
+
+Open **Settings** in the sidebar (`#settings`) for Appearance, Tool behavior, Saved files, Agent access (MCP), and Local data. Its **Open About** link leads to the dedicated page instead of repeating version and source details. About's **Manage local data** link and the top bar's **Browser · Local only** popover both lead to `#settings/data`, focusing the Local data section. That section explains browser processing, optional saved copies, saved tools, and native PDF uploads. Shared privacy notices do not repeat in the sidebar or workspace footers; file-saving status and tool-specific warnings remain beside the relevant controls.
 
 Theme supports Light, Dark, and live System mode; new profiles and reset use System. Existing Light/Dark choices and favorite tool IDs remain compatible with `jellybox.preferences.v1` in local storage. The top-bar theme toggle selects an explicit Light/Dark override.
 
