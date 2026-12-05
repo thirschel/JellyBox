@@ -1,8 +1,8 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { MCP_PATH, MCP_SETTINGS_HEADER, MCP_TOKEN_PATTERN } from '../shared/mcp.js'
+import { MCP_PATH, MCP_SETTINGS_HEADER } from '../shared/mcp.js'
 import type { McpSettings } from '../shared/mcp.js'
 
 export interface McpHttpHandler {
@@ -22,12 +22,24 @@ function originAllowed(request: IncomingMessage, origin: string, required: boole
     && (request.headers['sec-fetch-site'] === undefined || request.headers['sec-fetch-site'] === 'same-origin')
 }
 
-export function createMcpControl(factory: () => McpHttpHandler, connectionKey?: string) {
-  if (connectionKey !== undefined && !MCP_TOKEN_PATTERN.test(connectionKey)) {
-    throw new Error('JELLYBOX_MCP_TOKEN must be a 43-character base64url connection key.')
+const MIN_KEY_LENGTH = 16
+
+export function parseMcpConnectionKey(value: string | undefined): string | undefined {
+  const key = value?.trim()
+  if (!key) return undefined
+  // HTTP clients can send only printable ASCII in an Authorization header.
+  if (key.length < MIN_KEY_LENGTH || !/^[\x20-\x7e]+$/.test(key)) {
+    throw new Error(`JELLYBOX_MCP_TOKEN must be at least ${MIN_KEY_LENGTH} characters of letters, numbers, spaces, or keyboard symbols. Generate one with: openssl rand -hex 32`)
   }
-  let active: { token: string; handler: McpHttpHandler } | undefined = connectionKey
-    ? { token: connectionKey, handler: factory() } : undefined
+  return key
+}
+
+const digest = (value: string) => createHash('sha256').update(value).digest()
+
+export function createMcpControl(factory: () => McpHttpHandler, connectionKey?: string) {
+  const activate = (token: string) => ({ token, digest: digest(token), handler: factory() })
+  const configured = parseMcpConnectionKey(connectionKey)
+  let active: ReturnType<typeof activate> | undefined = configured ? activate(configured) : undefined
 
   async function disable() {
     const previous = active
@@ -51,7 +63,7 @@ export function createMcpControl(factory: () => McpHttpHandler, connectionKey?: 
         || headers['transfer-encoding'] !== undefined || headers['content-encoding'] !== undefined) {
         return reply(response, 400, { error: 'MCP settings requests must not have a body.' })
       }
-      if (method === 'POST' && !active) active = { token: randomBytes(32).toString('base64url'), handler: factory() }
+      if (method === 'POST' && !active) active = activate(randomBytes(32).toString('base64url'))
       if (method === 'DELETE') await disable()
       reply(response, 200, active ? { enabled: true, token: active.token } : { enabled: false })
     },
@@ -60,8 +72,7 @@ export function createMcpControl(factory: () => McpHttpHandler, connectionKey?: 
       const current = active
       if (!current) return reply(response, 404, { error: 'MCP is off. Enable it in Jellybox Settings.' })
       const token = request.headers.authorization?.match(/^Bearer (.+)$/i)?.[1]
-      if (!token || !MCP_TOKEN_PATTERN.test(token) || request.headersDistinct.authorization?.length !== 1
-        || !timingSafeEqual(Buffer.from(token), Buffer.from(current.token))) {
+      if (!token || request.headersDistinct.authorization?.length !== 1 || !timingSafeEqual(digest(token), current.digest)) {
         response.setHeader('WWW-Authenticate', 'Bearer realm="Jellybox"')
         return reply(response, 401, { error: 'A valid Jellybox MCP connection key is required.' })
       }

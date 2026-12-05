@@ -59,7 +59,7 @@ async function start() {
     const publicOrigin = parsePublicOrigin(process.env.JELLYBOX_PUBLIC_ORIGIN)
     server = await createNativeServer({
       assetsRoot, publicOrigin, worker: new PdfWorker(PDF_SOCKET, publicOrigin),
-      createMcpHandler: createMcpHttpHandler, mcpConnectionKey: process.env.JELLYBOX_MCP_TOKEN || undefined, log,
+      createMcpHandler: createMcpHttpHandler, mcpConnectionKey: process.env.JELLYBOX_MCP_TOKEN, log,
     })
   } else {
     const publicOrigin = mode === 'pdf-worker' ? parsePublicOrigin(process.env.JELLYBOX_PUBLIC_ORIGIN) : undefined

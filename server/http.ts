@@ -10,7 +10,7 @@ import {
 } from '../shared/native-pdf.js'
 import type { NativeErrorCode } from '../shared/native-pdf.js'
 import type { NativeJobs } from './jobs.js'
-import { createMcpControl } from './mcp.js'
+import { createMcpControl, parseMcpConnectionKey } from './mcp.js'
 import type { McpHttpHandler } from './mcp.js'
 import type { PdfWorker } from './pdf-proxy.js'
 
@@ -171,8 +171,9 @@ export async function createNativeServer(options: ({
 }) {
   const assets = options.assetsRoot ? await staticAssets(options.assetsRoot) : undefined
   const { jobs, worker, publicOrigin } = options
-  const mcp = options.createMcpHandler && (!publicOrigin || options.mcpConnectionKey)
-    ? createMcpControl(options.createMcpHandler, options.mcpConnectionKey) : undefined
+  const mcpConnectionKey = parseMcpConnectionKey(options.mcpConnectionKey)
+  const mcp = options.createMcpHandler && (!publicOrigin || mcpConnectionKey)
+    ? createMcpControl(options.createMcpHandler, mcpConnectionKey) : undefined
   const server = createServer({ maxHeaderSize: 16 * 1024 }, (request, response) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value)
     void route(request, response).catch((error: unknown) => {

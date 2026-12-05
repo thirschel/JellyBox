@@ -18,6 +18,8 @@ Tool options show up to three short sentences above the input. Expand the limits
 
 For a shared Raspberry Pi or Docker host, use the [LAN stack](docs/docker.md#run-on-your-local-network). It serves the browser and PDF tools without sign-in and keeps the PDF worker off the network. Use it only on a trusted LAN; HTTP does not encrypt PDFs in transit.
 
+To let MCP clients on your network use Jellybox, set `JELLYBOX_MCP_TOKEN` in the stack to a secret of at least 16 characters, such as a password-manager password. To generate one on Linux, macOS, or Raspberry Pi OS, run `openssl rand -hex 32`. Clients send the key as `Authorization: Bearer <key>` to `http://<host-ip>:5174/mcp`. See [MCP for agents](docs/mcp.md#enable-http-mcp-on-the-lan) for Windows and client setup.
+
 ### Run on this machine only
 
 Save [compose.yaml](compose.yaml) and run this from its directory with Docker Compose v2. It uses the published image for `linux/amd64` or `linux/arm64`; no source checkout is needed.
@@ -32,7 +34,7 @@ Open <http://localhost:8080>. To use another port, set `JELLYBOX_HOST_PORT` befo
 docker compose -p jellybox down
 ```
 
-The localhost Compose files bind to **127.0.0.1 only** and apply resource and privilege limits. [HTTP MCP](docs/mcp.md) can be enabled in Settings for localhost or with an owner-supplied connection key on the LAN.
+The localhost Compose files bind to **127.0.0.1 only** and apply resource and privilege limits. On localhost, turn on [HTTP MCP](docs/mcp.md) in Settings.
 
 To build from a source checkout instead, use [compose.local.yml](compose.local.yml):
 

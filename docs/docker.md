@@ -15,7 +15,7 @@ $env:JELLYBOX_LAN_IP = "192.168.1.125"
 docker compose -p jellybox-lan -f .\compose.lan.yaml up --detach --wait --pull never
 ```
 
-The LAN stack runs two containers. Only the web service publishes a port. The PDF worker has no network, no Docker socket, and a private tmpfs for documents. The shared Unix socket lives in a separate 1 MiB tmpfs; the web service mounts it read-only. To opt in to [LAN MCP](mcp.md#enable-http-mcp-on-the-lan), set a connection key as `JELLYBOX_MCP_TOKEN` in the stack. Browser Settings cannot read or change it.
+The LAN stack runs two containers. Only the web service publishes a port. The PDF worker has no network, no Docker socket, and a private tmpfs for documents. The shared Unix socket lives in a separate 1 MiB tmpfs; the web service mounts it read-only. To opt in to [LAN MCP](mcp.md#enable-http-mcp-on-the-lan), set `JELLYBOX_MCP_TOKEN` in the stack to a connection key of at least 16 characters. Browser Settings cannot read or change it.
 
 Anyone who can reach the port can use the tools and consume the shared PDF job slots. Restrict the port to your trusted LAN using the host firewall. Don't forward it through your router or expose it to the public Internet. HTTP sends PDFs and job access keys unencrypted and does not protect the app page from tampering. Use trusted HTTPS for sensitive data. Tools that need a browser secure context, such as file hashing and clipboard access, may also need HTTPS.
 

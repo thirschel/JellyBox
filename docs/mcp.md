@@ -14,13 +14,19 @@ The browser switch is available only on a localhost-only instance. A trusted loc
 
 ## Enable HTTP MCP on the LAN
 
-1. Set up [the LAN stack](docker.md#run-on-your-local-network). Generate a random connection key with Node.js:
+1. Set up [the LAN stack](docker.md#run-on-your-local-network). Choose a connection key of at least 16 characters: letters, numbers, spaces, and keyboard symbols all work. A password-manager password is fine, or generate a random key:
 
    ```sh
-   node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+   # Linux, macOS, or Raspberry Pi OS
+   openssl rand -hex 32
    ```
 
-2. Set the generated key as `JELLYBOX_MCP_TOKEN` in Portainer's stack environment variables and deploy the stack. With no key, LAN MCP stays off. The key must be 43 base64url characters. Browser Settings cannot display, set, or revoke it.
+   ```powershell
+   # Windows PowerShell
+   $bytes = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); [Convert]::ToBase64String($bytes)
+   ```
+
+2. Set the key as `JELLYBOX_MCP_TOKEN` in Portainer's stack environment variables and deploy the stack. With no key, LAN MCP stays off. If the key is too short or uses unsupported characters, such as emoji, the web container logs the problem and doesn't start. Browser Settings cannot display, set, or revoke the key.
 3. In a compatible MCP client on the LAN, set the Streamable HTTP URL to `http://192.168.1.125:5174/mcp` (use your configured host and port). Configure the `Authorization: Bearer YOUR_CONNECTION_KEY` header. The browser and PDF tools do not need a key.
 
 To revoke or rotate access, clear or replace `JELLYBOX_MCP_TOKEN` and redeploy. Use LAN HTTP only on a trusted network: the key and tool data are sent unencrypted. Use the [HTTPS setup](docker.md#run-on-your-local-network) for sensitive data or if your client requires HTTPS.

@@ -114,31 +114,42 @@ async function ready(context: Context) {
 describe('same-origin MCP HTTP boundary', () => {
   const settingHeaders = { [MCP_SETTINGS_HEADER]: '1' }
 
-  it('rejects a malformed configured key before starting LAN MCP', async () => {
+  it.each([
+    ['too short', 'too-short'],
+    ['non-ASCII', 'ключ-ключ-ключ-ключ-ключ'],
+    ['a control character', 'tab\tinside-a-long-key'],
+  ])('rejects a %s configured key before starting LAN MCP', async (_problem, key) => {
     const origin = new URL('http://jellybox.home.arpa:5174')
     await expect(createNativeServer({
       publicOrigin: origin, worker: new PdfWorker('unused', origin),
-      mcpConnectionKey: 'too-short', createMcpHandler: createMcpHttpHandler,
-    })).rejects.toThrow(/JELLYBOX_MCP_TOKEN must be a 43-character/)
+      mcpConnectionKey: key, createMcpHandler: createMcpHttpHandler,
+    })).rejects.toThrow(/JELLYBOX_MCP_TOKEN must be at least 16 characters.*openssl rand -hex 32/)
+  })
+
+  it('keeps LAN MCP off when the configured key is blank', async () => {
+    const origin = new URL('http://jellybox.home.arpa:5174')
+    const context = await setup(true, origin, '   ')
+    expect((await call(context, 'POST', MCP_PATH, { origin: null, headers: { Host: origin.host } })).status).toBe(404)
   })
 
   it('serves LAN MCP only with the configured key and never exposes its Settings controls', async () => {
+    const key = 'correct horse battery staple + 42!'
     const origin = new URL('http://jellybox.home.arpa:5174')
-    const context = await setup(true, origin, OWNER)
+    const context = await setup(true, origin, `  ${key}  `)
     const headers = { Host: origin.host }
     for (const method of ['GET', 'POST', 'DELETE']) {
       expect((await call(context, method, MCP_SETTINGS_PATH, {
-        owner: OWNER, origin: origin.origin, headers: { ...headers, ...settingHeaders },
+        owner: key, origin: origin.origin, headers: { ...headers, ...settingHeaders },
       })).status).toBe(404)
     }
-    for (const owner of [null, WRONG]) {
+    for (const owner of [null, WRONG, `${key}x`, key.slice(0, -1)]) {
       expect((await call(context, 'POST', MCP_PATH, { owner, origin: null, headers })).status).toBe(401)
     }
     expect((await call(context, 'POST', MCP_PATH, {
-      headers, origin: 'https://other.invalid',
+      owner: key, headers, origin: 'https://other.invalid',
     })).status).toBe(403)
     const reply = await call(context, 'POST', MCP_PATH, {
-      origin: null,
+      owner: key, origin: null,
       headers: {
         ...headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
         'Mcp-Protocol-Version': '2025-11-25',
