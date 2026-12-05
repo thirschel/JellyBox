@@ -52,15 +52,15 @@ jobs:
 
       - name: Smoke-test the built image
         run: |
-          compose=(docker compose -p jellybox-release -f docs/examples/compose.image.yaml)
+          compose=(docker compose -p jellybox-release -f compose.yaml)
           "${compose[@]}" up --detach --wait --wait-timeout 60 --pull never
           node --experimental-transform-types tests/native/container-smoke.mjs
 
       - name: Tear down smoke-test containers
         if: ${{ always() && env.JELLYBOX_IMAGE != '' }}
         run: |
-          docker compose -p jellybox-release -f docs/examples/compose.image.yaml logs --no-color
-          docker compose -p jellybox-release -f docs/examples/compose.image.yaml down
+          docker compose -p jellybox-release -f compose.yaml logs --no-color
+          docker compose -p jellybox-release -f compose.yaml down
 
       - name: Bundle matching native sources
         run: bash .github/scripts/bundle-native-sources.sh "$JELLYBOX_IMAGE" "$RUNNER_TEMP/jellybox-native-sources.tar"

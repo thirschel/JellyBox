@@ -31,8 +31,8 @@ Run this PowerShell block from each revision with a distinct Compose project nam
 ```powershell
 $project = "jellybox-audit-after" # use a fresh name for each build
 $env:JELLYBOX_HOST_PORT = "0"     # Docker picks an unused loopback port
-docker compose -p $project up --build --detach --wait
-$id = docker compose -p $project ps -q jellybox
+docker compose -p $project -f .\compose.local.yml up --build --detach --wait
+$id = docker compose -p $project -f .\compose.local.yml ps -q jellybox
 $image = docker inspect --format '{{.Config.Image}}' $id
 docker image ls --tree $image
 docker image history $image
@@ -51,7 +51,7 @@ $cpuMs = ((Read-CpuUsec $id) - $start) / 1000
 "$cpuMs ms of CPU over $($clock.Elapsed.TotalSeconds) s"
 docker top $id -eo pid,rss,nlwp,args
 docker inspect --format '{{.State.Health.Status}}' $id
-docker compose -p $project down
+docker compose -p $project -f .\compose.local.yml down
 ```
 
 Measure across several probe intervals: a single `0.00%` CPU sample can miss all the work. Docker counts threads in `PIDs`; at rest you should see only tini and Node in `docker top`. Compare Docker's memory figure with process RSS before attributing a change to the Node heap. File-cache accounting, shared mappings and recent PDF jobs affect the readings.

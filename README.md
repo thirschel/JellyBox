@@ -16,10 +16,10 @@ Tool options show up to three short sentences above the input. Expand the limits
 
 ## Run with Docker
 
-From a clone of this repository, use Docker with Linux containers and Docker Compose v2:
+Save [compose.yaml](compose.yaml) and run this from its directory with Docker Compose v2. It uses the published `linux/amd64` image; no source checkout is needed.
 
 ```powershell
-docker compose -p jellybox up --build --detach --wait
+docker compose -p jellybox up --detach --wait
 ```
 
 Open <http://localhost:8080>. To use another port, set `JELLYBOX_HOST_PORT` before starting Compose. Stop the instance with:
@@ -28,9 +28,15 @@ Open <http://localhost:8080>. To use another port, set `JELLYBOX_HOST_PORT` befo
 docker compose -p jellybox down
 ```
 
-The supplied Compose file binds to **127.0.0.1 only** and applies resource and privilege limits. Keep it loopback-only: the native PDF service is not an Internet-facing or multi-tenant sandbox.
+Both Compose files bind to **127.0.0.1 only** and apply resource and privilege limits. Keep them loopback-only: the native PDF service is not an Internet-facing or multi-tenant sandbox.
 
-See [Docker deployment and Compose examples](https://github.com/thirschel/JellyBox/wiki/docker) for source builds and prebuilt images, or the [release process](docs/docker.md#publish-a-release-image) for publishing to GHCR.
+To build from a source checkout instead, use [compose.local.yml](compose.local.yml):
+
+```powershell
+docker compose -p jellybox -f .\compose.local.yml up --build --detach --wait
+```
+
+See [Docker deployment](docs/docker.md) for configuration and publishing.
 
 ## Build from source
 

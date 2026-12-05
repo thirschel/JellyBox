@@ -1,62 +1,45 @@
 # Docker
 
-Use Docker with Linux containers and Docker Compose v2 or newer. Run the PowerShell commands below from the repository root.
+Use Docker with Linux containers and Docker Compose v2 or newer. Run the PowerShell commands below from the directory containing the Compose file you chose.
 
-You can build through the root Compose file or run a prebuilt image with the standalone image example. Both recipes manage the same `jellybox` Compose project and use host port 8080 by default. Choose one recipe at a time.
+Both recipes manage the same `jellybox` Compose project and use host port 8080 by default. Choose one recipe at a time.
 
-## Build and run with Compose
+## Run a prebuilt image with Compose
 
-Use the root [compose.yaml](../compose.yaml) as the canonical source-build recipe:
+Download [compose.yaml](../compose.yaml) to run `ghcr.io/thirschel/jellybox:0.1.0` (`linux/amd64`). The file needs no build context or source mounts. Set `JELLYBOX_IMAGE` to use a different Jellybox image and `JELLYBOX_HOST_PORT` to use a different host port.
 
 ```powershell
-$env:JELLYBOX_HOST_PORT = "8080"
-docker compose -p jellybox up --build --detach --wait
-curl.exe --fail "http://localhost:$env:JELLYBOX_HOST_PORT/healthz"
+docker compose -p jellybox up --detach --wait
+curl.exe --fail "http://localhost:8080/healthz"
 ```
 
-Open `http://localhost:8080`. Choose another unused port through `JELLYBOX_HOST_PORT` if needed.
+Open `http://localhost:8080` (or the host port you set). To run an image you already built and tagged locally, set `JELLYBOX_IMAGE` to that tag and add `--pull never` to `up`.
 
-To stop and remove this project's containers and network:
+To stop and remove the containers and network:
 
 ```powershell
 docker compose -p jellybox down
 ```
 
-## Run a prebuilt image with Compose
+## Build and run with Compose
 
-The standalone [image example](examples/compose.image.yaml) has no build context or source mounts. It keeps the root Compose file's hardening controls.
-
-Build and tag the runtime image, then start the image example:
+From a source checkout, use [compose.local.yml](../compose.local.yml) to build the `runtime` target with the same hardening settings:
 
 ```powershell
-docker build --target runtime --tag jellybox:local .
-$env:JELLYBOX_IMAGE = "jellybox:local"
-$env:JELLYBOX_HOST_PORT = "8080"
-docker compose -p jellybox -f .\docs\examples\compose.image.yaml up --detach --wait --pull never
-curl.exe --fail "http://localhost:$env:JELLYBOX_HOST_PORT/healthz"
+docker compose -p jellybox -f .\compose.local.yml up --build --detach --wait
 ```
-
-`--pull never` uses the image you built without attempting a registry pull. The file defaults to `jellybox:local` when you leave `JELLYBOX_IMAGE` unset.
 
 To stop this project:
 
 ```powershell
-docker compose -p jellybox -f .\docs\examples\compose.image.yaml down
+docker compose -p jellybox -f .\compose.local.yml down
 ```
-
-After maintainers publish an image, set `$env:JELLYBOX_IMAGE` to the documented image reference. Pull it before using the same startup command:
-
-```powershell
-docker compose -p jellybox -f .\docs\examples\compose.image.yaml pull
-```
-
-Use a Jellybox runtime image with the entrypoint, health check, and runtime defaults from the [Dockerfile](../Dockerfile).
 
 ## Publish a release image
 
 Publish a stable GitHub Release from this repository with a tag such as `v0.1.0`. The [release workflow](../.github/workflows/publish-container.yml) builds `linux/amd64`, runs the image with the hardened Compose settings, and exercises health and native PDF extraction. It then uploads the [matching native sources](native-runtime.md#download-release-sources) before pushing the tested image to `ghcr.io/thirschel/jellybox:0.1.0`. A missing source package or failed check stops publication. Pre-releases are skipped; there is no moving `latest` tag.
 
-GHCR visibility is managed separately. Before making the package public, review the redistributable contents and keep each labeled source artifact available for as long as its image is distributed. Users install the chosen version by setting `JELLYBOX_IMAGE` to its GHCR reference in the Compose example above.
+GHCR visibility is managed separately. Review the redistributable contents for each release, and keep each labeled source artifact available for as long as its image is distributed. To install a version other than the default, set `JELLYBOX_IMAGE` to its GHCR reference.
 
 ## Network and browser requirements
 
@@ -89,14 +72,14 @@ The image uses qpdf as its PDF engine, with its linked distribution libraries. I
 
 The image health check verifies a 200 response with the exact body `ok\n` from `/healthz`. `up --wait` waits for container health; the `curl.exe` command also checks access through the published host port.
 
-Inspect the source-build project without changing it:
+Inspect the running project without changing it:
 
 ```powershell
 docker compose -p jellybox ps
 docker compose -p jellybox logs --tail 100 jellybox
 ```
 
-For the image example, add `-f .\docs\examples\compose.image.yaml` before `ps` or `logs`.
+For a source build, add `-f .\compose.local.yml` before `ps` or `logs`.
 
 Stopping or restarting the service invalidates in-memory jobs. Treat job files and artifacts as disposable; tmpfs does not provide persistent storage. File removal and tmpfs teardown do not promise secure erasure.
 
@@ -108,7 +91,7 @@ These commands validate configuration without building images or starting contai
 
 ```powershell
 docker compose -p jellybox config --quiet
-docker compose -p jellybox -f .\docs\examples\compose.image.yaml config --quiet
+docker compose -p jellybox -f .\compose.local.yml config --quiet
 ```
 
 For source builds outside Docker, see [development](development.md).

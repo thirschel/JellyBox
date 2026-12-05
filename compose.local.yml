@@ -1,6 +1,8 @@
 services:
   jellybox:
-    image: "${JELLYBOX_IMAGE:-jellybox:local}"
+    build:
+      context: .
+      target: runtime
     ports:
       - target: 8080
         published: "${JELLYBOX_HOST_PORT:-8080}"
