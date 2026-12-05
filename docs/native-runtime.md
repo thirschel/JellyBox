@@ -92,7 +92,7 @@ See the [native runtime packaging check](development.md#native-runtime-packaging
 For registry releases, matching native sources are an OCI artifact in the **same GHCR package** as the image. Read the artifact reference from the image label and download it with [ORAS](https://oras.land/):
 
 ```powershell
-$image = "ghcr.io/thirschel/jellybox:0.2.1"
+$image = "ghcr.io/thirschel/jellybox:0.2.2"
 docker pull $image
 $sources = docker image inspect --format '{{ index .Config.Labels "io.github.thirschel.jellybox.native-sources" }}' $image
 oras pull $sources

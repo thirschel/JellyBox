@@ -1,5 +1,5 @@
 x-jellybox: &runtime
-  image: "${JELLYBOX_IMAGE:-ghcr.io/thirschel/jellybox:0.2.1}"
+  image: "${JELLYBOX_IMAGE:-ghcr.io/thirschel/jellybox:0.2.2}"
   user: "1000:1000"
   read_only: true
   cap_drop:

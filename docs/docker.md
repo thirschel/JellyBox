@@ -4,7 +4,7 @@ Use Docker with Linux containers and Docker Compose v2 or newer. Run the PowerSh
 
 ## Run on your local network
 
-Use [compose.lan.yaml](../compose.lan.yaml) on a trusted LAN. In Portainer, create a stack on a **Docker Standalone** endpoint and set `JELLYBOX_LAN_IP` to the Docker host's IPv4 address (for example, `192.168.1.125`). The stack uses `ghcr.io/thirschel/jellybox:0.2.1` on `linux/amd64` and `linux/arm64`. `JELLYBOX_HOST_PORT` defaults to `5174`. Open `http://192.168.1.125:5174` from another device on the network.
+Use [compose.lan.yaml](../compose.lan.yaml) on a trusted LAN. In Portainer, create a stack on a **Docker Standalone** endpoint and set `JELLYBOX_LAN_IP` to the Docker host's IPv4 address (for example, `192.168.1.125`). The stack uses `ghcr.io/thirschel/jellybox:0.2.2` on `linux/amd64` and `linux/arm64`. `JELLYBOX_HOST_PORT` defaults to `5174`. Open `http://192.168.1.125:5174` from another device on the network.
 
 To try a source build, build once and use the same local image for both services:
 
@@ -27,7 +27,7 @@ The following two recipes manage the same `jellybox` Compose project and use hos
 
 ### Run a prebuilt image with Compose
 
-Download [compose.yaml](../compose.yaml) to run `ghcr.io/thirschel/jellybox:0.2.1` (`linux/amd64` or `linux/arm64`). The file needs no build context or source mounts. Set `JELLYBOX_IMAGE` to use a different Jellybox image and `JELLYBOX_HOST_PORT` to use a different host port.
+Download [compose.yaml](../compose.yaml) to run `ghcr.io/thirschel/jellybox:0.2.2` (`linux/amd64` or `linux/arm64`). The file needs no build context or source mounts. Set `JELLYBOX_IMAGE` to use a different Jellybox image and `JELLYBOX_HOST_PORT` to use a different host port.
 
 ```powershell
 docker compose -p jellybox up --detach --wait
