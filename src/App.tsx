@@ -309,7 +309,7 @@ function AppShell() {
           </div>
         </header>
 
-        <main className="main-content" id="main-content" tabIndex={-1}>
+        <main className={`main-content${tool?.id === 'regex' ? ' regex-page' : ''}`} id="main-content" tabIndex={-1}>
           {storageNotice && <p className="preference-notice" role="status">{storageNotice}</p>}
           {(isHome || recipeRoute !== null) && recipeLibrary.error && <p className="preference-notice" role="alert">{recipeLibrary.error}</p>}
           {!isSettings && savedFiles?.notice && <p className="preference-notice" role="alert">{savedFiles.notice} <a data-workspace-navigation href="#settings">Manage saved files</a></p>}

@@ -8,6 +8,7 @@ import type { TextLabTool } from './catalog'
 import type { TextLabOperation } from './model'
 import { textLabCapabilityError, useTextLabWorker } from './useTextLabWorker'
 import type { TextLabProcessingState } from './useTextLabWorker'
+import { readRegexMatches, RegexEditor, RegexMatches, RegexPatternEditor, RegexReference } from './RegexPreview'
 
 function stageLabel(state: TextLabProcessingState): string {
   if (state.status !== 'running') return ''
@@ -43,6 +44,7 @@ export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabToo
   const error = (state.status === 'error' ? state.message : '') || capabilityError
   const renderedRevision = revision.current
   const completed = state.status === 'complete' ? state.result : null
+  const matches = useMemo(() => completed?.tool === 'regex' ? readRegexMatches(completed.text) : null, [completed])
   const result = useMemo<ToolResult | null>(() => completed?.tool === 'regex' ? {
     text: completed.text,
     message: completed.matchCount === 0
@@ -119,6 +121,7 @@ export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabToo
     result={result}
     busy={busy}
     glyph={tool.glyph}
+    heading={isRegex ? 'Match information' : undefined}
     placeholder={manualRun
       ? isRegex ? 'Enter a pattern and test text, then select Test pattern. Empty patterns and empty test text are valid.' : 'Enter both texts, then select Compare text. Empty text is valid on either side.'
       : isRegex ? 'Enter a pattern and test text. Results update automatically; empty patterns and text are valid.' : 'Enter texts to compare. Results update automatically; either side can be empty.'}
@@ -126,9 +129,12 @@ export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabToo
     downloadName={isRegex ? 'jellybox-regex.json' : 'jellybox-diff.patch'}
     contentType={isRegex ? 'application/json;charset=utf-8' : 'text/x-patch;charset=utf-8'}
     isCurrentResult={() => completed !== null && revision.current === renderedRevision && isCurrent()}
-  />
+  >{isRegex && completed ? matches
+    ? <RegexMatches matches={matches} pattern={pattern} />
+    : <p className="error-message" role="alert">Could not read match information. Download the complete JSON to inspect the result.</p>
+    : undefined}</ResultPanel>
 
-  return <form className="tool-form text-lab-workspace" ref={formRef} autoComplete="off" noValidate onSubmit={(event) => {
+  return <form className={`tool-form text-lab-workspace${isRegex ? ' regex-workspace' : ''}`} ref={formRef} autoComplete="off" noValidate onSubmit={(event) => {
     event.preventDefault()
     if (busy) return
     execute(operation, true)
@@ -142,8 +148,7 @@ export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabToo
       {isRegex ? <>
         <label className="field text-lab-pattern">
           <span className="mono-label">Pattern (no / delimiters)</span>
-          <textarea className="code-editor" rows={2} value={pattern} spellCheck={false} autoCapitalize="off"
-            aria-describedby="text-lab-guidance" onChange={(event) => { change(); setPattern(event.target.value) }} />
+          <RegexPatternEditor pattern={pattern} onChange={(value) => { change(); setPattern(value) }} />
         </label>
         <label className="field text-lab-flags">
           <span className="mono-label">Flags</span>
@@ -156,7 +161,7 @@ export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabToo
 
     {error && <p className="error-message" id="text-lab-error" role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
 
-    <div className="workspace-grid">
+    <div className={`workspace-grid${isRegex ? ' regex-grid' : ''}`}>
       <section className="editor-panel" aria-label={isRegex ? 'Regex test input' : 'Before text input'}>
         <div className="editor-heading">
           <label htmlFor="text-lab-input">{isRegex ? 'Test text' : 'Before text'}</label>
@@ -165,17 +170,18 @@ export function TextLabWorkspace({ tool, explicitRunButton }: { tool: TextLabToo
             <button className="text-button" type="button" onClick={clear} disabled={!input && !after && !pattern}>Clear inputs</button>
           </div>
         </div>
-        <textarea id="text-lab-input" className="code-editor" value={input} spellCheck={false} autoCapitalize="off"
+        {isRegex ? <RegexEditor input={input} matches={matches ?? []} error={Boolean(error)}
+          onChange={(value) => { change(); setInput(value) }} /> : <textarea id="text-lab-input" className="code-editor" value={input} spellCheck={false} autoCapitalize="off"
           placeholder={isRegex ? 'Type or paste text to search...' : 'Type or paste the original text...'}
           aria-invalid={Boolean(error)} aria-describedby={error ? 'text-lab-guidance text-lab-error' : 'text-lab-guidance'}
-          onChange={(event) => { change(); setInput(event.target.value) }} />
+          onChange={(event) => { change(); setInput(event.target.value) }} />}
         <div className="editor-footer">
           <span className="input-length">{input.length.toLocaleString()} / {isRegex ? '100,000' : '200,000'} UTF-16 units</span>
           {isRegex && runControls}
         </div>
       </section>
 
-      {isRegex ? resultPanel : <section className="editor-panel" aria-label="After text input">
+      {isRegex ? <aside className="regex-sidebar" aria-label="Regex information">{resultPanel}<RegexReference /></aside> : <section className="editor-panel" aria-label="After text input">
         <div className="editor-heading"><label htmlFor="text-lab-after">After text</label></div>
         <textarea id="text-lab-after" className="code-editor" value={after} spellCheck={false} autoCapitalize="off"
           placeholder="Type or paste the updated text..." aria-invalid={Boolean(error)}

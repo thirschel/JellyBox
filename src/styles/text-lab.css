@@ -10,12 +10,90 @@
   .text-lab-flags input { font-family: var(--font-mono); font-size: var(--text-mono-md); line-height: var(--leading-mono-md); }
   .text-lab-run { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--space-md); padding-block: var(--space-md); }
   .text-lab-run .input-length { margin-right: auto; }
+  .regex-page { max-width: none; padding: var(--space-md) var(--space-lg) var(--space-lg); }
+  .regex-page .workspace { display: flex; flex-direction: column; height: calc(100dvh - 96px); min-height: 600px; }
+  .regex-page .workspace-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; flex-shrink: 0; gap: var(--space-sm); padding: var(--space-md); margin-bottom: var(--space-md); }
+  .regex-page .workspace-heading-top { grid-column: 2; grid-row: 1; align-self: start; }
+  .regex-page .workspace-title { grid-column: 1; grid-row: 1; }
+  .regex-page .workspace-suite, .regex-page .workspace-formats { display: none; }
+  .regex-page .workspace-title h1 { font-size: var(--text-headline-lg); line-height: var(--leading-headline-lg); }
+  .regex-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .regex-workspace .options { margin-bottom: var(--space-md); }
+  .regex-workspace .text-lab-pattern .code-editor { min-height: 48px; height: 48px; }
+  .regex-pattern-editor { position: relative; width: 100%; overflow: hidden; border-radius: var(--radius); background: var(--color-surface-container-lowest); }
+  .regex-pattern-editor .code-editor { position: relative; white-space: pre; overflow-wrap: normal; background: transparent; }
+  .regex-pattern-editor .regex-pattern-backdrop { position: absolute; inset: 0; height: 100%; overflow: hidden; color: transparent; pointer-events: none; }
+  .regex-grid { grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); flex: 1; min-height: 320px; }
+  .regex-editor { position: relative; flex: 1; min-height: 0; background: var(--color-surface-container-lowest); }
+  .regex-editor .code-editor {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    min-height: 0;
+    resize: none;
+    white-space: pre;
+    overflow-wrap: normal;
+    background: transparent;
+  }
+  .regex-editor .regex-backdrop { overflow: hidden; color: transparent; pointer-events: none; }
+  .regex-color-1 { --regex-color: var(--color-secondary); }
+  .regex-color-2 { --regex-color: var(--color-tertiary); }
+  .regex-color-3 { --regex-color: #6941c6; }
+  .regex-color-4 { --regex-color: #007c83; }
+  .regex-color-5 { --regex-color: #a52a70; }
+  .regex-color-6 { --regex-color: var(--color-primary); }
+  :root[data-theme="dark"] .regex-color-3 { --regex-color: #ceb5ff; }
+  :root[data-theme="dark"] .regex-color-4 { --regex-color: #5ad5dd; }
+  :root[data-theme="dark"] .regex-color-5 { --regex-color: #ffa9d7; }
+  .regex-group-highlight {
+    color: inherit;
+    background: color-mix(in srgb, var(--regex-color) 24%, var(--color-surface-container-lowest));
+    box-shadow: inset 0 -1px var(--regex-color);
+  }
+  .regex-highlight {
+    background: color-mix(in srgb, var(--color-primary) 24%, transparent);
+    color: inherit;
+    border-radius: 2px;
+    box-shadow: inset 0 -1px var(--color-primary);
+  }
+  .regex-zero-width { position: relative; color: inherit; background: transparent; }
+  .regex-zero-width::before { position: absolute; height: 1.2em; border-left: 2px solid var(--regex-color, var(--color-primary)); content: ''; }
+  .regex-sidebar { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; gap: var(--space-md); }
+  .regex-sidebar .result-placeholder { min-height: 0; padding: var(--space-md); }
+  .regex-sidebar .placeholder-glyph { display: none; }
+  .regex-sidebar .result-content { min-height: 0; }
+  .regex-sidebar .result-message { flex-shrink: 0; }
+  .regex-matches { flex: 1; min-height: 0; overflow: auto; padding: var(--space-sm) var(--space-md); }
+  .regex-match { padding-block: var(--space-sm); border-bottom: 1px solid var(--color-outline-variant); }
+  .regex-match:last-child { border-bottom: 0; }
+  .regex-capture { display: grid; grid-template-columns: minmax(7ch, auto) auto minmax(0, 1fr); gap: var(--space-sm); padding-block: var(--space-xs); font-size: var(--text-body-sm); }
+  .regex-capture > span:first-child { color: var(--color-primary); overflow-wrap: anywhere; }
+  .regex-capture[data-group] > span:first-child { color: var(--regex-color); }
+  .regex-position { color: var(--color-on-surface-variant); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .regex-capture code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .regex-reference dl { flex: 1; min-height: 0; overflow: auto; padding: var(--space-sm) var(--space-md); }
+  .regex-reference dl > div { display: grid; grid-template-columns: minmax(12ch, 1fr) minmax(0, 1.6fr); gap: var(--space-md); padding-block: var(--space-xs); font-size: var(--text-body-sm); }
+  .regex-reference dt { color: var(--color-secondary); overflow-wrap: anywhere; }
+  .regex-reference dd { color: var(--color-on-surface-variant); }
 }
 
 @layer responsive {
   .text-lab-pattern .code-editor { min-height: calc(var(--leading-mono-md) * 4 + var(--space-sm) * 2); }
+  .regex-workspace .text-lab-pattern .code-editor { min-height: 48px; height: 48px; }
   @media (max-width: 480px) {
     .text-lab-pattern { flex-basis: 100%; }
     .text-lab-flags { flex: 0 1 100px; }
+  }
+  .regex-workspace .text-lab-pattern .regex-pattern-backdrop { height: 100%; }
+  @media (max-width: 1000px) {
+    .regex-page .workspace { height: auto; min-height: 0; }
+    .regex-workspace { display: block; }
+    .regex-grid { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .regex-editor { min-height: 360px; }
+    .regex-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 360px; }
+  }
+  @media (max-width: 600px) {
+    .regex-sidebar { grid-template-columns: minmax(0, 1fr); grid-template-rows: 320px 320px; }
+    .regex-reference dl > div { grid-template-columns: minmax(12ch, 1fr) minmax(0, 1.6fr); }
   }
 }

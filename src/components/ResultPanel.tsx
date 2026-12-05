@@ -23,7 +23,7 @@ class JsonTreeBoundary extends Component<{ source: string; children: ReactNode }
   }
 }
 
-export function ResultPanel({ result, busy, glyph, placeholder, status = 'Working in your browser...', downloadName, contentType = 'text/plain;charset=utf-8', outputKind = 'text', heading, isCurrentResult = () => true }: {
+export function ResultPanel({ result, busy, glyph, placeholder, status = 'Working in your browser...', downloadName, contentType = 'text/plain;charset=utf-8', outputKind = 'text', heading, children, isCurrentResult = () => true }: {
   result: ToolResult | null
   busy: boolean
   glyph: string
@@ -33,6 +33,7 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
   contentType?: string
   outputKind?: 'text' | 'qr' | 'whitespace'
   heading?: string
+  children?: ReactNode
   isCurrentResult?: () => boolean
 }) {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
@@ -69,7 +70,7 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
       publishWhenCurrent(() => {
         if (revision.current === currentRevision && isCurrentResult()) {
           const detail = failure instanceof Error ? failure.message : 'Clipboard access failed.'
-          setNotice({ text: `${detail} ${isWhitespace ? 'Expand Source snapshot to select and copy it with your keyboard.' : 'Select the result and copy it with your keyboard.'}`, error: true })
+          setNotice({ text: `${detail} ${isWhitespace ? 'Expand Source snapshot to select and copy it with your keyboard.' : children != null ? 'Download the complete result instead.' : 'Select the result and copy it with your keyboard.'}`, error: true })
         }
       })
     }
@@ -128,7 +129,7 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
     </div>
     {result ? <div className="result-content">
       {result.metrics && <dl className="metrics">{result.metrics.map((metric) => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value.toLocaleString()}</dd></div>)}</dl>}
-      {outputKind === 'qr' && result.qr ? <QrPreview qr={result.qr} />
+      {children ?? (outputKind === 'qr' && result.qr ? <QrPreview qr={result.qr} />
         : result.whitespace ? <WhitespacePreview inspection={result.whitespace} />
         : result.contrast ? <>
           <ContrastPreview report={result.contrast} />
@@ -141,7 +142,7 @@ export function ResultPanel({ result, busy, glyph, placeholder, status = 'Workin
             <JsonTreePreview node={result.jsonTree} source={result.text} />
           </Suspense>
         </JsonTreeBoundary>
-          : result.text.length ? <textarea id="tool-output" className={`code-editor output-editor${result.metrics ? ' with-metrics' : ''}`} value={result.text} readOnly spellCheck={false} autoComplete="off" aria-label="Result text" /> : <div className="empty-result" id="tool-output">The result is empty.</div>}
+          : result.text.length ? <textarea id="tool-output" className={`code-editor output-editor${result.metrics ? ' with-metrics' : ''}`} value={result.text} readOnly spellCheck={false} autoComplete="off" aria-label="Result text" /> : <div className="empty-result" id="tool-output">The result is empty.</div>)}
       <p className="result-message" role="status">{result.message}</p>
     </div> : <div className="result-placeholder" id="tool-output" role="status">
       <span className="placeholder-glyph" aria-hidden="true">{glyph}</span>

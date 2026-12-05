@@ -2,6 +2,10 @@
 
 Browser ECMAScript RegExp patterns, explicit g/i/m/s/u/y flags, matches, numbered captures and named groups with UTF-16 positions. Worker-only compilation/execution; complete JSON copy/download.
 
+The expanded workspace highlights matches directly behind the editable test text. The right-hand sidebar lists each match, numbered and named captures, and their start/end positions, followed by an ECMAScript quick reference. Empty matches appear as vertical markers; unmatched groups are labeled. Long lines scroll horizontally, with highlights following the editor. Editing any input clears obsolete highlights and match details immediately. Copy and Download export the complete JSON, not the visual preview.
+
+Capture groups use a consistent six-color palette in the editable pattern, test text, and sidebar, repeating after group 6. Pattern highlighting updates as you type, including unfinished groups; it is a visual guide, not syntax validation. It pauses with a visible notice above the 2,000-unit pattern limit without truncating your input. Named aliases share their numbered group's color. Nested captures show the inner group's color; lookaround captures outside the full match remain in the sidebar rather than highlighting unrelated text.
+
 ## Usage, limits, and caveats
 
 The tester runs after a **300 ms pause** in edits. Turn on **Settings > Explicit run button** for manual runs. Combined pattern and test text above 50,000 UTF-16 code units require **Test pattern** in either mode. Ctrl / Cmd + Enter runs immediately. Automatic errors do not move focus from the editor.

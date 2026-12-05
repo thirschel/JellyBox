@@ -164,6 +164,143 @@ describe('text worker adapter and lifecycle', () => {
 })
 
 describe('regex/diff workspaces and export ownership', () => {
+  it('highlights the editable pattern with capture colors, ignoring escaped and non-capturing parentheses', () => {
+    open()
+    const pattern = '\\([()](?:x)(?=y)(?<outer>(?<inner>a))'
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Pattern (no / delimiters)' })
+    fireEvent.change(editor, { target: { value: pattern } })
+    const backdrop = document.querySelector('.regex-pattern-backdrop')!
+    expect(backdrop.textContent).toBe(`${pattern}\n`)
+    expect([...backdrop.querySelectorAll('mark')].map(mark => mark.getAttribute('data-group'))).toEqual(['1', '2', '1'])
+    expect(backdrop.querySelector('[data-group="2"]')?.textContent).toBe('(?<inner>a)')
+    expect(backdrop.querySelector('[data-group="2"]')?.classList.contains('regex-color-2')).toBe(true)
+    expect(editor.value).toBe(pattern)
+    editor.scrollLeft = 120
+    editor.scrollTop = 18
+    fireEvent.scroll(editor)
+    expect(backdrop.scrollLeft).toBe(120)
+    expect(backdrop.scrollTop).toBe(18)
+    expect(TestWorker.instances).toHaveLength(0)
+  })
+
+  it('preserves incomplete and invalid pattern text while highlighting during edits', () => {
+    open()
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Pattern (no / delimiters)' })
+    for (const pattern of ['(?<unfinished', '(?<\\u{ffffff}>x)', '[(', '\\(']) {
+      fireEvent.change(editor, { target: { value: pattern } })
+      expect(editor.value).toBe(pattern)
+      expect(document.querySelector('.regex-pattern-backdrop')?.textContent).toBe(`${pattern}\n`)
+    }
+    expect(document.querySelectorAll('.regex-pattern-backdrop mark')).toHaveLength(0)
+    expect(TestWorker.instances).toHaveLength(0)
+  })
+
+  it('bounds pattern highlighting without truncating oversized input', () => {
+    open()
+    const pattern = '('.repeat(2_001)
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Pattern (no / delimiters)' })
+    fireEvent.change(editor, { target: { value: pattern } })
+    expect(editor.value).toBe(pattern)
+    expect(document.querySelector('.regex-pattern-backdrop')?.textContent).toBe(`${pattern}\n`)
+    expect(document.querySelectorAll('.regex-pattern-backdrop mark')).toHaveLength(0)
+    expect(screen.getByText(/Pattern highlighting is paused above 2,000/)).toBeTruthy()
+    fireEvent.change(editor, { target: { value: '(a)' } })
+    expect(screen.queryByText(/Pattern highlighting is paused/)).toBeNull()
+    expect(document.querySelector('.regex-pattern-backdrop mark')?.textContent).toBe('(a)')
+  })
+
+  it('highlights matches in the editable source and shows captures, empty matches and reference beside it', async () => {
+    const user = userEvent.setup()
+    open()
+    const input = '😀 ada@example.com\nNext line'
+    const pattern = '(?<user>ada)@(example)(\\.org)?|$'
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pattern (no / delimiters)' }), { target: { value: pattern } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Test text' }), { target: { value: input } })
+    await user.click(screen.getByRole('button', { name: 'Test pattern' }))
+    act(() => lastWorker().finish(testRegex({ tool: 'regex', pattern, input, flags: 'g' })))
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Test text' }).value).toBe(input)
+    expect(document.querySelector('.regex-highlight')?.textContent).toBe('ada@example')
+    expect(document.querySelectorAll('.regex-zero-width')).toHaveLength(1)
+    const match = screen.getByRole('region', { name: 'Match 1' })
+    expect(match.textContent).toContain('3-14')
+    expect(match.textContent).toContain('Group 3Unmatched')
+    expect(match.textContent).toContain('Group <user>3-6ada')
+    expect(match.querySelector('.regex-capture[data-group="1"]')?.classList.contains('regex-color-1')).toBe(true)
+    expect(match.querySelector('.regex-capture[data-group="2"]')?.classList.contains('regex-color-2')).toBe(true)
+    expect(document.querySelector('.regex-backdrop .regex-group-highlight[data-group="1"]')?.textContent).toBe('ada')
+    expect(document.querySelector('.regex-backdrop .regex-group-highlight[data-group="2"]')?.textContent).toBe('example')
+    expect(screen.getByRole('region', { name: 'Regex quick reference' }).textContent).toContain('Named capture')
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Test text' })
+    editor.scrollTop = 40
+    editor.scrollLeft = 20
+    fireEvent.scroll(editor)
+    const backdrop = document.querySelector('.regex-backdrop')!
+    expect(backdrop.scrollTop).toBe(40)
+    expect(backdrop.scrollLeft).toBe(20)
+    fireEvent.change(editor, { target: { value: 'changed' } })
+    expect(document.querySelectorAll('.regex-highlight, .regex-zero-width')).toHaveLength(0)
+    expect(screen.queryByRole('region', { name: 'Match 1' })).toBeNull()
+  })
+
+  it('lists lookaround captures outside a match without highlighting them as full matches', async () => {
+    const user = userEvent.setup()
+    open()
+    const pattern = '(?<=(a))b(?=(c))'
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pattern (no / delimiters)' }), { target: { value: pattern } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Test text' }), { target: { value: 'abc' } })
+    await user.click(screen.getByRole('button', { name: 'Test pattern' }))
+    act(() => lastWorker().finish(testRegex({ tool: 'regex', pattern, input: 'abc', flags: 'g' })))
+    expect(document.querySelector('.regex-highlight')?.textContent).toBe('b')
+    const match = screen.getByRole('region', { name: 'Match 1' })
+    expect(match.textContent).toContain('Group 10-1a')
+    expect(match.textContent).toContain('Group 22-3c')
+  })
+
+  it('keeps named aliases aligned with group numbers even for identical nested captures', async () => {
+    const user = userEvent.setup()
+    open()
+    const pattern = '(?<=z)[()](?:\\()(?<outer>(?<inner>ab))(?<tail>c)?'
+    const input = 'z((ab'
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pattern (no / delimiters)' }), { target: { value: pattern } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Test text' }), { target: { value: input } })
+    await user.click(screen.getByRole('button', { name: 'Test pattern' }))
+    act(() => lastWorker().finish(testRegex({ tool: 'regex', pattern, input, flags: 'g' })))
+    const match = screen.getByRole('region', { name: 'Match 1' })
+    const alias = (name: string) => [...match.querySelectorAll('.regex-capture')].find(row => row.firstElementChild?.textContent === `Group <${name}>`)
+    expect(alias('outer')?.classList.contains('regex-color-1')).toBe(true)
+    expect(alias('inner')?.classList.contains('regex-color-2')).toBe(true)
+    expect(alias('tail')?.classList.contains('regex-color-3')).toBe(true)
+    expect(alias('tail')?.textContent).toContain('Unmatched')
+    expect(document.querySelector('.regex-backdrop .regex-group-highlight')?.getAttribute('data-group')).toBe('2')
+    expect(document.querySelector('.regex-highlight')?.textContent).toBe('((ab')
+  })
+
+  it('colors empty captures without inserting characters into the editable text', async () => {
+    const user = userEvent.setup()
+    open()
+    const pattern = '()(a)'
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pattern (no / delimiters)' }), { target: { value: pattern } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Test text' }), { target: { value: 'a' } })
+    await user.click(screen.getByRole('button', { name: 'Test pattern' }))
+    act(() => lastWorker().finish(testRegex({ tool: 'regex', pattern, input: 'a', flags: 'g' })))
+    expect(document.querySelector('.regex-zero-width[data-group="1"]')?.classList.contains('regex-color-1')).toBe(true)
+    expect(document.querySelector('.regex-backdrop .regex-group-highlight[data-group="2"]')?.textContent).toBe('a')
+    expect(document.querySelector('.regex-highlight')?.textContent).toBe('a')
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Test text' }).value).toBe('a')
+  })
+
+  it('offers complete JSON download when copying the visual result fails', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Clipboard denied.'))
+    open()
+    await complete(user)
+    await user.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(screen.getByRole('alert').textContent).toContain('Download the complete result instead.')
+    await user.click(screen.getByRole('button', { name: 'Download' }))
+    expect(await createUrl.mock.lastCall?.[0].text()).toBe(regexResult().text)
+  })
+
   it('retains all baseline IDs, adds distinct typed workspaces and never calls incumbent runTool', async () => {
     const user = userEvent.setup()
     const runTool = vi.spyOn(catalog, 'runTool')
@@ -178,7 +315,8 @@ describe('regex/diff workspaces and export ownership', () => {
     expect(links.filter((href) => href === '#diff')).toHaveLength(1)
     await complete(user)
     expect(lastWorker().request).toMatchObject({ tool: 'regex', pattern: '(?<word>[A-Za-z]+)', flags: 'g' })
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).toBe(regexResult().text)
+    expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Match 1' }).textContent).toContain('private-value-4739')
     expect(lastWorker().terminate).toHaveBeenCalledOnce()
     await user.click(toolLink('Line diff'))
     await screen.findByRole('heading', { name: 'Line diff', level: 1 })
@@ -338,7 +476,8 @@ describe('regex/diff workspaces and export ownership', () => {
     await user.click(screen.getByRole('button', { name: 'Test pattern' }))
     act(() => lastWorker().finish(testRegex({ tool: 'regex', pattern, input, flags: 'g' })))
     expect(screen.getByRole('region', { name: 'Result' }).querySelector('img,script,iframe,a')).toBeNull()
-    expect(JSON.parse(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).matches[0].value).toBe(input)
+    expect(screen.getByRole('region', { name: 'Match 1' }).querySelector('code')?.textContent).toBe(input)
+    expect(document.querySelector('.regex-highlight')?.textContent).toBe(input)
     expect(window.location.hash).toBe('#regex')
     expect(window.history.state).toBeNull()
     expect(window.localStorage.length).toBe(1)
@@ -392,7 +531,11 @@ describe('automatic regex and diff execution', () => {
     const request = lastWorker().request
     const result = request.tool === 'regex' ? testRegex(request) : compareLines(request)
     act(() => lastWorker().finish(result))
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).toBe(result.text)
+    if (tool === 'diff') expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' }).value).toBe(result.text)
+    else {
+      expect(screen.queryByRole('textbox', { name: 'Result text' })).toBeNull()
+      expect(screen.getByRole('region', { name: 'Match 1' }).textContent).toContain('hi')
+    }
     await advance(1000)
     expect(TestWorker.instances).toHaveLength(2)
   })
@@ -413,7 +556,7 @@ describe('automatic regex and diff execution', () => {
     const request = lastWorker().request
     if (request.tool !== 'regex') throw new Error('Expected a regex request')
     act(() => lastWorker().finish(testRegex(request)))
-    expect(screen.getByRole('textbox', { name: 'Result text' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Match 1' })).toBeTruthy()
     expect(document.activeElement).toBe(pattern)
   })
 
