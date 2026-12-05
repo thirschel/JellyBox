@@ -194,7 +194,14 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onExplic
     <McpSettingsSection />
 
     <section className="settings-section" aria-labelledby="data-heading">
-      <h2 id="data-heading">Local data</h2>
+      <h2 id="data-heading" tabIndex={-1}>Local data</h2>
+      <div className="settings-privacy">
+        <div><h3>Browser tools</h3><p>Browser tools process inputs in this tab without uploading them. Jellybox clears the workspace when you switch tools and does not save text inputs, intermediate values, or generated outputs.</p></div>
+        <div><h3>Saved copies and tools</h3><p>You can turn on automatic saving in Saved files to keep original file inputs in this browser. Switching tools does not delete saved copies; deletion, retention limits, or browser cleanup remove them. Saving a custom tool keeps only its name, steps, and settings.</p></div>
+        <div><h3>Native PDF tools</h3><p>Selected PDFs are sent to this Jellybox server only after fresh consent and the labelled server action. They are never added to saved files. Resetting local data does not delete server jobs; their cleanup is separate.</p></div>
+        <div><h3>Browser storage</h3><p>Saved copies use this browser&apos;s IndexedDB storage. Theme, tool behavior, favorites, recent tools, and saved tool definitions use local storage. Anyone using this browser profile may be able to access this saved data.</p></div>
+      </div>
+      <p className="settings-hint">Jellybox has no accounts, database on the server, or telemetry. Data does not sync across browsers or devices.</p>
       <div className="settings-row">
         <div className="settings-copy"><h3>Stored by Jellybox</h3>
           <p>{preferenceBytes === null ? 'Preference storage usage is unavailable. Check your browser storage permissions.' : `${bytes(preferenceBytes)} of preference data (estimated)`}{snapshot ? ` and ${bytes(fileBytes)} of saved file contents${storage.notice ? ' (last loaded)' : ''}.` : '.'}</p>
@@ -215,15 +222,6 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onExplic
     {busy && <p className="settings-feedback" role="status">Updating browser storage...</p>}
     {(error || storage.notice) && <p className="error-message" role="alert">{error || storage.notice}</p>}
     {notice && <p className="settings-feedback" role="status">{notice}</p>}
-
-    <section className="settings-section" aria-labelledby="privacy-heading">
-      <h2 id="privacy-heading">Privacy</h2>
-      <div className="settings-privacy">
-        <div><h3>Browser tools</h3><p>Processing happens in this tab, without uploading inputs. Text inputs and generated outputs are not saved. File inputs are saved only when automatic saving is on.</p></div>
-        <div><h3>Native PDF tools</h3><p>Selected PDFs are sent to this Jellybox server only after fresh consent and the labelled server action. They are never added to saved files. Resetting local data does not delete server jobs; their cleanup is separate.</p></div>
-      </div>
-      <p className="settings-hint">Jellybox has no accounts, database on the server, or telemetry. Saved copies use this browser&apos;s IndexedDB storage. Theme, tool behavior, favorites, recent tools, and saved tool definitions use local storage. Anyone using this browser profile may be able to access this saved data.</p>
-    </section>
 
     <section className="settings-section" aria-labelledby="about-heading">
       <h2 id="about-heading">About Jellybox</h2>

@@ -11,6 +11,7 @@ import * as qrTools from './tools/qr'
 import { encodeBase64 } from './tools/text'
 import { loadPreferences, PREFERENCES_KEY, savePreferences } from './preferences'
 import { MAX_PASTE_INSPECTION_UNITS } from './smart-paste/classify'
+import { RECIPE_ROUTE } from './recipes/model'
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
@@ -238,15 +239,63 @@ describe('shell navigation', () => {
     expect(screen.getByRole('heading', { name: 'JSON', level: 1 })).toBeTruthy()
   })
 
-  it('shows the real suite breadcrumb and a noninteractive local status', () => {
+  it('shows the real suite breadcrumb and a collapsed local processing badge', () => {
     window.history.replaceState(null, '', '/#json')
     render(<App />)
     const banner = within(screen.getByRole('banner', { name: 'Workspace status' }))
     const count = catalog.TOOLS.filter((tool) => tool.category === 'Data').length
     expect(banner.getByText(`Data & formats · ${count} tools`)).toBeTruthy()
     expect(banner.getByRole('link', { name: 'Back to Home' }).getAttribute('href')).toBe('#home')
-    expect(banner.getByText('Browser · Local only').closest('button, a')).toBeNull()
+    expect(banner.getByRole('button', { name: 'Browser · Local only' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.title).toBe('JSON | Jellybox')
+  })
+
+  it('opens local processing details with the keyboard and dismisses them without clearing the workspace', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#json')
+    render(<App />)
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Input' })
+    await user.type(input, 'keep this draft')
+    const trigger = screen.getByRole('button', { name: 'Browser · Local only' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const popover = screen.getByRole('dialog', { name: 'Processed in your browser' })
+    expect(document.activeElement).toBe(popover)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(within(popover).getByText(/without uploading them/)).toBeTruthy()
+    expect(within(popover).getByRole('link', { name: 'Local data settings' }).getAttribute('href')).toBe('#settings/data')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+
+    await user.click(trigger)
+    await user.click(screen.getByRole('button', { name: 'Close local processing details' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+
+    await user.click(trigger)
+    const heading = screen.getByRole('heading', { name: 'JSON', level: 1 })
+    await user.click(heading)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(heading)
+
+    await user.click(trigger)
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close local processing details' }))
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Local data settings' }))
+    await user.tab()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Switch to .* theme/ }))
+    expect(input.value).toBe('keep this draft')
+    expect(window.location.hash).toBe('#json')
+  })
+
+  it.each(['json', RECIPE_ROUTE])('omits shared privacy footers on #%s', (route) => {
+    window.history.replaceState(null, '', `/#${route}`)
+    render(<App />)
+    expect(document.querySelector('.workspace-footer, .sidebar-privacy')).toBeNull()
   })
 
   it('closes mobile navigation and focuses the new heading when moving between Home and a tool', async () => {
@@ -419,7 +468,7 @@ describe('keyboard shortcuts', () => {
     await user.click(screen.getByRole('button', { name: 'Run JSON' }))
     const result = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Result text' })
     const output = result.value
-    const dialog = screen.getByRole<HTMLDialogElement>('dialog', { hidden: true })
+    const dialog = screen.getByText('Keyboard shortcuts', { selector: 'h2' }).closest('dialog')!
     // jsdom does not implement showModal.
     dialog.showModal = () => { dialog.open = true }
     if (trigger === 'sidebar') await user.click(screen.getByRole('button', { name: 'Shortcuts' }))
@@ -573,6 +622,8 @@ describe('workspace interactions and privacy', () => {
     expect(screen.getByRole('region', { name: 'PDF source files' })).toBeTruthy()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: action }).disabled).toBe(true)
     expect(screen.getByText('Processed on this server')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Browser · Local only' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Before you upload' })).toBeTruthy()
     expect(fetch).not.toHaveBeenCalled()
     await expandToolSuite(user, 'JSON')
     await user.click(navigation.getByRole('link', { name: 'JSON' }))

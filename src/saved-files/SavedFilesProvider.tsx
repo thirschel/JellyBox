@@ -122,8 +122,8 @@ export function useSavedFiles() {
 export function FileRetentionNote() {
   const storage = useSavedFiles()
   return <span className="input-length">{storage?.notice
-    ? 'File-copy status could not be confirmed. Check Settings. No upload.'
+    ? 'File-copy status could not be confirmed. Check Settings.'
     : storage && !storage.snapshot && typeof indexedDB !== 'undefined'
-    ? 'File-copy status is loading. Files are not saved until it is ready. No upload.'
-    : storage?.snapshot?.enabled ? 'Auto-save on. Manage copies in Settings. No upload.' : 'Memory only. No upload.'}</span>
+    ? 'File-copy status is loading. Files are not saved until it is ready.'
+    : storage?.snapshot?.enabled ? 'Auto-save on. Manage copies in Settings.' : 'Auto-save off.'}</span>
 }
