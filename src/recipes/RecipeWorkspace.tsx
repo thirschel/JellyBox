@@ -317,8 +317,5 @@ export function RecipeWorkspace({ initialRecipe, headingRef, onSave, onDelete }:
         </section>
       </div>
     </form>
-    <footer className="workspace-footer"><Icon name="shield" />
-      <p>Input, intermediate values, and output stay in this tab. Saving keeps only the tool name, steps, and settings in this browser.</p>
-    </footer>
   </div>
 }

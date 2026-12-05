@@ -4,6 +4,7 @@ import type { Category, ToolId } from './tools/catalog'
 import { loadPreferences, PREFERENCES_KEY, savePreferences } from './preferences'
 import { Icon } from './components/Icon'
 import { BrandMark } from './components/BrandMark'
+import { LocalOnlyBadge } from './components/LocalOnlyBadge'
 import { HomeScreen } from './components/HomeScreen'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import type { PasteHandoff } from './smart-paste/SmartPaste'
@@ -20,7 +21,7 @@ import { ArchiveWorkspace } from './archives/ArchiveWorkspace'
 import { isArchiveTool } from './archives/catalog'
 import { WorkspaceNavigationProvider } from './navigation'
 import { NativePdfWorkspace } from './native-pdf/NativePdfWorkspace'
-import { isNativePdfTool, NATIVE_PDF_TOOLS } from './native-pdf/catalog'
+import { isNativePdfTool } from './native-pdf/catalog'
 import type { NativeCleanupNotice } from './native-pdf/useNativePdfJob'
 import { SettingsScreen } from './components/SettingsScreen'
 import { RecentScreen } from './components/RecentScreen'
@@ -35,7 +36,7 @@ function activeRoute() {
   const id = window.location.hash.slice(1)
   return {
     home: id === '' || id === 'home',
-    settings: id === 'settings',
+    settings: id === 'settings' ? 'general' : id === 'settings/data' ? 'data' : null,
     recent: id === 'recent',
     recipe: id === RECIPE_ROUTE ? '' : id.startsWith(`${RECIPE_ROUTE}/`) ? id.slice(RECIPE_ROUTE.length + 1) || null : null,
     category: CATEGORIES.find((category) => CATEGORY_ROUTES[category] === id) ?? null,
@@ -51,7 +52,8 @@ function AppShell() {
   const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff; file?: File }>(activeRoute)
   const pendingPaste = useRef<PasteHandoff | null>(null)
   const pendingFile = useRef<{ tool: ToolId; file: File } | null>(null)
-  const { home: isHome, settings: isSettings, recent: isRecent, recipe: recipeRoute, tool, category } = route
+  const { home: isHome, settings: settingsSection, recent: isRecent, recipe: recipeRoute, tool, category } = route
+  const isSettings = settingsSection !== null
   const activeCategory = category ?? tool?.category
   const [query, setQuery] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
@@ -83,6 +85,10 @@ function AppShell() {
   }, [])
 
   useEffect(() => () => window.cancelAnimationFrame(focusFrame.current), [])
+
+  useEffect(() => {
+    if (settingsSection === 'data') document.getElementById('data-heading')?.focus()
+  }, [settingsSection])
 
   useEffect(() => {
     function onStorage(event: StorageEvent) {
@@ -199,7 +205,10 @@ function AppShell() {
           : current.home === next.home && current.settings === next.settings && current.recent === next.recent && current.recipe === next.recipe && current.category === next.category && current.tool === next.tool ? current : next)
       setNavigationOpen(false)
       window.cancelAnimationFrame(focusFrame.current)
-      focusFrame.current = window.requestAnimationFrame(() => headingRef.current?.focus())
+      focusFrame.current = window.requestAnimationFrame(() => {
+        const heading = next.settings === 'data' ? document.getElementById('data-heading') : headingRef.current
+        heading?.focus()
+      })
     }}>
     <div className="app-shell">
       <a className="skip-link" href="#main-content" onClick={(event) => {
@@ -280,7 +289,6 @@ function AppShell() {
               <button className="rail-item" type="button" aria-haspopup="dialog" onClick={() => shortcutsRef.current?.showModal()}><span className="rail-item-label"><Icon name="keyboard" />Shortcuts</span><kbd aria-hidden="true">?</kbd></button>
               <a className="rail-item" data-workspace-navigation href="#settings" aria-current={isSettings ? 'page' : undefined}><span className="rail-item-label"><Icon name="tune" />Settings</span></a>
             </div>
-            <p className="sidebar-privacy">Browser tools process inputs locally. File copies are optional in Settings. The {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent.</p>
           </footer>
         </div>
       </aside>
@@ -293,7 +301,8 @@ function AppShell() {
             <span className="topbar-breadcrumb mono-label">{breadcrumb}</span>
           </div>
           <div className="topbar-actions">
-            <span className="status-chip shell-status" title={nativeTool ? 'Native PDF files upload to this Jellybox server only after fresh consent and the labelled server action.' : 'Browser tools process inputs locally without uploading them. Optional file copies are managed in Settings.'}><Icon name={nativeTool ? 'upload_file' : 'verified_user'} size={16} /><span>{nativeTool ? 'Processed on this server' : 'Browser · Local only'}</span></span>
+            {nativeTool ? <span className="status-chip shell-status" title="Native PDF files upload to this Jellybox server only after fresh consent and the labelled server action."><Icon name="upload_file" size={16} /><span>Processed on this server</span></span>
+              : <LocalOnlyBadge />}
             <button className="icon-button theme-button" type="button" onClick={() => setPreferences((previous) => ({ ...previous, theme: resolvedTheme === 'light' ? 'dark' : 'light' }))} aria-label={`Switch to ${resolvedTheme === 'light' ? 'dark' : 'light'} theme`}><Icon name={resolvedTheme === 'light' ? 'dark_mode' : 'light_mode'} /></button>
           </div>
         </header>
@@ -357,13 +366,7 @@ function AppShell() {
                     : isArchiveTool(tool) ? <ArchiveWorkspace tool={tool} initialFile={route.file} key={tool.id} />
                       : <ToolWorkspace tool={tool} explicitRunButton={preferences.explicitRunButton} key={tool.id} initialPaste={route.paste?.tool === tool.id ? route.paste : undefined}
                         onOpenCsvAlternative={(text) => openPaste({ tool: 'json-csv', text })} />}
-            <footer className="workspace-footer">
-              <Icon name="shield" />
-              <p>{nativeTool
-                ? 'This native PDF workspace uploads only after fresh consent and its labelled server action. Its files and action capability are never saved in browser storage. Leaving requests server cleanup; unconfirmed cleanup stays visible above. Saved browser-tool files are managed separately in Settings.'
-                : 'This browser tool processes content in this tab without uploading it. Text inputs and generated outputs are not saved. Original file inputs are saved only if automatic saving is on in Settings. Switching tools clears the workspace, but saved copies remain until deleted or removed by retention limits or browser cleanup.'}</p>
-            </footer>
-          </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} tools. Browser tools process inputs locally; the {NATIVE_PDF_TOOLS.length} native PDF tools send files to this Jellybox server only after consent. Choose a tool or return to Home.</p><div className="not-found-actions"><a className="button primary" data-workspace-navigation href="#home"><Icon name="home" />Back to Home</a><a className="button" data-workspace-navigation href="#json">Open JSON workspace<Icon name="arrow_forward" /></a></div></div>}
+          </div> : <div className="not-found"><h1 ref={headingRef} tabIndex={-1}>Tool not found</h1><p>This Jellybox build contains {TOOLS.length} tools. Choose a tool or return to Home.</p><div className="not-found-actions"><a className="button primary" data-workspace-navigation href="#home"><Icon name="home" />Back to Home</a><a className="button" data-workspace-navigation href="#json">Open JSON workspace<Icon name="arrow_forward" /></a></div></div>}
         </main>
       </div>
     </div>

@@ -6,6 +6,7 @@
   .settings-section { padding-block: var(--space-lg); border-top: 1px solid var(--border); }
   .settings-section h2, .settings-confirmation h2 { font-size: var(--text-headline-md); line-height: var(--leading-headline-md); font-weight: var(--weight-headline-md); }
   .settings-section h2 { margin-bottom: var(--space-lg); }
+  #data-heading { scroll-margin-block: var(--space-lg); }
   .settings-section h3 { font-size: var(--text-body-md); font-weight: 600; }
   .settings-row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xl); }
   .settings-copy { max-width: 65ch; }
@@ -54,6 +55,7 @@
   .settings-confirmation p { max-width: 75ch; margin-block: var(--space-sm) var(--space-md); }
   .settings-feedback { margin-block: var(--space-md); color: var(--muted); }
   .settings-privacy { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xl); }
+  .settings-privacy ~ .settings-row { margin-top: var(--space-lg); }
   .settings-mcp-actions, .settings-mcp-connection { margin-top: var(--space-md); }
   .settings-mcp-connection p { margin-bottom: var(--space-sm); }
   .settings-mcp-connection code { overflow-wrap: anywhere; }

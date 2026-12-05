@@ -6,7 +6,9 @@ The three native PDF tools upload document bytes and bounded operation/page desc
 
 ## Settings and saved files
 
-Open **Settings** in the sidebar (`#settings`) for Appearance, Tool behavior, Saved files, Agent access (MCP), Local data, Privacy, and About. Theme supports Light, Dark, and live System mode; new profiles and reset use System. Existing Light/Dark choices and favorite tool IDs remain compatible with `jellybox.preferences.v1` in local storage. The top-bar theme toggle selects an explicit Light/Dark override.
+Open **Settings** in the sidebar (`#settings`) for Appearance, Tool behavior, Saved files, Agent access (MCP), Local data, and About. Choose **Browser · Local only** in the top bar for a short processing summary and a **Local data settings** link (`#settings/data`). The link focuses the Local data section, which explains browser processing, optional saved copies, saved tools, and native PDF uploads. Shared privacy notices no longer repeat in the sidebar or workspace footers; file-saving status and tool-specific warnings remain beside the relevant controls.
+
+Theme supports Light, Dark, and live System mode; new profiles and reset use System. Existing Light/Dark choices and favorite tool IDs remain compatible with `jellybox.preferences.v1` in local storage. The top-bar theme toggle selects an explicit Light/Dark override.
 
 **Explicit run button** is off by default, including for existing profiles without this preference. Text tools, regex, and diff run after a **300 ms pause** in typing or option changes. UUID, password, and random-string generators run on open and option changes; Generate creates fresh values. Turn the setting on to require a button or Ctrl / Cmd + Enter. Inputs totaling over **50,000 UTF-16 code units**, including secondary text fields, and generation batches estimated above that size require a button in either mode. File, image, CSV, ZIP, native PDF, and recipe workspaces remain manual. Automatic processing stays local and does not copy, download, or save results. Jellybox saves only this execution preference alongside theme, favorites, and recent tools.
 
