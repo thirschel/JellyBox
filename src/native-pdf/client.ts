@@ -14,7 +14,7 @@ const CLIENT_MESSAGES = {
   expired: 'The PDF job expired. This tab no longer offers the result. Expiry alone is not confirmation of server deletion; check cleanup status and use fresh consent to start again.',
   download_timeout: 'The PDF download timed out. No download was accepted. Try Download PDF again while the result is available.',
   download_failed: 'The browser could not request the local PDF download. Allow local downloads in a current browser, then try Download PDF again.',
-  browser_unavailable: 'Native PDF actions need Web Crypto, fetch, and readable byte streams in a current browser on localhost.',
+  browser_unavailable: 'Native PDF actions need a current browser with secure random numbers, fetch, and readable byte streams.',
 } as const
 
 export class PdfClientError extends Error {

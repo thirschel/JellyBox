@@ -1,0 +1,54 @@
+x-jellybox: &runtime
+  image: "${JELLYBOX_IMAGE:-ghcr.io/thirschel/jellybox:0.2.0}"
+  user: "1000:1000"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  stop_grace_period: 10s
+
+services:
+  jellybox:
+    <<: *runtime
+    environment:
+      JELLYBOX_MODE: lan
+      JELLYBOX_PUBLIC_ORIGIN: &origin "${JELLYBOX_PUBLIC_ORIGIN:-http://${JELLYBOX_LAN_IP:?Set JELLYBOX_LAN_IP to the Docker host IPv4 address}:${JELLYBOX_HOST_PORT:-5174}}"
+      JELLYBOX_MCP_TOKEN: "${JELLYBOX_MCP_TOKEN:-}"
+    ports:
+      - target: 8080
+        published: "${JELLYBOX_HOST_PORT:-5174}"
+        host_ip: "${JELLYBOX_LAN_IP:?Set JELLYBOX_LAN_IP to the Docker host IPv4 address}"
+        protocol: tcp
+    volumes:
+      - worker-socket:/run/jellybox-worker:ro
+    depends_on:
+      - pdf-worker
+    cpus: 0.5
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 32
+
+  pdf-worker:
+    <<: *runtime
+    environment:
+      JELLYBOX_MODE: pdf-worker
+      JELLYBOX_PUBLIC_ORIGIN: *origin
+    network_mode: none
+    healthcheck:
+      disable: true
+    tmpfs:
+      - /var/lib/jellybox/jobs:rw,noexec,nosuid,nodev,size=160m,mode=0700,uid=1000,gid=1000
+    volumes:
+      - worker-socket:/run/jellybox-worker
+    cpus: 1.0
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 64
+
+volumes:
+  worker-socket:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m,uid=1000,gid=1000,mode=0700,noexec,nosuid,nodev

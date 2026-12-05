@@ -17,7 +17,7 @@
 - `shared`: DOM-free native PDF and MCP settings contracts shared by client and server.
 - `mcp`: shared tool allowlist, schemas, and stdio and Streamable HTTP entries.
 - `server`: same-origin static/API boundary, bounded PDF job lifecycle, qpdf adapter, and the in-memory MCP switch.
-- `runtime`, `Dockerfile`, `compose.yaml`, and `compose.local.yml`: native notices, startup/health checks, pinned runtime, and loopback-only container controls.
+- `runtime`, `Dockerfile`, and the Compose files: native notices, startup/health checks, a pinned runtime, and separate localhost and LAN deployments. The LAN stack moves PDF processing to a network-disabled worker.
 - `nginx.conf`: retained static-only parity reference, unused by the runtime.
 
 Run `npm test` for transformations, edge cases, and workspace/privacy regressions. `npm run build` performs strict frontend/server TypeScript checking and produces `dist` plus `build`.

@@ -1,6 +1,6 @@
 services:
   jellybox:
-    image: "${JELLYBOX_IMAGE:-ghcr.io/thirschel/jellybox:0.1.0}"
+    image: "${JELLYBOX_IMAGE:-ghcr.io/thirschel/jellybox:0.2.0}"
     ports:
       - target: 8080
         published: "${JELLYBOX_HOST_PORT:-8080}"

@@ -153,6 +153,19 @@ afterEach(async () => {
 })
 
 describe('consented native PDF workspaces', () => {
+  it.each([
+    ['http://192.168.1.125:5174', true],
+    ['https://jellybox.home.arpa', false],
+    ['http://localhost:8080', false],
+  ] as const)('discloses unencrypted network uploads at %s only when applicable', (address, warn) => {
+    vi.stubGlobal('location', new URL(address))
+    open()
+    const warning = screen.queryByText('This connection is not encrypted.')
+    expect(Boolean(warning)).toBe(warn)
+    expect(consent().getAttribute('aria-describedby')).toBe(warn ? 'native-http-warning' : null)
+    expect(nativeFetch).not.toHaveBeenCalled()
+  })
+
   it('does not contact the server on mount, selection, page edits, or checking consent', () => {
     installServer()
     open('extract', true)

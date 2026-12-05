@@ -12,6 +12,7 @@ import type { NativeErrorCode } from '../shared/native-pdf.js'
 import type { NativeJobs } from './jobs.js'
 import { createMcpControl } from './mcp.js'
 import type { McpHttpHandler } from './mcp.js'
+import type { PdfWorker } from './pdf-proxy.js'
 
 export const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
@@ -76,18 +77,32 @@ function headerCount(request: IncomingMessage, name: string) {
   }
   return count
 }
-function authority(request: IncomingMessage): string {
+export function parsePublicOrigin(input: string | undefined): URL {
+  const origin = input ? URL.parse(input) : null
+  const defaultPort = origin?.protocol === 'http:' ? '80' : '443'
+  if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.port === '0'
+    || (input !== origin.origin && (origin.port || input !== `${origin.origin}:${defaultPort}`))) {
+    throw new Error('Set JELLYBOX_PUBLIC_ORIGIN to the exact HTTP or HTTPS browser origin, without a trailing slash.')
+  }
+  return origin
+}
+
+function authority(request: IncomingMessage, configuredHost?: string): string {
   const host = request.headers.host
   if (typeof host !== 'string' || headerCount(request, 'host') !== 1) throw new NativePdfError('host_denied')
+  if (configuredHost !== undefined) {
+    if (host.toLowerCase() !== configuredHost) throw new NativePdfError('host_denied')
+    return host.toLowerCase()
+  }
   const match = /^(localhost|127\.0\.0\.1|\[::1\])(?::([1-9]\d{0,4}))?$/i.exec(host)
   if (!match || (match[2] !== undefined && Number(match[2]) > 65535)) throw new NativePdfError('host_denied')
   return host.toLowerCase()
 }
-function nativeToken(request: IncomingMessage, host: string): string {
+function nativeToken(request: IncomingMessage, expectedOrigin: string): string {
   const origin = request.headers.origin
   const mutation = request.method !== 'GET' && request.method !== 'HEAD'
   if (headerCount(request, 'origin') > 1 || (mutation && origin === undefined)
-    || (origin !== undefined && origin !== `http://${host}`)
+    || (origin !== undefined && origin !== expectedOrigin)
     || (request.headers['sec-fetch-site'] !== undefined && request.headers['sec-fetch-site'] !== 'same-origin')
     || request.headers[NATIVE_HEADER.toLowerCase()] !== '1' || request.headers.cookie !== undefined) {
     throw new NativePdfError('origin_denied')
@@ -140,15 +155,24 @@ function noBody(request: IncomingMessage) {
   }
 }
 
-export async function createNativeServer(options: {
-  assetsRoot: string
+export async function createNativeServer(options: ({
   jobs: NativeJobs
+  worker?: never
+  publicOrigin?: URL
+} | {
+  jobs?: never
+  worker: PdfWorker
+  publicOrigin: URL
+}) & {
+  assetsRoot?: string
   createMcpHandler?: () => McpHttpHandler
+  mcpConnectionKey?: string
   log?: (event: string) => void
 }) {
-  const assets = await staticAssets(options.assetsRoot)
-  const { jobs } = options
-  const mcp = options.createMcpHandler ? createMcpControl(options.createMcpHandler) : undefined
+  const assets = options.assetsRoot ? await staticAssets(options.assetsRoot) : undefined
+  const { jobs, worker, publicOrigin } = options
+  const mcp = options.createMcpHandler && (!publicOrigin || options.mcpConnectionKey)
+    ? createMcpControl(options.createMcpHandler, options.mcpConnectionKey) : undefined
   const server = createServer({ maxHeaderSize: 16 * 1024 }, (request, response) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value)
     void route(request, response).catch((error: unknown) => {
@@ -168,29 +192,32 @@ export async function createNativeServer(options: {
   server.once('close', () => { void mcp?.disable().catch(() => options.log?.('mcp_shutdown_failed')) })
 
   async function route(request: IncomingMessage, response: ServerResponse) {
-    const host = authority(request)
     const raw = request.url ?? ''
+    const localHealthProbe = raw === '/healthz' && request.socket.remoteAddress === '127.0.0.1'
+    const host = authority(request, localHealthProbe ? undefined : publicOrigin?.host)
     if (!raw.startsWith('/') || raw.startsWith('//') || /[\\\u0000-\u0020]/.test(raw)) throw new NativePdfError('not_found')
     const rawPath = raw.split('?')[0] ?? ''
     if (/%(?:2f|5c|00)/i.test(rawPath)) throw new NativePdfError('not_found')
     let path: string
     try { path = decodeURIComponent(rawPath) } catch { throw new NativePdfError('not_found') }
     if (path === MCP_PATH || path === MCP_SETTINGS_PATH) {
-      if (!mcp || raw !== path) throw new NativePdfError('not_found')
-      if (path === MCP_PATH) await mcp.handle(request, response, `http://${host}`)
+      if (!mcp || raw !== path || (publicOrigin && path === MCP_SETTINGS_PATH)) throw new NativePdfError('not_found')
+      if (path === MCP_PATH) await mcp.handle(request, response, publicOrigin?.origin ?? `http://${host}`)
       else await mcp.settings(request, response, `http://${host}`)
       return
     }
     if (path === '/healthz') {
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new NativePdfError('method_not_allowed')
-      const body = jobs.healthy ? 'ok\n' : 'unavailable\n'
-      response.writeHead(jobs.healthy ? 200 : 503, { 'Content-Type': 'text/plain', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store' })
+      const healthy = worker ? await worker.healthy() : jobs.healthy
+      const body = healthy ? 'ok\n' : 'unavailable\n'
+      response.writeHead(healthy ? 200 : 503, { 'Content-Type': 'text/plain', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store' })
       response.end(request.method === 'HEAD' ? undefined : body)
       return
     }
     if (path === NATIVE_API || path.startsWith(`${NATIVE_API}/`)) {
       if (raw.includes('?') || path !== rawPath) throw new NativePdfError('not_found')
-      const token = nativeToken(request, host)
+      const token = nativeToken(request, publicOrigin?.origin ?? `http://${host}`)
+      if (worker) { await worker.relay(request, response, path); return }
       if (path === `${NATIVE_API}/jobs`) {
         if (request.method !== 'POST') throw new NativePdfError('method_not_allowed')
         json(response, 201, await jobs.create(await descriptor(request), token))
@@ -248,7 +275,7 @@ export async function createNativeServer(options: {
       } else throw new NativePdfError('method_not_allowed')
       return
     }
-    if (path.startsWith('/api/')) throw new NativePdfError('not_found')
+    if (!assets || path.startsWith('/api/')) throw new NativePdfError('not_found')
     if (request.method !== 'GET' && request.method !== 'HEAD') throw new NativePdfError('method_not_allowed')
     const asset = assets.get(path === '/' ? '/index.html' : path)
     if (!asset) throw new NativePdfError('not_found')

@@ -10,6 +10,8 @@ These tools use qpdf 12.2.0 on the same server that serves Jellybox:
 
 Selecting files or changing options makes no processing request. Before **each processing action**, check the fresh, unchecked consent explaining upload, temporary server storage, expiry/deletion limits, and PDF fidelity. Starting an attempt consumes that consent; changes require consent again. The explicit action creates the job, uploads the selected bytes, and queues processing. Download fetches result bytes only after a separate explicit action.
 
+On a LAN connection over plain HTTP, PDFs and the temporary access keys travel unencrypted. Use trusted HTTPS for sensitive files.
+
 The service rejects encrypted PDFs, AcroForm/XFA/widget inputs, and detected signature/certification structures. It also rejects structural checks or assembly that require qpdf repair or produce warnings, including qpdf exit 3. It does not preserve form interactivity or signature validity.
 
 **Fidelity policy:** the service assembles pages into an empty primary document and removes page labels. Document-level Info/XMP, bookmarks, page labels, document attachments, and tagging/accessibility structure do not carry over as document features. Pages, resources, and annotations can retain metadata, links, actions, or page-associated embedded content. These tools do **not** sanitize PDFs, remove all hidden data, remove active content, redact, or establish that a PDF is safe.

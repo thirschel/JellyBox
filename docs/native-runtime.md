@@ -1,6 +1,6 @@
 # Native runtime
 
-Jellybox serves browser assets, three native PDF tools, and optional [local HTTP MCP](mcp.md) through one Node.js 24 listener. The native PDF tools use qpdf on that server after an explicit processing action and fresh consent. Browser tools keep their processing in the tab or a browser worker; they do not use a server-processing fallback.
+Jellybox serves browser assets and three native PDF tools through one Node.js 24 web endpoint. The native PDF tools use qpdf after an explicit processing action and fresh consent. Browser tools keep their processing in the tab or a browser worker; they do not use a server-processing fallback. [HTTP MCP](mcp.md) is optional; it is configured in browser Settings on localhost or by the server owner on the LAN.
 
 Use the hardened [Docker recipes](docker.md) for the shipped runtime. For a Linux development service, see [development](development.md#native-service-development-on-linux).
 
@@ -14,7 +14,7 @@ Tool routes use URL fragments such as `/#json` and `/#pdf-merge`. Unknown static
 
 The API supports bounded job creation, upload, run, status, cancellation, and result retrieval. It accepts no arbitrary commands, filenames, or filesystem paths. Each processing attempt uses a fresh bearer capability that the browser keeps in tab memory, outside URLs, cookies, and browser storage. The server keeps the capability's digest.
 
-Native requests must pass Host/Origin checks and carry `X-Jellybox-Native: 1`. Accepted hosts are `localhost`, `127.0.0.1`, or `[::1]` with a valid external port. Mutations require an exact matching Origin, including the external port. The service sends no CORS allowances and does not trust forwarded headers.
+Native requests must pass Host/Origin checks and carry `X-Jellybox-Native: 1`. Localhost mode accepts `localhost`, `127.0.0.1`, or `[::1]` with a valid external port. LAN mode accepts the authority and scheme of the configured browser origin. Mutations require an exact matching Origin, including the external port where applicable. The service sends no CORS allowances and does not trust forwarded headers.
 
 The production CSP permits `connect-src 'self'` for intentional same-origin API traffic. Workers use `worker-src 'self'`; scripts, styles, and fonts stay same-origin. The policy also includes `object-src 'none'`, `form-action 'none'`, and `frame-ancestors 'none'`. `img-src 'self' blob:` permits local validated output thumbnails. Browser-tool processing makes no API requests.
 
@@ -43,7 +43,9 @@ Treat result PDFs as untrusted. Jellybox offers fixed-name attachments with `nos
 
 ## Runtime isolation limits
 
-The service and qpdf share a UID and container trust domain. The read-only filesystem, private tmpfs, dropped capabilities, and resource limits in [Compose](docker.md#runtime-controls) do not provide an Internet-facing or multi-tenant native-code sandbox. Keep the host port on loopback. Broader exposure needs a separate design; authenticated HTTPS alone does not establish native-code isolation.
+In localhost mode the web service and qpdf share a UID and container. In the [LAN stack](docker.md#run-on-your-local-network), the web service relays only the PDF API to a network-disabled worker over a Unix socket. The worker owns the PDF spool and qpdf processes; the web container cannot access the spool and does not run qpdf. The web server provides its own security and caching headers rather than forwarding arbitrary worker headers. Both containers use the read-only filesystem, dropped capabilities, and resource limits in [Compose](docker.md#runtime-controls).
+
+Jobs share the worker's trust domain and resource limits. This is isolation from the LAN and the web process, not a per-job or multi-tenant sandbox. Don't expose the LAN stack to the public Internet. PDF bytes and job capabilities travel unencrypted on LAN HTTP; use HTTPS for sensitive files.
 
 The image contains qpdf and its linked distribution libraries. It installs no Office suite, Poppler, system font packages, or browser tooling, and it offers no generic native-command endpoint.
 
@@ -90,7 +92,7 @@ See the [native runtime packaging check](development.md#native-runtime-packaging
 For registry releases, matching native sources are an OCI artifact in the **same GHCR package** as the image. Read the artifact reference from the image label and download it with [ORAS](https://oras.land/):
 
 ```powershell
-$image = "ghcr.io/thirschel/jellybox:0.1.0"
+$image = "ghcr.io/thirschel/jellybox:0.2.0"
 docker pull $image
 $sources = docker image inspect --format '{{ index .Config.Labels "io.github.thirschel.jellybox.native-sources" }}' $image
 oras pull $sources

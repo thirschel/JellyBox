@@ -7,17 +7,32 @@ on:
 concurrency:
   group: publish-container-${{ github.ref }}
 
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  publish:
+  build-and-test:
     if: ${{ !github.event.release.prerelease }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
-    defaults:
-      run:
-        shell: bash
+    env:
+      JELLYBOX_ARCH: ${{ matrix.architecture }}
+      JELLYBOX_PLATFORM: linux/${{ matrix.architecture }}
+      JELLYBOX_HOST_PORT: '8080'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -26,8 +41,164 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1.2.4
+        with:
+          version: '1.3.0'
 
-      - name: Set image references
+      - name: Set staging references and require a native runner
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Stable release tags must use vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          case "$JELLYBOX_ARCH:$(uname -m):$(docker info --format '{{.OSType}}/{{.Architecture}}')" in
+            amd64:x86_64:linux/amd64|amd64:x86_64:linux/x86_64) ;;
+            arm64:aarch64:linux/arm64|arm64:aarch64:linux/aarch64) ;;
+            *) echo 'The runner and Docker daemon must match the native release architecture.' >&2; exit 1 ;;
+          esac
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="${GITHUB_REF_NAME#v}"
+          {
+            echo "JELLYBOX_REPOSITORY=$repository"
+            echo "JELLYBOX_IMAGE=$repository:release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$JELLYBOX_ARCH"
+            echo "JELLYBOX_SOURCE=$repository:native-sources-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$JELLYBOX_ARCH"
+            echo "JELLYBOX_VERSION=$version"
+          } >> "$GITHUB_ENV"
+
+      - name: Build runtime image
+        run: |
+          docker buildx build --platform "$JELLYBOX_PLATFORM" --target runtime --load --provenance=false \
+            --tag "$JELLYBOX_IMAGE" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$JELLYBOX_VERSION" \
+            --label "io.github.thirschel.jellybox.native-sources=$JELLYBOX_SOURCE" .
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$JELLYBOX_IMAGE")" = "$JELLYBOX_PLATFORM"
+          echo "JELLYBOX_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$JELLYBOX_IMAGE")" >> "$GITHUB_ENV"
+
+      - name: Smoke-test the built image with the localhost stack
+        id: localhost-smoke
+        run: |
+          unset JELLYBOX_LAN_IP JELLYBOX_PUBLIC_ORIGIN
+          compose=(docker compose -p jellybox-release -f compose.yaml)
+          "${compose[@]}" up --detach --wait --wait-timeout 60 --pull never --no-build
+          node --experimental-transform-types tests/native/container-smoke.mjs
+
+      - name: Tear down localhost smoke-test containers
+        if: ${{ always() && steps.localhost-smoke.outcome != 'skipped' }}
+        run: |
+          unset JELLYBOX_LAN_IP JELLYBOX_PUBLIC_ORIGIN
+          docker compose -p jellybox-release -f compose.yaml logs --no-color || true
+          docker compose -p jellybox-release -f compose.yaml down --volumes --remove-orphans
+
+      - name: Smoke-test the same built image with the LAN stack
+        id: lan-smoke
+        env:
+          JELLYBOX_LAN_IP: '127.0.0.1'
+        run: |
+          unset JELLYBOX_PUBLIC_ORIGIN
+          JELLYBOX_MCP_TOKEN="$(node -p "require('node:crypto').randomBytes(32).toString('base64url')")"
+          export JELLYBOX_MCP_TOKEN
+          compose=(docker compose -p jellybox-release-lan -f compose.lan.yaml)
+          "${compose[@]}" config --format json | jq -e --arg image "$JELLYBOX_IMAGE" '
+            .services.jellybox.image == $image and .services["pdf-worker"].image == $image and
+            .services["pdf-worker"].network_mode == "none" and all(.services[]; .build == null)
+          '
+          "${compose[@]}" up --detach --wait --wait-timeout 60 --pull never --no-build
+          node --experimental-transform-types tests/native/container-smoke.mjs
+
+      - name: Tear down LAN smoke-test containers
+        if: ${{ always() && steps.lan-smoke.outcome != 'skipped' }}
+        env:
+          JELLYBOX_LAN_IP: '127.0.0.1'
+        run: |
+          unset JELLYBOX_PUBLIC_ORIGIN
+          docker compose -p jellybox-release-lan -f compose.lan.yaml logs --no-color || true
+          docker compose -p jellybox-release-lan -f compose.lan.yaml down --volumes --remove-orphans
+
+      - name: Bundle matching native sources
+        run: |
+          mkdir release-artifacts
+          bash .github/scripts/bundle-native-sources.sh "$JELLYBOX_IMAGE" release-artifacts/jellybox-native-sources.tar
+
+      - name: Publish and round-trip the matching source OCI artifact
+        working-directory: release-artifacts
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          oras push "$JELLYBOX_SOURCE" --artifact-type application/vnd.jellybox.native-sources.v1 \
+            --artifact-platform "$JELLYBOX_PLATFORM" \
+            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --annotation "org.opencontainers.image.version=$JELLYBOX_VERSION" \
+            --annotation "io.github.thirschel.jellybox.image-id=$JELLYBOX_IMAGE_ID" \
+            jellybox-native-sources.tar:application/x-tar
+          digest="$(oras manifest fetch --descriptor "$JELLYBOX_SOURCE" | jq -er '.digest')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          source="$JELLYBOX_REPOSITORY@$digest"
+          oras manifest fetch "$source" > source-manifest.json
+          jq -e --arg image "$JELLYBOX_IMAGE_ID" '
+            .artifactType == "application/vnd.jellybox.native-sources.v1" and
+            .annotations["io.github.thirschel.jellybox.image-id"] == $image and
+            (.layers | length) == 1 and .layers[0].mediaType == "application/x-tar"
+          ' source-manifest.json
+          config="$(jq -er '.config.digest' source-manifest.json)"
+          oras blob fetch --output - "$JELLYBOX_REPOSITORY@$config" | jq -e --arg arch "$JELLYBOX_ARCH" '
+            .os == "linux" and .architecture == $arch
+          '
+          oras pull "$source" --output source-roundtrip
+          cmp jellybox-native-sources.tar source-roundtrip/jellybox-native-sources.tar
+          echo "JELLYBOX_SOURCE_DIGEST=$digest" >> "$GITHUB_ENV"
+
+      - name: Publish and verify the exact tested per-platform staging image
+        run: |
+          docker push "$JELLYBOX_IMAGE"
+          digest="$(oras manifest fetch --platform "$JELLYBOX_PLATFORM" --descriptor "$JELLYBOX_IMAGE" | jq -er '.digest')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          image="$JELLYBOX_REPOSITORY@$digest"
+          oras manifest fetch "$image" | jq -e --arg id "$JELLYBOX_IMAGE_ID" '.config.digest == $id'
+          docker pull --platform "$JELLYBOX_PLATFORM" "$image"
+          test "$(docker image inspect --format '{{.Id}}' "$image")" = "$JELLYBOX_IMAGE_ID"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "$JELLYBOX_PLATFORM"
+          echo "JELLYBOX_IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
+
+      - name: Record the tested image and source digests
+        run: |
+          jq -n --arg arch "$JELLYBOX_ARCH" --arg image "$JELLYBOX_IMAGE_DIGEST" \
+            --arg imageId "$JELLYBOX_IMAGE_ID" --arg source "$JELLYBOX_SOURCE_DIGEST" \
+            --arg sourceRef "$JELLYBOX_SOURCE" \
+            --arg version "$JELLYBOX_VERSION" --arg revision "$GITHUB_SHA" '
+            {architecture: $arch, imageDigest: $image, imageId: $imageId, sourceDigest: $source,
+             sourceRef: $sourceRef, version: $version, revision: $revision}
+          ' > "release-artifacts/$JELLYBOX_ARCH.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-digest-${{ matrix.architecture }}
+          path: release-artifacts/${{ matrix.architecture }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: build-and-test
+    if: ${{ !github.event.release.prerelease && needs.build-and-test.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: container-digest-*
+          merge-multiple: true
+          path: release-artifacts
+      - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1.2.4
+        with:
+          version: '1.3.0'
+      - name: Validate both tested platforms, then publish one versioned index
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo 'Stable release tags must use vMAJOR.MINOR.PATCH.' >&2
@@ -35,47 +206,47 @@ jobs:
           fi
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
           version="${GITHUB_REF_NAME#v}"
-          {
-            echo "JELLYBOX_IMAGE=$repository:$version"
-            echo "JELLYBOX_SOURCE=$repository:native-sources-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-            echo "JELLYBOX_VERSION=$version"
-          } >> "$GITHUB_ENV"
-
-      - name: Build runtime image
-        run: |
-          docker buildx build --platform linux/amd64 --target runtime --load --provenance=false \
-            --tag "$JELLYBOX_IMAGE" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$JELLYBOX_VERSION" \
-            --label "io.github.thirschel.jellybox.native-sources=$JELLYBOX_SOURCE" .
-
-      - name: Smoke-test the built image
-        run: |
-          compose=(docker compose -p jellybox-release -f compose.yaml)
-          "${compose[@]}" up --detach --wait --wait-timeout 60 --pull never
-          node --experimental-transform-types tests/native/container-smoke.mjs
-
-      - name: Tear down smoke-test containers
-        if: ${{ always() && env.JELLYBOX_IMAGE != '' }}
-        run: |
-          docker compose -p jellybox-release -f compose.yaml logs --no-color
-          docker compose -p jellybox-release -f compose.yaml down
-
-      - name: Bundle matching native sources
-        run: bash .github/scripts/bundle-native-sources.sh "$JELLYBOX_IMAGE" "$RUNNER_TEMP/jellybox-native-sources.tar"
-
-      - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1.2.4
-        with:
-          version: '1.3.0'
-      - name: Publish sources, then the tested image
-        working-directory: ${{ runner.temp }}
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          oras push "$JELLYBOX_SOURCE" --artifact-type application/vnd.jellybox.native-sources.v1 \
-            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --annotation "org.opencontainers.image.version=$JELLYBOX_VERSION" \
-            jellybox-native-sources.tar:application/x-tar
-          docker push "$JELLYBOX_IMAGE"
+          images=()
+          for arch in amd64 arm64; do
+            record="release-artifacts/$arch.json"
+            jq -e --arg arch "$arch" --arg version "$version" --arg revision "$GITHUB_SHA" '
+              .architecture == $arch and .version == $version and .revision == $revision and
+              (.imageDigest | test("^sha256:[a-f0-9]{64}$")) and
+              (.imageId | test("^sha256:[a-f0-9]{64}$")) and
+              (.sourceDigest | test("^sha256:[a-f0-9]{64}$"))
+            ' "$record"
+            image_digest="$(jq -er '.imageDigest' "$record")"
+            image_id="$(jq -er '.imageId' "$record")"
+            source_digest="$(jq -er '.sourceDigest' "$record")"
+            source_tag="$(jq -er '.sourceRef' "$record")"
+            prefix="$repository:native-sources-$GITHUB_RUN_ID-"
+            [[ "$source_tag" == "$prefix"* && "${source_tag#"$prefix"}" =~ ^[1-9][0-9]*-"$arch"$ ]]
+            test "$(oras manifest fetch --descriptor "$source_tag" | jq -er '.digest')" = "$source_digest"
+            oras manifest fetch "$repository@$source_digest" | jq -e --arg id "$image_id" '
+              .artifactType == "application/vnd.jellybox.native-sources.v1" and
+              .annotations["io.github.thirschel.jellybox.image-id"] == $id
+            '
+            oras manifest fetch "$repository@$image_digest" | jq -e --arg id "$image_id" '.config.digest == $id'
+            oras blob fetch --output - "$repository@$image_id" | jq -e \
+              --arg arch "$arch" --arg source "$source_tag" --arg version "$version" --arg revision "$GITHUB_SHA" '
+              .os == "linux" and .architecture == $arch and
+              .config.Labels["io.github.thirschel.jellybox.native-sources"] == $source and
+              .config.Labels["org.opencontainers.image.version"] == $version and
+              .config.Labels["org.opencontainers.image.revision"] == $revision
+            '
+            images+=("$repository@$image_digest")
+          done
+          docker buildx imagetools create --dry-run "${images[@]}" > release-artifacts/index.json
+          jq -e --arg amd64 "${images[0]##*@}" --arg arm64 "${images[1]##*@}" '
+            .schemaVersion == 2 and
+            (.mediaType == "application/vnd.oci.image.index.v1+json" or
+             .mediaType == "application/vnd.docker.distribution.manifest.list.v2+json") and
+            (.manifests | length) == 2 and
+            any(.manifests[]; .digest == $amd64 and .platform.os == "linux" and .platform.architecture == "amd64") and
+            any(.manifests[]; .digest == $arm64 and .platform.os == "linux" and .platform.architecture == "arm64")
+          ' release-artifacts/index.json
+          # Only this final manifest PUT creates or updates the user-facing version tag.
+          oras manifest push "$repository:$version" release-artifacts/index.json
+          expected="sha256:$(sha256sum release-artifacts/index.json | cut -d ' ' -f 1)"
+          test "$(oras manifest fetch --descriptor "$repository:$version" | jq -er '.digest')" = "$expected"

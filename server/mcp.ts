@@ -22,8 +22,12 @@ function originAllowed(request: IncomingMessage, origin: string, required: boole
     && (request.headers['sec-fetch-site'] === undefined || request.headers['sec-fetch-site'] === 'same-origin')
 }
 
-export function createMcpControl(factory: () => McpHttpHandler) {
-  let active: { token: string; handler: McpHttpHandler } | undefined
+export function createMcpControl(factory: () => McpHttpHandler, connectionKey?: string) {
+  if (connectionKey !== undefined && !MCP_TOKEN_PATTERN.test(connectionKey)) {
+    throw new Error('JELLYBOX_MCP_TOKEN must be a 43-character base64url connection key.')
+  }
+  let active: { token: string; handler: McpHttpHandler } | undefined = connectionKey
+    ? { token: connectionKey, handler: factory() } : undefined
 
   async function disable() {
     const previous = active

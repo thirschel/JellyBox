@@ -3,11 +3,18 @@ set -euo pipefail
 
 image="${1:?Pass the built runtime image reference}"
 output="${2:?Pass the output tar path}"
-work="$(mktemp -d)"
+platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
+case "$platform" in
+  linux/amd64) node_arch=x64 ;;
+  linux/arm64) node_arch=arm64 ;;
+  *) echo "Unsupported native source platform: $platform" >&2; exit 1 ;;
+esac
+work="${output}.work"
+mkdir -- "$work"
 container=
-trap 'if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi; rm -rf -- "$work"' EXIT
+trap 'if [[ -n "$container" ]]; then docker rm "$container" >/dev/null || true; fi; rm -rf -- "$work"' EXIT
 
-container="$(docker create "$image")"
+container="$(docker create --platform "$platform" "$image")"
 docker cp "$container:/app/LICENSE" "$work/LICENSE"
 cmp LICENSE "$work/LICENSE"
 docker cp "$container:/app/dist/native-notices.txt" "$work/native-notices.txt"
@@ -15,6 +22,10 @@ docker cp "$container:/app/dist/native-runtime-inventory.txt" "$work/native-runt
 docker cp "$container:/var/lib/dpkg/status" "$work/status"
 
 inventory="$work/native-runtime-inventory.txt"
+if ! grep -Fxq "Platform: linux/$node_arch" "$inventory"; then
+  echo 'The native inventory platform does not match the built image.' >&2
+  exit 1
+fi
 base="$(sed -n 's/^Official Node image: //p' "$inventory")"
 node_version="$(sed -n 's/^Node version: //p' "$inventory")"
 recipe="$(sed -n 's|^Official image recipe: https://github.com/nodejs/docker-node/tree/||p' "$inventory")"
@@ -28,16 +39,16 @@ recipe_commit="${BASH_REMATCH[1]}"
 recipe_path="${BASH_REMATCH[2]}"
 
 # Resolve source package versions from the shipped status database, not the current binary candidates.
-docker run --rm -i --entrypoint /bin/bash "$base" -euo pipefail -c '
-  mkdir -p /tmp/status /tmp/sources/debian
-  cat > /tmp/status/status
-  versions=$(dpkg-query --admindir=/tmp/status -W -f="\${source:Package}=\${source:Version}\n")
+docker run --rm -i --platform "$platform" --entrypoint /bin/bash "$base" -euo pipefail -c '
+  mkdir -p /work/status /work/sources/debian
+  cat > /work/status/status
+  versions=$(dpkg-query --admindir=/work/status -W -f="\${source:Package}=\${source:Version}\n")
   test -n "$versions"
   versions=$(sort -u <<< "$versions")
   mapfile -t sources <<< "$versions"
   sed -i "s/^Types: deb$/Types: deb-src/" /etc/apt/sources.list.d/debian.sources
   apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update >&2
-  cd /tmp/sources/debian
+  cd /work/sources/debian
   chown _apt .
   apt-get -o Acquire::Retries=3 source --only-source --download-only "${sources[@]}" >&2
   tar -C .. -cf - debian

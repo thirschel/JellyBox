@@ -28,7 +28,7 @@ export function McpSettingsSection() {
         && !response.headers.get('content-type')?.startsWith('application/json')))) {
         if (!controller.signal.aborted) {
           setSettings(null)
-          setNotice('HTTP MCP is unavailable in this preview. Open Jellybox through its local server.')
+          setNotice('HTTP MCP cannot be managed here. For a LAN deployment, ask the server owner for its connection key.')
         }
         return
       }
@@ -80,8 +80,8 @@ export function McpSettingsSection() {
     <div className="settings-row">
       <div className="settings-copy">
         <h3>HTTP MCP server</h3>
-        <p id="mcp-description">Let agent clients use Jellybox&apos;s text and data tools over local HTTP. This does not grant access to browser inputs, saved files, or PDF jobs.</p>
-        <p>Off by default and after a server restart. Turning it off invalidates the connection key for all clients.</p>
+        <p id="mcp-description">Let agent clients use Jellybox&apos;s text and data tools over HTTP. This does not grant access to browser inputs, saved files, or PDF jobs.</p>
+        {settings && <p>For localhost, HTTP MCP starts off after each server restart. Turning it off invalidates the connection key for all clients.</p>}
       </div>
       <label className="settings-toggle">
         <input type="checkbox" role="switch" aria-label="HTTP MCP server" aria-describedby="mcp-description mcp-status"

@@ -1,6 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { randomBytes } from 'node:crypto'
-import { request } from 'node:http'
+import { once } from 'node:events'
+import { createServer, request } from 'node:http'
 import type { IncomingHttpHeaders, Server } from 'node:http'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -10,8 +11,9 @@ import { createMcpHttpHandler } from '../mcp/http'
 import { isMcpSettings, MCP_PATH, MCP_SETTINGS_HEADER, MCP_SETTINGS_PATH } from '../shared/mcp'
 import { NATIVE_API, NATIVE_HEADER, PDF_POLICY, isNativeCreateResponse, isNativeStatus } from '../shared/native-pdf'
 import type { NativeCreateResponse } from '../shared/native-pdf'
-import { createNativeServer, singleRange } from './http'
+import { createNativeServer, parsePublicOrigin, singleRange } from './http'
 import { NativeJobs } from './jobs'
+import { PdfWorker } from './pdf-proxy'
 import { PrivateSpool } from './spool'
 
 const PDF = Buffer.from('%PDF-1.7\nsynthetic input\n%%EOF\n')
@@ -29,7 +31,7 @@ afterEach(async () => {
     await rm(context.root, { recursive: true, force: true })
   }
 })
-async function setup(withMcp = false): Promise<Context> {
+async function setup(withMcp = false, publicOrigin?: URL, mcpConnectionKey?: string): Promise<Context> {
   const root = await mkdtemp(join(tmpdir(), 'jellybox-http-test-'))
   const assets = join(root, 'dist')
   const spool = new PrivateSpool(join(root, 'jobs'))
@@ -43,7 +45,10 @@ async function setup(withMcp = false): Promise<Context> {
     await writeFile(outputPath, RESULT, { mode: 0o600, flag: 'wx' })
     return { bytes: RESULT.length, pages: 1, inputPages: [1], engineVersion: 'qpdf 12.2.0', policy: PDF_POLICY }
   })
-  const server = await createNativeServer({ assetsRoot: assets, jobs, createMcpHandler: withMcp ? createMcpHttpHandler : undefined })
+  const server = await createNativeServer({
+    assetsRoot: assets, jobs, publicOrigin, mcpConnectionKey,
+    createMcpHandler: withMcp ? createMcpHttpHandler : undefined,
+  })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('No fixture listener')
@@ -51,7 +56,7 @@ async function setup(withMcp = false): Promise<Context> {
   contexts.push(context)
   return context
 }
-function call(context: Context, method: string, path: string, options: {
+function call(context: Pick<Context, 'port' | 'host'>, method: string, path: string, options: {
   headers?: Record<string, string>; body?: Buffer | string; owner?: string | null; origin?: string | null; length?: number | null
 } = {}): Promise<Reply> {
   const body = typeof options.body === 'string' ? Buffer.from(options.body) : options.body
@@ -108,6 +113,47 @@ async function ready(context: Context) {
 
 describe('same-origin MCP HTTP boundary', () => {
   const settingHeaders = { [MCP_SETTINGS_HEADER]: '1' }
+
+  it('rejects a malformed configured key before starting LAN MCP', async () => {
+    const origin = new URL('http://jellybox.home.arpa:5174')
+    await expect(createNativeServer({
+      publicOrigin: origin, worker: new PdfWorker('unused', origin),
+      mcpConnectionKey: 'too-short', createMcpHandler: createMcpHttpHandler,
+    })).rejects.toThrow(/JELLYBOX_MCP_TOKEN must be a 43-character/)
+  })
+
+  it('serves LAN MCP only with the configured key and never exposes its Settings controls', async () => {
+    const origin = new URL('http://jellybox.home.arpa:5174')
+    const context = await setup(true, origin, OWNER)
+    const headers = { Host: origin.host }
+    for (const method of ['GET', 'POST', 'DELETE']) {
+      expect((await call(context, method, MCP_SETTINGS_PATH, {
+        owner: OWNER, origin: origin.origin, headers: { ...headers, ...settingHeaders },
+      })).status).toBe(404)
+    }
+    for (const owner of [null, WRONG]) {
+      expect((await call(context, 'POST', MCP_PATH, { owner, origin: null, headers })).status).toBe(401)
+    }
+    expect((await call(context, 'POST', MCP_PATH, {
+      headers, origin: 'https://other.invalid',
+    })).status).toBe(403)
+    const reply = await call(context, 'POST', MCP_PATH, {
+      origin: null,
+      headers: {
+        ...headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
+        'Mcp-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'base32', arguments: { direction: 'decode', text: 'MZXW6===' } },
+      }),
+    })
+    expect(reply.status).toBe(200)
+    const body = reply.bytes.toString()
+    expect(JSON.parse(/^data: (.+)$/m.exec(body)?.[1] ?? body)).toMatchObject({
+      id: 1, result: { content: [{ type: 'text', text: 'foo' }] },
+    })
+  })
 
   it('starts off and only lets same-origin Settings requests enable it or read the connection key', async () => {
     const context = await setup(true)
@@ -182,6 +228,68 @@ describe('same-origin MCP HTTP boundary', () => {
 })
 
 describe('same-origin native HTTP boundary', () => {
+  it.each(['http://192.168.1.125:5174', 'https://jellybox.home.arpa'])(
+    'accepts the exact configured LAN origin %s without exposing MCP',
+    async (address) => {
+      const origin = parsePublicOrigin(address)
+      const context = await setup(true, origin)
+      const headers = { Host: origin.host }
+      expect((await call(context, 'GET', '/', { headers })).status).toBe(200)
+      expect((await call(context, 'GET', '/', { headers: { 'X-Forwarded-Host': origin.host } })).status).toBe(421)
+      for (const path of [MCP_PATH, MCP_SETTINGS_PATH]) {
+        expect((await call(context, 'GET', path, { headers: { ...headers, [MCP_SETTINGS_HEADER]: '1' } })).status).toBe(404)
+      }
+      expect((await call(context, 'POST', `${NATIVE_API}/jobs`, {
+        headers: { ...headers, 'X-Forwarded-Proto': origin.protocol.slice(0, -1) },
+        origin: `${origin.origin}/another-path`,
+      })).status).toBe(403)
+      expect((await create(context, { ...headers, Origin: origin.origin })).job.state).toBe('staging')
+    },
+  )
+
+  it.each([undefined, '*', 'http://jellybox.test/', 'ftp://jellybox.test', 'http://user@jellybox.test', 'http://jellybox.test:0'])(
+    'fails startup for invalid LAN origin %s',
+    (value) => expect(() => parsePublicOrigin(value)).toThrow(/exact HTTP or HTTPS browser origin/),
+  )
+
+  it('does not let a PDF worker set browser headers or serve an HTML result on the app origin', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'jellybox-relay-test-'))
+    const socket = process.platform === 'win32' ? `\\\\.\\pipe\\jellybox-${randomBytes(8).toString('hex')}` : join(root, 'worker.sock')
+    const worker = createServer((request, response) => {
+      const html = request.url?.endsWith('/result')
+      const body = html ? '<p>not a PDF</p>' : '{}'
+      response.writeHead(200, {
+        'Content-Type': html ? 'text/html' : 'application/json',
+        'Content-Length': Buffer.byteLength(body),
+        'Set-Cookie': 'worker=untrusted',
+        'Access-Control-Allow-Origin': '*',
+      }).end(body)
+    })
+    const origin = new URL('http://jellybox.home.arpa:5174')
+    const web = await createNativeServer({ publicOrigin: origin, worker: new PdfWorker(socket, origin) })
+    try {
+      await once(worker.listen(socket), 'listening')
+      await once(web.listen(0, '127.0.0.1'), 'listening')
+      const address = web.address()
+      if (!address || typeof address === 'string') throw new Error('No fixture listener')
+      const context = { port: address.port, host: origin.host }
+      const base = `${NATIVE_API}/jobs/${'a'.repeat(32)}`
+      const options = { headers: { Host: origin.host } }
+      const reply = await call(context, 'GET', base, options)
+      expect(reply.status).toBe(200)
+      expect(reply.headers['set-cookie']).toBeUndefined()
+      expect(reply.headers['access-control-allow-origin']).toBeUndefined()
+      expect(reply.headers['x-content-type-options']).toBe('nosniff')
+      expect((await call(context, 'GET', `${base}/result`, options)).status).toBe(503)
+    } finally {
+      for (const server of [web, worker]) {
+        server.closeAllConnections()
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+      }
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('preserves real static MIME, cache, health, HEAD, conditional response and unknown-path behavior', async () => {
     const context = await setup()
     const page = await call(context, 'GET', '/')

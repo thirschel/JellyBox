@@ -16,7 +16,11 @@ Tool options show up to three short sentences above the input. Expand the limits
 
 ## Run with Docker
 
-Save [compose.yaml](compose.yaml) and run this from its directory with Docker Compose v2. It uses the published `linux/amd64` image; no source checkout is needed.
+For a shared Raspberry Pi or Docker host, use the [LAN stack](docs/docker.md#run-on-your-local-network). It serves the browser and PDF tools without sign-in and keeps the PDF worker off the network. Use it only on a trusted LAN; HTTP does not encrypt PDFs in transit.
+
+### Run on this machine only
+
+Save [compose.yaml](compose.yaml) and run this from its directory with Docker Compose v2. It uses the published image for `linux/amd64` or `linux/arm64`; no source checkout is needed.
 
 ```powershell
 docker compose -p jellybox up --detach --wait
@@ -28,7 +32,7 @@ Open <http://localhost:8080>. To use another port, set `JELLYBOX_HOST_PORT` befo
 docker compose -p jellybox down
 ```
 
-Both Compose files bind to **127.0.0.1 only** and apply resource and privilege limits. Keep them loopback-only: the native PDF service is not an Internet-facing or multi-tenant sandbox.
+The localhost Compose files bind to **127.0.0.1 only** and apply resource and privilege limits. [HTTP MCP](docs/mcp.md) can be enabled in Settings for localhost or with an owner-supplied connection key on the LAN.
 
 To build from a source checkout instead, use [compose.local.yml](compose.local.yml):
 

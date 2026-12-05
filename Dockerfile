@@ -33,6 +33,7 @@ RUN node runtime/stage-native-runtime.mjs /rootfs "$NODE_IMAGE" \
     && getent passwd root node > /rootfs/etc/passwd \
     && getent group root node > /rootfs/etc/group \
     && install -d -o 1000 -g 1000 /rootfs/home/node \
+    && install -d -o 1000 -g 1000 -m 0700 /rootfs/run/jellybox-worker \
     && install -d /rootfs/app/runtime \
     && sed 's/\r$//' runtime/start.sh > /rootfs/app/runtime/start.sh \
     && sed 's/\r$//' runtime/healthcheck.sh > /rootfs/app/runtime/healthcheck.sh \

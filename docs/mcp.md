@@ -10,7 +10,20 @@ Jellybox exposes 43 text and data tools through the Model Context Protocol (MCP)
 
 The HTTP endpoint is off by default and after each server restart. Turning it off revokes the key for all clients. Turning it back on generates a new key; update the configuration in each client. The switch applies to the running Jellybox server, not just this tab or browser. Resetting local browser data does not change it.
 
-Keep the service loopback-only. Do not expose it through a LAN interface or a reverse proxy. The connection key is for local agent clients, not a user account or multi-tenant access control. A trusted local process with access to the Jellybox service can manage this setting. Never put the key in a URL or check it into source control.
+The browser switch is available only on a localhost-only instance. A trusted local process with access to that instance can manage it. The connection key is not a user account or multi-tenant access control. Never put it in a URL or check it into source control.
+
+## Enable HTTP MCP on the LAN
+
+1. Set up [the LAN stack](docker.md#run-on-your-local-network). Generate a random connection key with Node.js:
+
+   ```sh
+   node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+   ```
+
+2. Set the generated key as `JELLYBOX_MCP_TOKEN` in Portainer's stack environment variables and deploy the stack. With no key, LAN MCP stays off. The key must be 43 base64url characters. Browser Settings cannot display, set, or revoke it.
+3. In a compatible MCP client on the LAN, set the Streamable HTTP URL to `http://192.168.1.125:5174/mcp` (use your configured host and port). Configure the `Authorization: Bearer YOUR_CONNECTION_KEY` header. The browser and PDF tools do not need a key.
+
+To revoke or rotate access, clear or replace `JELLYBOX_MCP_TOKEN` and redeploy. Use LAN HTTP only on a trusted network: the key and tool data are sent unencrypted. Use the [HTTPS setup](docker.md#run-on-your-local-network) for sensitive data or if your client requires HTTPS.
 
 ## Use stdio instead
 

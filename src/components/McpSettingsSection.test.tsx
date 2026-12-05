@@ -39,10 +39,13 @@ describe('agent access settings', () => {
     expect(screen.queryByText(new RegExp(key))).toBeNull()
   })
 
-  it('shows that HTTP MCP is unavailable in a static preview', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } })))
+  it.each([
+    ['a static preview', () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } })],
+    ['a LAN deployment', () => new Response(null, { status: 404 })],
+  ] as const)('does not offer MCP key management in %s', async (_surface, response) => {
+    vi.stubGlobal('fetch', vi.fn(async () => response()))
     render(<McpSettingsSection />)
-    expect(await screen.findByText(/HTTP MCP is unavailable/)).toBeTruthy()
+    expect(await screen.findByText(/HTTP MCP cannot be managed here/)).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('switch', { name: 'HTTP MCP server' }).disabled).toBe(true)
   })
 

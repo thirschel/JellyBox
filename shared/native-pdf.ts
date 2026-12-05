@@ -43,7 +43,7 @@ export const NATIVE_ERRORS = {
   capacity: { status: 503, message: 'Both native job slots are occupied. Clear an earlier PDF result or wait for expiry.' },
   cleanup_failed: { status: 503, message: 'Server cleanup could not be confirmed. Native processing is paused; do not assume the temporary files were deleted.' },
   native_unavailable: { status: 503, message: 'Native PDF processing is unavailable. Use the documented Linux container and check server readiness.' },
-  host_denied: { status: 421, message: 'Use the documented localhost address for this Jellybox instance.' },
+  host_denied: { status: 421, message: 'Open Jellybox at the address configured for this instance.' },
   origin_denied: { status: 403, message: 'Native PDF requests must come from this exact Jellybox origin.' },
   method_not_allowed: { status: 405, message: 'This request method is not supported.' },
   not_found: { status: 404, message: 'Not found.' },

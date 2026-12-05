@@ -39,6 +39,7 @@ export function NativePdfWorkspace({ tool, reportCleanup }: { tool: NativePdfToo
   const job = useNativePdfJob(reportCleanup, leave)
   const renderedRevision = job.revision
   const capabilityError = nativeBrowserError()
+  const unencrypted = location.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
   const error = selectionError || job.state.error?.message || capabilityError
   const busy = job.state.status === 'working'
   const complete = job.state.status === 'complete' ? job.state.job : null
@@ -148,18 +149,19 @@ export function NativePdfWorkspace({ tool, reportCleanup }: { tool: NativePdfToo
 
     <section className="native-disclosure" aria-labelledby="native-policy-heading">
       <h2 id="native-policy-heading"><Icon name="shield" />Before you upload</h2>
+      {unencrypted && <p id="native-http-warning"><strong>This connection is not encrypted.</strong> People who can monitor your network may see PDFs you send or download and the temporary keys that control access to them. Use HTTPS for sensitive files.</p>}
       <p>Upload PDFs to this server for page assembly. You lose document features; the result remains untrusted. Inputs clear after processing; results expire after five minutes, but failed cleanup can leave deletion unconfirmed.</p>
       <details className="tool-details">
         <summary>Full processing, loss, and retention policy</summary>
         <p>This action uploads the selected PDFs to this Jellybox server&apos;s private temporary storage. The absolute processing deadline is 30 seconds from job creation, including uploads and queue time. Inputs are removed when processing ends; completed results expire after five minutes. Clear, changes, Cancel, and leaving this workspace abort local transport and request authenticated cleanup. A lost connection can prevent confirmation; server expiry / cleanup is a fallback, not proof of deletion.</p>
         <p><strong>Page assembly loses document features.</strong> Starting from an empty primary PDF removes document-level Info/XMP, bookmarks, page labels, document attachments, and tags/accessibility structure as document features. Pages, resources, and annotations may retain metadata, links, actions, and page-associated files. <strong>This is not sanitization.</strong> Originals are untouched.</p>
         <p>Encrypted PDFs, forms, XFA, widgets, signatures, certified inputs, and PDFs requiring warnings or repairs are rejected. Results are untrusted PDFs, offered only as attachment downloads. No preview, editor, redaction, password handling, or compression.</p>
-        <p>Deletion is not secure erasure. Same-UID/container controls are not Internet-facing or multi-tenant native-code isolation. Use the documented loopback-only server; this is not a LAN-authentication product.</p>
+        <p>Deletion is not secure erasure. The server is intended for personal use or a trusted local network, not public Internet access.</p>
       </details>
     </section>
     <div className="native-action-bar">
       <div className="native-consent">
-        <label className="checkbox"><input type="checkbox" checked={consent} disabled={busy || job.state.downloading} onChange={(event) => {
+        <label className="checkbox"><input type="checkbox" checked={consent} aria-describedby={unencrypted ? 'native-http-warning' : undefined} disabled={busy || job.state.downloading} onChange={(event) => {
           consentRef.current = event.target.checked
           setConsent(event.target.checked)
         }} /><span>I consent to upload these PDFs and process them on this server for this action, with the loss and retention policy above.</span></label>
