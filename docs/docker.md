@@ -2,7 +2,7 @@
 
 Use Docker with Linux containers and Docker Compose v2 or newer. Run the PowerShell commands below from the repository root.
 
-Jellybox has no published registry image. You can build from source through the root Compose file, or build an image and use the standalone image example. Both recipes manage the same `jellybox` Compose project and use host port 8080 by default. Choose one recipe at a time.
+You can build through the root Compose file or run a prebuilt image with the standalone image example. Both recipes manage the same `jellybox` Compose project and use host port 8080 by default. Choose one recipe at a time.
 
 ## Build and run with Compose
 
@@ -51,6 +51,12 @@ docker compose -p jellybox -f .\docs\examples\compose.image.yaml pull
 ```
 
 Use a Jellybox runtime image with the entrypoint, health check, and runtime defaults from the [Dockerfile](../Dockerfile).
+
+## Publish a release image
+
+Publish a stable GitHub Release from this repository with a tag such as `v0.1.0`. The [release workflow](../.github/workflows/publish-container.yml) builds `linux/amd64`, runs the image with the hardened Compose settings, and exercises health and native PDF extraction. It then uploads the [matching native sources](native-runtime.md#download-release-sources) before pushing the tested image to `ghcr.io/thirschel/jellybox:0.1.0`. A missing source package or failed check stops publication. Pre-releases are skipped; there is no moving `latest` tag.
+
+GHCR visibility is managed separately. Before making the package public, review the redistributable contents and keep each labeled source artifact available for as long as its image is distributed. Users install the chosen version by setting `JELLYBOX_IMAGE` to its GHCR reference in the Compose example above.
 
 ## Network and browser requirements
 

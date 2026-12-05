@@ -73,7 +73,7 @@ Read these files from a running Jellybox container:
 | `/native-notices.txt` | Exact installed native notice and license bytes, with path/hash delimiters |
 | `/native-runtime-inventory.txt` | Installed versions, source references, linked libraries, and notice hashes |
 
-During the image build, `runtime/stage-native-runtime.mjs` generates separate native notices and an inventory. The build preserves browser notices byte-for-byte. You can inspect the original license files under `/usr/share/doc`, `/usr/share/common-licenses`, and `/usr/local/LICENSE` in the image.
+During the image build, `runtime/stage-native-runtime.mjs` generates separate native notices and an inventory. The build preserves browser notices byte-for-byte and includes the app's MIT license at `/app/LICENSE`. You can inspect the original native license files under `/usr/share/doc`, `/usr/share/common-licenses`, and `/usr/local/LICENSE` in the image.
 
 The inventory records the Debian binary and source versions supplying runtime files, versioned source references, and Node's bundled components. It includes `ldd` output for the shipped executables, file-owning packages, and SHA-256 hashes of the included notices. The generator limits notices to 8 MiB and the inventory to 256 KiB.
 
@@ -84,3 +84,16 @@ Source references include the matching [Node 24.23.0 source release](https://nod
 References and notices do not provide legal approval or a complete corresponding-source distribution. Before redistributing an image, assess the applicable licenses, retain notices, and supply corresponding source, Debian patches, build or relinking material, or valid offers where required. A link alone does not establish compliance.
 
 See the [native runtime packaging check](development.md#native-runtime-packaging-check) to build the package-and-notice stage without compiling the application.
+
+### Download release sources
+
+For registry releases, matching native sources are an OCI artifact in the **same GHCR package** as the image. Read the artifact reference from the image label and download it with [ORAS](https://oras.land/):
+
+```powershell
+$image = "ghcr.io/thirschel/jellybox:0.1.0"
+docker pull $image
+$sources = docker image inspect --format '{{ index .Config.Labels "io.github.thirschel.jellybox.native-sources" }}' $image
+oras pull $sources
+```
+
+`jellybox-native-sources.tar` includes the image's inventory and notices, matching Debian source archives and patches, matching Node source and official base recipe, and the Jellybox native staging recipe. See `README.txt` inside for build and replacement instructions. The workflow downloads the exact Debian source versions from signed APT indexes and checks the Node source archive against the official SHA-256 list. If Debian no longer serves an exact version, restore access via a signed Debian archive or update the runtime pins; don't substitute a different source version.

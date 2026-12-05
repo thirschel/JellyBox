@@ -55,6 +55,7 @@ ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/bin/sh", "/app/runtime/start.sh"]
 CMD ["node", "--v8-pool-size=1", "--max-old-space-size=96", "build/server/index.js"]
 
 FROM native-base AS runtime
+COPY LICENSE ./
 COPY --from=build /app/package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/build ./build

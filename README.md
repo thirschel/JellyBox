@@ -28,7 +28,7 @@ docker compose -p jellybox down
 
 The supplied Compose file binds to **127.0.0.1 only** and applies resource and privilege limits. Keep it loopback-only: the native PDF service is not an Internet-facing or multi-tenant sandbox.
 
-No registry image exists yet. See [Docker deployment and Compose examples](https://github.com/thirschel/JellyBox/wiki/docker) for source-build and local-image setups, health checks, and runtime controls.
+See [Docker deployment and Compose examples](https://github.com/thirschel/JellyBox/wiki/docker) for source builds and prebuilt images, or the [release process](docs/docker.md#publish-a-release-image) for publishing to GHCR.
 
 ## Build from source
 
