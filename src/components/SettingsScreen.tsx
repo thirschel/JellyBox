@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
-import { version } from '../../package.json'
 import { isTheme } from '../preferences'
 import type { Preferences, Theme } from '../preferences'
 import { useWorkspaceNavigation } from '../navigation'
@@ -226,12 +225,8 @@ export function SettingsScreen({ preferences, preferenceBytes, onTheme, onExplic
     <section className="settings-section" aria-labelledby="about-heading">
       <h2 id="about-heading">About Jellybox</h2>
       <div className="settings-row">
-        <p>Version {version} · MIT licensed</p>
-        <div className="settings-actions">
-          <a className="text-button" href="https://github.com/thirschel/JellyBox" target="_blank" rel="noreferrer">Source code<Icon name="arrow_forward" size={16} /></a>
-          <a className="text-button" href="https://github.com/thirschel/JellyBox/blob/master/LICENSE" target="_blank" rel="noreferrer">MIT license</a>
-          <a className="text-button" href="./third-party-notices.txt" target="_blank" rel="noreferrer">Third-party licenses</a>
-        </div>
+        <p>Version, source code, and how Jellybox handles your data.</p>
+        <a className="text-button" data-workspace-navigation href="#about">Open About<Icon name="arrow_forward" size={16} /></a>
       </div>
     </section>
   </div>

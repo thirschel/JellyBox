@@ -24,6 +24,7 @@ import { NativePdfWorkspace } from './native-pdf/NativePdfWorkspace'
 import { isNativePdfTool } from './native-pdf/catalog'
 import type { NativeCleanupNotice } from './native-pdf/useNativePdfJob'
 import { SettingsScreen } from './components/SettingsScreen'
+import { AboutScreen } from './components/AboutScreen'
 import { RecentScreen } from './components/RecentScreen'
 import { RecipeWorkspace } from './recipes/RecipeWorkspace'
 import { recipeHref, RECIPE_ROUTE } from './recipes/model'
@@ -36,6 +37,7 @@ function activeRoute() {
   const id = window.location.hash.slice(1)
   return {
     home: id === '' || id === 'home',
+    about: id === 'about',
     settings: id === 'settings' ? 'general' : id === 'settings/data' ? 'data' : null,
     recent: id === 'recent',
     recipe: id === RECIPE_ROUTE ? '' : id.startsWith(`${RECIPE_ROUTE}/`) ? id.slice(RECIPE_ROUTE.length + 1) || null : null,
@@ -52,7 +54,7 @@ function AppShell() {
   const [route, setRoute] = useState<ReturnType<typeof activeRoute> & { paste?: PasteHandoff; file?: File }>(activeRoute)
   const pendingPaste = useRef<PasteHandoff | null>(null)
   const pendingFile = useRef<{ tool: ToolId; file: File } | null>(null)
-  const { home: isHome, settings: settingsSection, recent: isRecent, recipe: recipeRoute, tool, category } = route
+  const { home: isHome, about: isAbout, settings: settingsSection, recent: isRecent, recipe: recipeRoute, tool, category } = route
   const isSettings = settingsSection !== null
   const activeCategory = category ?? tool?.category
   const [query, setQuery] = useState('')
@@ -132,10 +134,10 @@ function AppShell() {
   }, [preferences, initialPreferences])
 
   useEffect(() => {
-    document.title = isHome ? 'Home | Jellybox' : isSettings ? 'Settings | Jellybox' : isRecent ? 'Recent tools | Jellybox'
+    document.title = isHome ? 'Home | Jellybox' : isAbout ? 'About | Jellybox' : isSettings ? 'Settings | Jellybox' : isRecent ? 'Recent tools | Jellybox'
       : recipeRoute !== null ? `${recipe?.name ?? (recipeRoute === '' ? 'Build-A-Tool' : 'Saved tool not found')} | Jellybox`
         : category ? `${CATEGORY_META[category].label} | Jellybox` : tool ? `${tool.name} | Jellybox` : 'Tool not found | Jellybox'
-  }, [isHome, isSettings, isRecent, recipeRoute, recipe?.name, tool, category])
+  }, [isHome, isAbout, isSettings, isRecent, recipeRoute, recipe?.name, tool, category])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -190,7 +192,7 @@ function AppShell() {
   const nativeTool = (tool && isNativePdfTool(tool)) || category === 'Native PDF (server)'
   const cleanupUnconfirmed = nativeCleanup.olderUnconfirmed || nativeCleanup.items.some((item) => item.state === 'unconfirmed')
   const suiteCount = activeCategory ? TOOLS.filter((item) => item.category === activeCategory).length : TOOLS.length
-  const breadcrumb = isSettings ? 'Settings' : isRecent ? 'Recent tools' : recipeRoute !== null ? 'Build-A-Tool'
+  const breadcrumb = isAbout ? 'About' : isSettings ? 'Settings' : isRecent ? 'Recent tools' : recipeRoute !== null ? 'Build-A-Tool'
     : `${activeCategory ? CATEGORY_META[activeCategory].label : 'All suites'} · ${suiteCount} ${suiteCount === 1 ? 'tool' : 'tools'}`
 
   return (
@@ -202,7 +204,7 @@ function AppShell() {
       pendingFile.current = null
       setRoute((current) => file && file.tool === next.tool?.id ? { ...next, file: file.file }
         : paste && paste.tool === next.tool?.id ? { ...next, paste }
-          : current.home === next.home && current.settings === next.settings && current.recent === next.recent && current.recipe === next.recipe && current.category === next.category && current.tool === next.tool ? current : next)
+          : current.home === next.home && current.about === next.about && current.settings === next.settings && current.recent === next.recent && current.recipe === next.recipe && current.category === next.category && current.tool === next.tool ? current : next)
       setNavigationOpen(false)
       window.cancelAnimationFrame(focusFrame.current)
       focusFrame.current = window.requestAnimationFrame(() => {
@@ -285,7 +287,7 @@ function AppShell() {
           </nav>
           <footer className="sidebar-footer">
             <div className="sidebar-utilities" role="group" aria-label="Utilities">
-              <button className="rail-item" type="button" disabled aria-label="Air-Gap Audit (coming soon)"><span className="rail-item-label"><Icon name="shield_lock" />Air-Gap Audit</span><span className="badge badge-soon" aria-hidden="true">Soon</span></button>
+              <a className="rail-item" data-workspace-navigation href="#about" aria-current={isAbout ? 'page' : undefined}><span className="rail-item-label"><Icon name="description" />About</span></a>
               <button className="rail-item" type="button" aria-haspopup="dialog" onClick={() => shortcutsRef.current?.showModal()}><span className="rail-item-label"><Icon name="keyboard" />Shortcuts</span><kbd aria-hidden="true">?</kbd></button>
               <a className="rail-item" data-workspace-navigation href="#settings" aria-current={isSettings ? 'page' : undefined}><span className="rail-item-label"><Icon name="tune" />Settings</span></a>
             </div>
@@ -322,7 +324,8 @@ function AppShell() {
             {nativeCleanup.olderUnconfirmed && <p>Earlier PDF cleanup also remains unconfirmed. <button className="text-button" type="button" onClick={() => setNativeCleanup((previous) => ({ ...previous, olderUnconfirmed: false }))}>Dismiss earlier notices</button></p>}
           </section>}
 
-          {isSettings ? <SettingsScreen preferences={preferences} preferenceBytes={preferenceBytes} onTheme={(theme) => setPreferences((previous) => ({ ...previous, theme }))}
+          {isAbout ? <AboutScreen headingRef={headingRef} />
+            : isSettings ? <SettingsScreen preferences={preferences} preferenceBytes={preferenceBytes} onTheme={(theme) => setPreferences((previous) => ({ ...previous, theme }))}
             onExplicitRunButton={(explicitRunButton) => setPreferences((previous) => ({ ...previous, explicitRunButton }))}
             onReset={resetPreferences} headingRef={headingRef} onOpenFile={(id, file) => {
               pendingFile.current = { tool: id, file }
