@@ -4,7 +4,7 @@ Use Docker with Linux containers and Docker Compose v2 or newer. Run the PowerSh
 
 ## Run on your local network
 
-Use [compose.lan.yaml](../compose.lan.yaml) on a trusted LAN. In Portainer, create a stack on a **Docker Standalone** endpoint and set `JELLYBOX_LAN_IP` to the Docker host's IPv4 address (for example, `192.168.1.125`). The stack uses `ghcr.io/thirschel/jellybox:0.2.0` on `linux/amd64` and `linux/arm64`. `JELLYBOX_HOST_PORT` defaults to `5174`. Open `http://192.168.1.125:5174` from another device on the network.
+Use [compose.lan.yaml](../compose.lan.yaml) on a trusted LAN. In Portainer, create a stack on a **Docker Standalone** endpoint and set `JELLYBOX_LAN_IP` to the Docker host's IPv4 address (for example, `192.168.1.125`). The stack uses `ghcr.io/thirschel/jellybox:0.2.1` on `linux/amd64` and `linux/arm64`. `JELLYBOX_HOST_PORT` defaults to `5174`. Open `http://192.168.1.125:5174` from another device on the network.
 
 To try a source build, build once and use the same local image for both services:
 
@@ -27,7 +27,7 @@ The following two recipes manage the same `jellybox` Compose project and use hos
 
 ### Run a prebuilt image with Compose
 
-Download [compose.yaml](../compose.yaml) to run `ghcr.io/thirschel/jellybox:0.2.0` (`linux/amd64` or `linux/arm64`). The file needs no build context or source mounts. Set `JELLYBOX_IMAGE` to use a different Jellybox image and `JELLYBOX_HOST_PORT` to use a different host port.
+Download [compose.yaml](../compose.yaml) to run `ghcr.io/thirschel/jellybox:0.2.1` (`linux/amd64` or `linux/arm64`). The file needs no build context or source mounts. Set `JELLYBOX_IMAGE` to use a different Jellybox image and `JELLYBOX_HOST_PORT` to use a different host port.
 
 ```powershell
 docker compose -p jellybox up --detach --wait
@@ -59,6 +59,8 @@ docker compose -p jellybox -f .\compose.local.yml down
 ## Publish a release image
 
 Publish a stable GitHub Release from this repository with a `vMAJOR.MINOR.PATCH` tag. The [release workflow](../.github/workflows/publish-container.yml) builds and exercises health and native PDF extraction on `linux/amd64` and `linux/arm64` (64-bit Raspberry Pi). It uploads the [matching native sources](native-runtime.md#download-release-sources) for each platform before publishing the multi-platform version tag. A missing source package or failed check stops publication. Pre-releases are skipped; there is no moving `latest` tag.
+
+Run the workflow manually before tagging to check both platforms and gather their sources without publishing to GHCR.
 
 GHCR visibility is managed separately. Review the redistributable contents for each release, and keep each labeled source artifact available for as long as its image is distributed. To install a version other than the default, set `JELLYBOX_IMAGE` to its GHCR reference.
 

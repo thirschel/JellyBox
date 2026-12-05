@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { pipeline } from 'node:stream/promises'
 import { NATIVE_ERRORS, NATIVE_HEADER, NATIVE_LIMITS, NativePdfError } from '../shared/native-pdf.js'
 
+export const PDF_SOCKET = '/run/jellybox-worker/pdf.sock'
+
 const requestHeaders = [
   'authorization', 'origin', 'sec-fetch-site', NATIVE_HEADER.toLowerCase(),
   'content-type', 'content-length', 'range', 'if-range',

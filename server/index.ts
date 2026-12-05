@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { createNativeServer, parsePublicOrigin } from './http.js'
 import { NativeJobs } from './jobs.js'
 import type { McpHttpHandler } from './mcp.js'
-import { PdfWorker } from './pdf-proxy.js'
+import { PDF_SOCKET, PdfWorker } from './pdf-proxy.js'
 import { assertNativeRuntime, runQpdfJob } from './qpdf.js'
 import { PrivateSpool } from './spool.js'
 import { NativePdfError } from '../shared/native-pdf.js'
@@ -15,7 +15,6 @@ function log(event: string) {
 }
 
 const require = createRequire(import.meta.url)
-const PDF_SOCKET = '/run/jellybox-worker/pdf.sock'
 
 function createMcpHttpHandler(): McpHttpHandler {
   const bundle: { createMcpHttpHandler: () => McpHttpHandler } = require('../mcp/http.js')

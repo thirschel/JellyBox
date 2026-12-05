@@ -1,6 +1,7 @@
 name: Publish container
 
 on:
+  workflow_dispatch:
   release:
     types: [published]
 
@@ -15,7 +16,7 @@ defaults:
 
 jobs:
   build-and-test:
-    if: ${{ !github.event.release.prerelease }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
     strategy:
       fail-fast: false
       matrix:
@@ -47,8 +48,10 @@ jobs:
 
       - name: Set staging references and require a native runner
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo 'Stable release tags must use vMAJOR.MINOR.PATCH.' >&2
+          version="$(node -p "require('./package.json').version")"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
+                ( "$GITHUB_EVENT_NAME" == release && "$GITHUB_REF_NAME" != "v$version" ) ]]; then
+            echo 'Use a stable package version and a matching vMAJOR.MINOR.PATCH release tag.' >&2
             exit 1
           fi
           case "$JELLYBOX_ARCH:$(uname -m):$(docker info --format '{{.OSType}}/{{.Architecture}}')" in
@@ -57,7 +60,6 @@ jobs:
             *) echo 'The runner and Docker daemon must match the native release architecture.' >&2; exit 1 ;;
           esac
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
-          version="${GITHUB_REF_NAME#v}"
           {
             echo "JELLYBOX_REPOSITORY=$repository"
             echo "JELLYBOX_IMAGE=$repository:release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$JELLYBOX_ARCH"
@@ -122,6 +124,7 @@ jobs:
           bash .github/scripts/bundle-native-sources.sh "$JELLYBOX_IMAGE" release-artifacts/jellybox-native-sources.tar
 
       - name: Publish and round-trip the matching source OCI artifact
+        if: ${{ github.event_name == 'release' }}
         working-directory: release-artifacts
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -152,6 +155,7 @@ jobs:
           echo "JELLYBOX_SOURCE_DIGEST=$digest" >> "$GITHUB_ENV"
 
       - name: Publish and verify the exact tested per-platform staging image
+        if: ${{ github.event_name == 'release' }}
         run: |
           docker push "$JELLYBOX_IMAGE"
           digest="$(oras manifest fetch --platform "$JELLYBOX_PLATFORM" --descriptor "$JELLYBOX_IMAGE" | jq -er '.digest')"
@@ -164,6 +168,7 @@ jobs:
           echo "JELLYBOX_IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
 
       - name: Record the tested image and source digests
+        if: ${{ github.event_name == 'release' }}
         run: |
           jq -n --arg arch "$JELLYBOX_ARCH" --arg image "$JELLYBOX_IMAGE_DIGEST" \
             --arg imageId "$JELLYBOX_IMAGE_ID" --arg source "$JELLYBOX_SOURCE_DIGEST" \
@@ -173,6 +178,7 @@ jobs:
              sourceRef: $sourceRef, version: $version, revision: $revision}
           ' > "release-artifacts/$JELLYBOX_ARCH.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ github.event_name == 'release' }}
         with:
           name: container-digest-${{ matrix.architecture }}
           path: release-artifacts/${{ matrix.architecture }}.json
@@ -182,7 +188,7 @@ jobs:
 
   publish:
     needs: build-and-test
-    if: ${{ !github.event.release.prerelease && needs.build-and-test.result == 'success' }}
+    if: ${{ github.event_name == 'release' && !github.event.release.prerelease && needs.build-and-test.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

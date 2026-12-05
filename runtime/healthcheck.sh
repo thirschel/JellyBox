@@ -1,5 +1,13 @@
 #!/bin/bash
 set -eu
+if [[ ${JELLYBOX_MODE-local} == pdf-worker ]]; then
+    exec /usr/local/bin/node --input-type=module -e '
+      import { PDF_SOCKET, PdfWorker } from "/app/build/server/pdf-proxy.js"
+      const worker = new PdfWorker(PDF_SOCKET, new URL(process.env.JELLYBOX_PUBLIC_ORIGIN))
+      process.exitCode = await worker.healthy() ? 0 : 1
+    '
+fi
+
 port=${PORT-8080}
 [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]]
 exec 3<>"/dev/tcp/127.0.0.1/$port"

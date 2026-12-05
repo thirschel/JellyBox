@@ -1,5 +1,5 @@
 x-jellybox: &runtime
-  image: "${JELLYBOX_IMAGE:-ghcr.io/thirschel/jellybox:0.2.0}"
+  image: "${JELLYBOX_IMAGE:-ghcr.io/thirschel/jellybox:0.2.1}"
   user: "1000:1000"
   read_only: true
   cap_drop:
@@ -35,8 +35,6 @@ services:
       JELLYBOX_MODE: pdf-worker
       JELLYBOX_PUBLIC_ORIGIN: *origin
     network_mode: none
-    healthcheck:
-      disable: true
     tmpfs:
       - /var/lib/jellybox/jobs:rw,noexec,nosuid,nodev,size=160m,mode=0700,uid=1000,gid=1000
     volumes:
