@@ -2,6 +2,8 @@
 
 Start with the [project README](../README.md) for Docker and source-build quickstarts.
 
+Read these guides on the [GitHub wiki](https://github.com/thirschel/JellyBox/wiki). Keep `docs/` as the source of truth; edit documentation here rather than on the wiki.
+
 ## Using Jellybox
 
 - [Tool reference](tools/README.md): one page for each of the 66 tools.
@@ -21,3 +23,17 @@ Start with the [project README](../README.md) for Docker and source-build quicks
 - [Native runtime versions and notices](native-runtime.md).
 - [Architecture and contributor reference](architecture.md).
 - [Design system](design-system.md).
+
+## Publishing to the wiki
+
+After merging documentation changes to `master`, clone the wiki beside your repository and publish from the repository root. Use an SSH key with write access to JellyBox:
+
+```powershell
+git clone git@github.com:thirschel/JellyBox.wiki.git ..\JellyBox.wiki
+npm run docs:wiki -- ..\JellyBox.wiki
+git -C ..\JellyBox.wiki add --all
+git -C ..\JellyBox.wiki commit -m "Sync documentation from docs"
+git -C ..\JellyBox.wiki push
+```
+
+For an existing clone, run `git -C ..\JellyBox.wiki pull --ff-only` before generating pages. The command copies Markdown pages, rewrites documentation links for the wiki, and links source files and examples back to `master`. It does not push changes or remove retired wiki pages; remove those pages from the wiki clone before committing.
